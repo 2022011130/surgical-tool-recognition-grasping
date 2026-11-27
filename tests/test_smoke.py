@@ -5,11 +5,13 @@
   python -m unittest discover -s tests -v
 装了 pytest 的环境也可以：pytest tests -q
 """
+import json
 import math
 import os
 import sys
 import tempfile
 import unittest
+import warnings
 
 import numpy as np
 
@@ -17,15 +19,21 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pybullet as p
 
+from core import backend
 from core import camera
 import demo_grasp as dg
 from core import grasp_api
 from core import grasp_net as gn
 from core import perception
+from core.piper_can import PiperState
 from core.piper_driver import PiperDriver
 from core import real_data
+from core import run_logger
+from core.robot import Piper6DoF
 from core import safety
+from core import seg_net
 from core import tool_model
+from core import vla
 
 
 def setUpModule():
@@ -550,6 +558,374 @@ class ReleaseGripperTest(unittest.TestCase):
 
     def test_real_backend_exposes_stop_gripper(self):
         self.assertTrue(hasattr(dg.backend_mod.RealBackend, "stop_gripper"))
+
+
+class _FakePiperDriver(object):
+    """PiperDriver 的最小替身：只实现 RealBackend 用到的接口，不碰 CAN。"""
+
+    def __init__(self, joints_deg=None, gripper_mm=10.0, gripper_torque=0.0):
+        self.state = PiperState()
+        self.state.joints = list(joints_deg or [0.0] * 6)
+        self.state.gripper_mm = gripper_mm
+        self.state.gripper_torque = gripper_torque
+        self.stop_check = None
+        self._stopped = False
+        self.calls = []
+
+    def read(self, settle=0.15):
+        self.calls.append(("read", settle))
+        return self.state
+
+    def move_joints(self, target_deg, speed=None, hold=0.35, refresh=True):
+        self.calls.append(("move_joints", list(target_deg)))
+        self.state.joints = list(target_deg)
+        return self.state
+
+    def tick(self, joints_deg, angle_mm, state, dt=1 / 240.0, effort_nm=1.0):
+        self.calls.append(("tick", list(joints_deg), angle_mm))
+        return state
+
+    def command_gripper(self, angle_mm, effort_nm=1.0):
+        self.calls.append(("command_gripper", angle_mm))
+
+    def set_gripper(self, angle_mm, effort_nm=1.0, hold=0.05, timeout=None):
+        self.calls.append(("set_gripper", angle_mm))
+        self.state.gripper_mm = angle_mm
+        return self.state
+
+    def stop_gripper(self):
+        self.calls.append(("stop_gripper",))
+        self.state.gripper_torque = 0.0
+        return self.state
+
+    def request_stop(self):
+        self._stopped = True
+
+    def clear_stop(self):
+        self._stopped = False
+
+    def is_stopped(self):
+        return self._stopped
+
+    def _poll_stop(self):
+        return self._stopped
+
+    def estop(self):
+        self.calls.append(("estop",))
+        self._stopped = True
+
+
+class TestRealBackendSafety(unittest.TestCase):
+    """真机后端安全门：无环境开关不得构造，末端 Z 预检必须在下发前拦截。"""
+
+    ENV_KEY = "REAL_GRASP_ENABLE"
+
+    def setUp(self):
+        self._old_env = os.environ.get(self.ENV_KEY)
+        os.environ.pop(self.ENV_KEY, None)
+        self.driver = _FakePiperDriver()
+        self.robot = None
+
+    def tearDown(self):
+        if self.robot is not None:
+            p.removeBody(self.robot.id)
+        if self._old_env is None:
+            os.environ.pop(self.ENV_KEY, None)
+        else:
+            os.environ[self.ENV_KEY] = self._old_env
+
+    def _make_backend(self):
+        os.environ[self.ENV_KEY] = "1"
+        self.robot = Piper6DoF((0, 0.0, 0), (0, 0, 0))
+        self.robot.load()
+        return backend.RealBackend(self.driver, self.robot)
+
+    def test_requires_enable_flag(self):
+        """缺少 REAL_GRASP_ENABLE 时构造即失败，且不触碰驱动（不下发任何指令）。"""
+        with self.assertRaises(RuntimeError) as ctx:
+            backend.RealBackend(self.driver, None)
+        self.assertIn("REAL_GRASP_ENABLE", str(ctx.exception))
+        self.assertEqual(self.driver.calls, [])
+
+    def test_defaults_and_capabilities(self):
+        bk = self._make_backend()
+        self.assertTrue(bk.is_real)
+        self.assertFalse(bk.supports_contact)
+        self.assertTrue(bk.check_ee_on_move)
+        self.assertAlmostEqual(bk.ee_z_lower, 0.02, places=6)
+        # 真机没有接触力传感器，不能伪造左右接触
+        self.assertIsNone(bk.contact_sides(0))
+
+    def test_physical_to_urdf_applies_dh_offset(self):
+        bk = self._make_backend()
+        np.testing.assert_allclose(bk._to_urdf([0.0] * 6),
+                                   self.robot.DH_OFFSETS, atol=1e-12)
+        np.testing.assert_allclose(bk._to_phys(self.robot.DH_OFFSETS),
+                                   [0.0] * 6, atol=1e-12)
+        np.testing.assert_allclose(bk._to_phys(bk._to_urdf([0.3] * 6)),
+                                   [0.3] * 6, atol=1e-12)
+
+    @staticmethod
+    def _target_ee_z(bk, target_urdf):
+        """按 snap_joints 同样的换算路径，算出目标关节角对应的末端 Z。"""
+        deg = [math.degrees(v) for v in bk._to_phys(target_urdf)]
+        return bk._ee_z_from_deg(deg)
+
+    def test_precheck_blocks_before_any_motion(self):
+        bk = self._make_backend()
+        home = [0.0] * 6
+        bk.ee_z_lower = self._target_ee_z(bk, home) + 0.01   # 阈值略高于目标末端高度
+        self.driver.calls.clear()
+        with self.assertRaises(RuntimeError) as ctx:
+            bk.snap_joints(home, 0.05)
+        self.assertIn("安全门", str(ctx.exception))
+        self.assertEqual([c[0] for c in self.driver.calls], [])
+
+    def test_precheck_allows_when_threshold_lower(self):
+        bk = self._make_backend()
+        home = [0.0] * 6
+        bk.ee_z_lower = self._target_ee_z(bk, home) - 0.01
+        bk.snap_joints(home, 0.05)
+        self.assertIn("move_joints", [c[0] for c in self.driver.calls])
+
+    def test_precheck_can_be_disabled(self):
+        bk = self._make_backend()
+        bk.ee_z_lower = 10.0          # 必然触发
+        bk.check_ee_on_move = False   # 但显式关闭预检
+        bk.snap_joints([0.0] * 6, 0.05)
+        self.assertIn("move_joints", [c[0] for c in self.driver.calls])
+
+    def test_hold_step_prechecks_only_once(self):
+        """闭合/保持阶段目标关节不变，预检只应做一次，不能 240Hz 反复算 FK。"""
+        bk = self._make_backend()
+        counter = {"n": 0}
+
+        def fake_ee_z(deg):
+            counter["n"] += 1
+            return 0.5
+
+        bk._ee_z_from_deg = fake_ee_z
+        for _ in range(3):
+            bk.hold_step([0.0] * 6, 0.05)
+        self.assertEqual(counter["n"], 1)
+        self.assertEqual(sum(1 for c in self.driver.calls if c[0] == "tick"), 3)
+
+    def test_estop_is_hardware_stop(self):
+        bk = self._make_backend()
+        bk.estop()
+        self.assertIn("estop", [c[0] for c in self.driver.calls])
+        self.assertTrue(bk.is_stopped())
+
+    def test_grip_feedback_reflects_driver_state(self):
+        bk = self._make_backend()
+        self.driver.state.gripper_torque = 0.31
+        self.driver.state.gripper_mm = 8.2
+        fb = bk.grip_feedback()
+        self.assertAlmostEqual(fb["torque_nm"], 0.31)
+        self.assertAlmostEqual(fb["opening_mm"], 8.2)
+
+
+class TestVlaParser(unittest.TestCase):
+    """自然语言指令解析：规则 parser 是默认且唯一的兜底。"""
+
+    ENV_KEYS = ("VLA_PARSER", "VLA_API_KEY")
+
+    def setUp(self):
+        self._old = {k: os.environ.get(k) for k in self.ENV_KEYS}
+        for k in self.ENV_KEYS:
+            os.environ.pop(k, None)
+
+    def tearDown(self):
+        for k, v in self._old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def test_tool_aliases(self):
+        self.assertEqual(vla.parse_command("抓手术刀")["target"], "scalpel")
+        self.assertEqual(vla.parse_command("抓取止血钳")["target"], "hemostat")
+        self.assertEqual(vla.parse_command("帮我拿镊子")["target"], "forceps")
+        self.assertEqual(vla.parse_command("grasp scalpel")["target"], "scalpel")
+
+    def test_bare_tool_name_means_grasp(self):
+        self.assertEqual(vla.parse_command("手术刀"),
+                         {"action": "grasp", "target": "scalpel"})
+
+    def test_control_actions(self):
+        self.assertEqual(vla.parse_command("重置场景")["action"], "reset")
+        self.assertEqual(vla.parse_command("急停")["action"], "stop")
+        self.assertEqual(vla.parse_command("有哪些工具")["action"], "list")
+
+    def test_count_extraction_and_clamp(self):
+        self.assertEqual(vla.parse_command("抓手术刀3次")["count"], 3)
+        self.assertEqual(vla.parse_command("抓手术刀99次")["count"], 10)
+        self.assertNotIn("count", vla.parse_command("抓一次手术刀"))
+
+    def test_fullwidth_and_empty(self):
+        self.assertEqual(vla.parse_command("抓手术刀３次")["count"], 3)
+        self.assertEqual(vla.parse_command("   ")["action"], "unknown")
+
+    def test_llm_without_key_falls_back_to_rule(self):
+        os.environ["VLA_PARSER"] = "llm"
+        self.assertEqual(vla.parse_command("抓手术刀")["target"], "scalpel")
+
+    def test_intent_to_cmd_bridge(self):
+        self.assertEqual(vla.intent_to_cmd({"action": "grasp",
+                                            "target": "forceps"}), "forceps")
+        self.assertEqual(vla.intent_to_cmd({"action": "reset"}), "reset")
+        for intent in ({"action": "stop"}, {"action": "list"},
+                       {"action": "unknown"},
+                       {"action": "grasp", "target": "unknown"}):
+            self.assertIsNone(vla.intent_to_cmd(intent))
+
+
+class TestRunLogger(unittest.TestCase):
+    """阶段级 JSONL 日志：关闭时零副作用，开启时结构可解析。"""
+
+    def test_disabled_is_noop(self):
+        logger = run_logger.RunLogger(enabled=False)
+        logger.phase("x")
+        logger.data(a=1)
+        logger.event("e")
+        logger.phase_end()
+        logger.close()
+        self.assertFalse(logger.enabled)
+        self.assertFalse(hasattr(logger, "_file"))
+
+    def test_writes_structured_jsonl(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "run.jsonl")
+            logger = run_logger.RunLogger(enabled=True, path=path)
+            logger.phase("approach", target="scalpel")
+            logger.data(ik_ms=12)
+            logger.phase_end(result="ok", extra=1)
+            logger.event("note", x=2)
+            logger.close(summary={"ok": True})
+            with open(path, encoding="utf-8") as f:
+                rows = [json.loads(line) for line in f if line.strip()]
+        self.assertEqual([r["kind"] for r in rows],
+                         ["session_start", "phase", "event", "session_end"])
+        phase = rows[1]
+        self.assertEqual(phase["phase"], "approach")
+        self.assertEqual(phase["result"], "ok")
+        self.assertEqual(phase["extra"], 1)
+        self.assertGreaterEqual(phase["dt_ms"], 0)
+        self.assertIn("scalpel", [e.get("target") for e in phase["entries"]])
+        self.assertIn(12, [e.get("ik_ms") for e in phase["entries"]])
+        # 同一 session 内带 session_id 的记录必须一致（event/session_end 不带该字段）
+        self.assertEqual(len({r["session_id"] for r in rows if "session_id" in r}), 1)
+
+    def test_phase_switch_autocloses_previous(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "run.jsonl")
+            logger = run_logger.RunLogger(enabled=True, path=path)
+            logger.phase("a")
+            logger.phase("b")
+            logger.close()
+            with open(path, encoding="utf-8") as f:
+                rows = [json.loads(line) for line in f if line.strip()]
+        self.assertEqual([r["phase"] for r in rows if r["kind"] == "phase"],
+                         ["a", "b"])
+
+    def test_non_serializable_data_is_stringified(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "run.jsonl")
+            logger = run_logger.RunLogger(enabled=True, path=path)
+            logger.phase("p")
+            logger.data(obj=object())
+            logger.phase_end()
+            logger.close()
+            with open(path, encoding="utf-8") as f:
+                rows = [json.loads(line) for line in f if line.strip()]
+        entries = [r for r in rows if r["kind"] == "phase"][0]["entries"]
+        self.assertTrue(entries)
+        self.assertIsInstance(entries[0]["obj"], str)
+
+    def test_singleton(self):
+        old_env = os.environ.get("GRASP_JSON_LOG")
+        old_logger = run_logger._DEFAULT_LOGGER
+        os.environ["GRASP_JSON_LOG"] = "0"
+        run_logger._DEFAULT_LOGGER = None
+        try:
+            a = run_logger.get_run_logger()
+            b = run_logger.get_run_logger()
+            self.assertIs(a, b)
+            self.assertFalse(a.enabled)
+        finally:
+            run_logger._DEFAULT_LOGGER = old_logger
+            if old_env is None:
+                os.environ.pop("GRASP_JSON_LOG", None)
+            else:
+                os.environ["GRASP_JSON_LOG"] = old_env
+
+
+class TestSegNetUnits(unittest.TestCase):
+    """分割网络：宽度推断、预处理、前向与集成回退（不依赖权重文件）。"""
+
+    def test_width_from_state(self):
+        import torch
+        self.assertEqual(seg_net._width_from_state(
+            {"e1.0.weight": torch.zeros(32, 4, 5, 5)}), 32)
+
+    def test_width_missing_key_warns_and_defaults(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            w = seg_net._width_from_state({"head.weight": object()})
+        self.assertEqual(w, seg_net.DEFAULT_WIDTH)
+        self.assertTrue(any("e1.0.weight" in str(c.message) for c in caught))
+
+    def test_preprocess_normalizes_rgb_and_depth(self):
+        rgb = np.full((perception.IMG_H, perception.IMG_W, 3), 128, np.uint8)
+        depth = np.full((perception.IMG_H, perception.IMG_W), 1.0, np.float32)
+        x = seg_net.preprocess(rgb, depth)
+        self.assertEqual(x.shape, (4, seg_net.NET_H, seg_net.NET_W))
+        self.assertEqual(x.dtype, np.float32)
+        np.testing.assert_allclose(x[0], 128 / 255.0, atol=1e-6)
+        self.assertTrue(np.all(x[3] >= 0.0) and np.all(x[3] <= 1.0))
+
+    def test_forward_and_infer_shapes(self):
+        import torch
+        model = seg_net.SegNet(width=4)
+        model.eval()
+        with torch.no_grad():
+            out = model(torch.zeros(1, 4, 64, 64))
+        self.assertEqual(tuple(out.shape), (1, seg_net.N_CLASS, 64, 64))
+        rgb = np.zeros((perception.IMG_H, perception.IMG_W, 3), np.uint8)
+        depth = np.full((perception.IMG_H, perception.IMG_W), 1.0, np.float32)
+        cls, conf = seg_net.infer(model, rgb, depth, with_conf=True)
+        self.assertEqual(cls.shape, (perception.IMG_H, perception.IMG_W))
+        self.assertEqual(cls.dtype, np.uint8)
+        self.assertLess(int(cls.max()), seg_net.N_CLASS)
+        self.assertTrue(np.all(conf >= 0.0) and np.all(conf <= 1.0))
+
+    def test_ensemble_falls_back_when_metal_weight_missing(self):
+        model = seg_net.SegNet(width=4)
+        model.eval()
+        old_metal, old_load = seg_net.METAL_WEIGHT, seg_net._cached_load
+        seg_net.METAL_WEIGHT = os.path.join(tempfile.gettempdir(),
+                                           "no_such_metal_weight.pt")
+        seg_net._cached_load = lambda path: model
+        try:
+            rgb = np.zeros((perception.IMG_H, perception.IMG_W, 3), np.uint8)
+            depth = np.full((perception.IMG_H, perception.IMG_W), 1.0, np.float32)
+            got = seg_net.infer_ensemble(rgb, depth)
+            want = seg_net.infer(model, rgb, depth)
+        finally:
+            seg_net.METAL_WEIGHT, seg_net._cached_load = old_metal, old_load
+        np.testing.assert_array_equal(got, want)
+
+    def test_save_load_roundtrip_infers_width(self):
+        model = seg_net.SegNet(width=4)
+        model.eval()
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "m.pt")
+            seg_net.save_model(model, path)
+            seg_net._MODEL_CACHE.pop(path, None)
+            try:
+                self.assertEqual(seg_net.load_model(path).width, 4)
+            finally:
+                seg_net._MODEL_CACHE.pop(path, None)
 
 
 if __name__ == "__main__":

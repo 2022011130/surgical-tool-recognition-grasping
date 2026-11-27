@@ -11,6 +11,11 @@ UR5 机械臂 + Robotiq 两指夹爪在仿真中抓取三类手术器械：手�
 - 训练与推理都在 CPU 上完成，无需 GPU
 - `AUTO_GRASP=1` 或 `DEMO_DIRECT=1` 时用 `DIRECT` 模式，无显示器也可跑；
   直接运行 `demo_grasp.py` / `run_demo.bat` 为 GUI 模式
+- Windows 上直接调用解释器（未 `conda activate`）时，若 `PATH` 缺少环境自身的
+  `Library\bin`，numpy 首次 BLAS/LAPACK 调用会直接崩溃（`0xC06D007F`，无 traceback）。
+  `pybullet310` 已在 site-packages 放置 `_conda_library_bin.pth` 自动前置该目录；
+  重建环境后需重新放置（文件内容即一行 `import os, sys; ...`），或直接用
+  `conda activate pybullet310` 运行
 
 ## 目录结构
 
@@ -39,8 +44,12 @@ pybullet_ur5_robotiq/
 │   ├── diag_e2e.py            端到端验收（九态统计）
 │   ├── diag_safety.py         安全层验收（5 个 case）
 │   ├── diag_deploy.py         部署场景缺检率复测
+│   ├── grasp_seed_sweep.py    多种子批量回归（并行执行 + 基线逐项对比）
+│   ├── calib_table_plane.py   桌面平面标定 -> 建议的 TABLE_HEIGHT
+│   ├── calib_camera_extrinsics.py  相机外参标定（SVD / DLT-PnP）
+│   ├── calib_base_alignment.py     基座 <-> 世界系对齐
 │   └── offline_infer.py       离线推理：真实相机 RGB-D -> 感知 + 抓取
-├── tests/test_smoke.py        冒烟测试（17 项，纯数学 / 接口契约）
+├── tests/test_smoke.py        冒烟测试（70 项，纯数学 / 接口契约）
 ├── config/camera.json         相机参数配置
 ├── data/                      数据集、权重、标定表
 ├── urdf/  meshes/             机器人模型
@@ -67,7 +76,7 @@ Windows 下也可直接双击 `run_demo.bat`。
 ## 验收与测试
 
 ```powershell
-# 冒烟测试：17 项数学 / 接口契约，约 0.1 秒
+# 冒烟测试：70 项数学 / 接口契约，约 3 秒
 python -m unittest discover -s tests -v
 
 # 端到端验收：三类器械各 6 次，只认纯物理抓取（禁用兜底约束）
@@ -75,7 +84,17 @@ python scripts/diag_e2e.py --pure-only --repeat 6
 
 # 安全层验收：默认放行 + 3 种硬停机 + 夹持力软限幅
 python scripts/diag_safety.py
+
+# 多种子批量回归：60 次（20 seeds × 3 器械）并行 4 路，并与基线逐项对比
+python scripts/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,forceps `
+    --jobs 4 --compare logs/sweep_baseline/summary.json
 ```
+
+`grasp_seed_sweep.py` 每个 (seed, tool) 起一个独立子进程，结果写入
+`logs/sweep_<source>_<ts>/`（含每例日志与 `summary.json`）。`--jobs` 控制并发
+（默认 `min(4, CPU核数)`，`1` 为串行）；`--compare` 指定基线 `summary.json` 后
+会打印总体/分工具差异与逐项回退，**出现回退（基线 OK -> 本次失败）时退出码为 1**，
+可直接用于 CI 守门。
 
 `diag_e2e.py` 输出九态：
 
@@ -97,7 +116,8 @@ python scripts/diag_safety.py
 
 | 检查 | 结果 |
 |---|---|
-| 冒烟测试 | 17/17 |
+| 冒烟测试 | 70/70 |
+| 多种子回归（perception，seeds 1-20 × 3 器械，并行 4 路） | 60/60 纯物理，约 8.7 分钟 |
 | 端到端（B 档默认彩色路径） | 历史 18/18 纯物理；目录重构 + 死代码清理后复测 3/3 |
 | 端到端（A 档回退） | 3/3 |
 | 安全层验收 | 5/5，重复三次确定性通过 |
@@ -133,6 +153,26 @@ python scripts/calibrate_grasp_quality.py --trials 3
 | `b`（默认） | `data/grasp_net/grasp_net_b.pt` | `data/seg_net/seg_net_b.pt` | `data/grasp_quality_calib_b.json` |
 | `a`（回退） | `data/grasp_net/grasp_net.pt` | `data/seg_net/seg_net.pt` | `data/grasp_quality_calib_a.json` |
 
+### 真机标定（离线，可先用合成数据自检）
+
+```powershell
+# 三个脚本都支持 --selftest：合成数据验证反解误差 < 1mm，不依赖硬件
+python scripts/calib_table_plane.py --selftest
+python scripts/calib_camera_extrinsics.py --selftest
+python scripts/calib_base_alignment.py --selftest
+
+# 真实数据（npz 键名见各脚本 docstring）；默认只打印，--out 才落盘
+python scripts/calib_table_plane.py --points real_data/calib/table.npz --out table_plane.json
+python scripts/calib_camera_extrinsics.py --npz real_data/calib/cam_pts.npz --out cam_extrinsics.json
+python scripts/calib_base_alignment.py --npz real_data/calib/base_world.npz --invert --out base_world.json
+```
+
+- 桌面：世界坐标点云 -> 建议 `SIM_TABLE_HEIGHT`，同时报告倾角、内点率与残差；
+- 相机外参：世界点 + 像素（带深度走 3D-3D SVD，无深度走 DLT-PnP）-> `R, t` 与重投影误差；
+- 基座对齐：同一批末端点的 `base` / `world` 坐标 -> `world <- base` 刚体变换。
+
+标定脚本默认不修改任何配置（避免误覆盖），结果确认后再手工写入 `config/`。
+
 ## 环境变量
 
 常用项如下，完整清单见 [docs/CONFIG.md](docs/CONFIG.md)。
@@ -164,6 +204,10 @@ python scripts/calibrate_grasp_quality.py --trials 3
 内置默认（与仿真原硬编码一致）加载，换相机不用改代码。JSON 可选字段：
 `eye` / `target` / `up` / `fov_y` / `width` / `height` / `near` / `far` /
 `fx` / `fy` / `cx` / `cy` / `k1` / `k2`（fx/fy 优先于 fov_y；k1/k2 非零时自动去畸变）。
+
+接入真实相机前先做外参标定（`scripts/calib_camera_extrinsics.py`），再把得到的
+`R, t` 传给 `perception.set_extrinsics(rotation, translation)`（标定脚本会打印现成
+调用示例）。未设置外参会直接报错，而不是拿仿真位姿硬算。
 
 真实相机的 RGB-D 可直接离线跑感知与抓取预测（不连接 PyBullet）：
 

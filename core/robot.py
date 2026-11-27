@@ -6,6 +6,14 @@ from collections import namedtuple
 
 from core.grasp_api import Robotiq85Gripper, Robotiq140Gripper, PiperGripper
 
+# URDF 用绝对路径：避免依赖当前工作目录（IDE Run 配置、从别的目录启动）。
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_URDF_DIR = os.path.join(_ROOT, "urdf")
+
+
+def _urdf(name):
+    return os.path.join(_URDF_DIR, name)
+
 
 def _make_gripper(model=None):
     """根据 GRIPPER_MODEL 环境变量构造 Gripper 适配器。
@@ -128,7 +136,7 @@ class UR5Robotiq85(RobotBase):
         self.arm_num_dofs = 6
         self.arm_rest_poses = [-1.5690622952052096, -1.5446774605904932, 1.343946009733127, -1.3708613585093699,
                                -1.5707970583733368, 0.0009377758247187636]
-        self.id = p.loadURDF('./urdf/ur5_robotiq_85.urdf', self.base_pos, self.base_ori,
+        self.id = p.loadURDF(_urdf("ur5_robotiq_85.urdf"), self.base_pos, self.base_ori,
                              useFixedBase=True, flags=p.URDF_ENABLE_CACHED_GRAPHICS_SHAPES)
     
     def __post_load__(self):
@@ -166,7 +174,7 @@ class UR5Robotiq140(UR5Robotiq85):
         self.arm_num_dofs = 6
         self.arm_rest_poses = [-1.5690622952052096, -1.5446774605904932, 1.343946009733127, -1.3708613585093699,
                                -1.5707970583733368, 0.0009377758247187636]
-        self.id = p.loadURDF('./urdf/ur5_robotiq_140.urdf', self.base_pos, self.base_ori,
+        self.id = p.loadURDF(_urdf("ur5_robotiq_140.urdf"), self.base_pos, self.base_ori,
                              useFixedBase=True, flags=p.URDF_ENABLE_CACHED_GRAPHICS_SHAPES)
 
     def __post_load__(self):
@@ -218,7 +226,7 @@ class Piper6DoF(RobotBase):
         self.arm_num_dofs = 6
         # rest poses = Modified DH offset = 物理零位对应的 θ_i
         self.arm_rest_poses = list(self.DH_OFFSETS)
-        self.id = p.loadURDF('./urdf/piper.urdf', self.base_pos, self.base_ori,
+        self.id = p.loadURDF(_urdf("piper.urdf"), self.base_pos, self.base_ori,
                              useFixedBase=True, flags=p.URDF_ENABLE_CACHED_GRAPHICS_SHAPES)
 
     def __post_load__(self):

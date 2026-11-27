@@ -7,13 +7,16 @@
 
 典型用法（必须用带 pybullet 的解释器，如 Miniconda pybullet310）::
 
-    python scripts/grasp_seed_sweep.py --seeds 1-10 --tools scalpel,hemostat,forceps \\
-        --source perception
+    # 并行 4 路跑 60 次，并与上一版结果自动对比
+    python scripts/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,forceps \\
+        --source perception --jobs 4 --compare logs/sweep_xxx/summary.json
 
 输出：
 - 每个 (seed, tool) 的原始日志写到 ``--out`` 目录（默认 logs/sweep_<source>_<ts>/）
 - 控制台实时打印每行进度与最终汇总表
 - ``summary.json`` 落盘，便于后续对比不同参数/版本
+- 指定 ``--compare`` 时额外打印与基线的逐项差异；出现回退（基线 OK -> 本次失败）
+  时进程退出码为 1，可直接用于 CI / 回归守门
 """
 from __future__ import annotations
 
@@ -24,7 +27,8 @@ import re
 import subprocess
 import sys
 import time
-from collections import Counter, defaultdict
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -110,6 +114,124 @@ def run_one(seed: int, tool: str, source: str, out_dir: Path,
     }
 
 
+def _task_list(seeds: list[int], tools: list[str]) -> list[tuple[int, str]]:
+    """按 seed 优先、tool 次序展开，保证汇总表与日志命名稳定。"""
+    return [(seed, tool) for seed in seeds for tool in tools]
+
+
+def _log_progress(idx: int, total: int, r: dict) -> None:
+    status = "OK" if r["ok"] else f"FAIL({r['tag']})"
+    print(f"[{idx}/{total}] seed={r['seed']:<3} tool={r['tool']:<9} -> {status}  "
+          f"attempts={r['attempts']}  {r['secs']}s", flush=True)
+
+
+def _run_tasks(tasks: list[tuple[int, str]], source: str, out_dir: Path,
+               extra_env: dict, timeout: int, jobs: int) -> tuple[dict, float]:
+    """按 jobs 并发执行；返回 ({(seed,tool): 结果}, 总耗时秒)。
+
+    每个任务是一个独立子进程，并行只是让多个仿真同时跑，互不干扰。
+    jobs<=1 时退回串行，行为与旧版一致。
+    """
+    results: dict = {}
+    total = len(tasks)
+    t_start = time.time()
+    if jobs <= 1:
+        for idx, (seed, tool) in enumerate(tasks, 1):
+            r = run_one(seed, tool, source, out_dir, extra_env, timeout)
+            results[(seed, tool)] = r
+            _log_progress(idx, total, r)
+        return results, time.time() - t_start
+
+    with ThreadPoolExecutor(max_workers=jobs) as ex:
+        pending = {
+            ex.submit(run_one, seed, tool, source, out_dir, extra_env, timeout):
+                (seed, tool)
+            for seed, tool in tasks
+        }
+        done = 0
+        for fut in as_completed(pending):
+            seed, tool = pending[fut]
+            done += 1
+            try:
+                r = fut.result()
+            except Exception as exc:   # 子进程启动失败等，不应毁掉整轮统计
+                r = {"seed": seed, "tool": tool, "tag": "ERROR", "attempts": 0,
+                     "ok": False, "secs": 0.0, "log": "", "error": repr(exc)}
+                print(f"[{done}/{total}] seed={seed:<3} tool={tool:<9} -> "
+                      f"异常: {exc!r}", flush=True)
+            else:
+                _log_progress(done, total, r)
+            results[(seed, tool)] = r
+    return results, time.time() - t_start
+
+
+def _fmt_rate(ok: int, n: int) -> str:
+    return f"{ok}/{n} ({100 * ok / n:.1f}%)" if n else "-"
+
+
+def compare_summaries(old_path: str, new_summary: dict, new_rows: dict) -> int:
+    """打印与基线的差异，返回回退条数（基线 OK -> 本次失败）。"""
+    data = json.loads(Path(old_path).read_text(encoding="utf-8"))
+    old_rows = {(r["seed"], r["tool"]): r for r in data.get("rows", [])}
+
+    print()
+    print(f"===== 回归对比（基线 {old_path}）=====")
+    for key, label in (("source", "数据来源"), ("close_scale", "夹爪闭合系数")):
+        if data.get(key) != new_summary.get(key):
+            print(f"[警告] {label}不一致：基线={data.get(key)!r}  "
+                  f"本次={new_summary.get(key)!r}")
+    if set(data.get("seeds", [])) != set(new_summary.get("seeds", [])):
+        print(f"[警告] 种子集合不一致：基线={data.get('seeds')}  "
+              f"本次={new_summary.get('seeds')}")
+    if set(data.get("tools", [])) != set(new_summary.get("tools", [])):
+        print(f"[警告] 工具集合不一致：基线={data.get('tools')}  "
+              f"本次={new_summary.get('tools')}")
+
+    old_ok = sum(1 for r in old_rows.values() if r.get("ok"))
+    new_ok = sum(1 for r in new_rows.values() if r.get("ok"))
+    print(f"纯物理成功率：基线 {_fmt_rate(old_ok, len(old_rows))}  "
+          f"本次 {_fmt_rate(new_ok, len(new_rows))}  "
+          f"差 {new_ok - old_ok:+d}")
+
+    for tool in new_summary.get("tools", []):
+        o = [r for (s, t), r in old_rows.items() if t == tool]
+        n = [r for (s, t), r in new_rows.items() if t == tool]
+        oo = sum(1 for r in o if r.get("ok"))
+        nn = sum(1 for r in n if r.get("ok"))
+        print(f"  {tool:<9} 基线 {_fmt_rate(oo, len(o))}  ->  "
+              f"本次 {_fmt_rate(nn, len(n))}")
+
+    regressions, improvements, only_new = [], [], []
+    for key, nr in new_rows.items():
+        old = old_rows.get(key)
+        if old is None:
+            only_new.append(key)
+        elif old.get("ok") and not nr.get("ok"):
+            regressions.append((key[0], key[1], old.get("tag"), nr.get("tag")))
+        elif not old.get("ok") and nr.get("ok"):
+            improvements.append((key[0], key[1], old.get("tag"), nr.get("tag")))
+    only_old = [k for k in old_rows if k not in new_rows]
+
+    if regressions:
+        print(f"回退 {len(regressions)} 项（基线 OK -> 本次失败）：")
+        for seed, tool, ot, nt in sorted(regressions):
+            print(f"  seed={seed:<3} tool={tool:<9} {ot} -> {nt}")
+    if improvements:
+        print(f"改善 {len(improvements)} 项（基线失败 -> 本次 OK）：")
+        for seed, tool, ot, nt in sorted(improvements):
+            print(f"  seed={seed:<3} tool={tool:<9} {ot} -> {nt}")
+    if only_new:
+        print(f"基线缺失 {len(only_new)} 项（本次新增，无法对比）：")
+        for seed, tool in sorted(only_new):
+            print(f"  seed={seed:<3} tool={tool}")
+    if only_old:
+        print(f"本次未覆盖基线中的 {len(only_old)} 项（种子/工具范围变窄）。")
+    if not regressions and not improvements and not only_new and not only_old:
+        print("逐项结果与基线完全一致。")
+    print()
+    return len(regressions)
+
+
 def _print_table(rows: list[dict], seeds: list[int], tools: list[str]) -> None:
     by = {(r["seed"], r["tool"]): r for r in rows}
     # 表头
@@ -176,6 +298,10 @@ def main() -> int:
     ap.add_argument("--timeout", type=int, default=300,
                     help="单个 (seed,tool) 子进程超时秒数")
     ap.add_argument("--out", default=None, help="日志/汇总输出目录")
+    ap.add_argument("--jobs", type=int, default=0,
+                    help="并行子进程数；0 表示自动（min(4, CPU 核数)），1 为串行")
+    ap.add_argument("--compare", default=None,
+                    help="基线 summary.json；有回退（OK->失败）时退出码为 1")
     args = ap.parse_args()
 
     seeds = parse_seeds(args.seeds)
@@ -183,6 +309,7 @@ def main() -> int:
     extra_env: dict = {}
     if args.close_scale:
         extra_env["GRASP_CLOSE_SCALE"] = str(args.close_scale)
+    jobs = args.jobs if args.jobs > 0 else min(4, os.cpu_count() or 1)
     ts = time.strftime("%Y%m%d_%H%M%S")
     out_dir = Path(args.out) if args.out else (ROOT / "logs" / f"sweep_{args.source}_{ts}")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -191,21 +318,14 @@ def main() -> int:
     print(f"[sweep] python={sys.executable}", flush=True)
     print(f"[sweep] source={args.source}  seeds={seeds}  tools={tools}  "
           f"close_scale={args.close_scale or 'default(0.6)'}  total={total}  "
-          f"timeout={args.timeout}s", flush=True)
+          f"timeout={args.timeout}s  jobs={jobs}", flush=True)
     print(f"[sweep] 日志输出目录: {out_dir}", flush=True)
 
-    rows: list[dict] = []
-    t_start = time.time()
-    for i, seed in enumerate(seeds, 1):
-        for tool in tools:
-            idx = (i - 1) * len(tools) + tools.index(tool) + 1
-            r = run_one(seed, tool, args.source, out_dir, extra_env, args.timeout)
-            rows.append(r)
-            status = "OK" if r["ok"] else f"FAIL({r['tag']})"
-            print(f"[{idx}/{total}] seed={seed:<3} tool={tool:<9} -> {status}  "
-                  f"attempts={r['attempts']}  {r['secs']}s", flush=True)
+    tasks = _task_list(seeds, tools)
+    results, elapsed = _run_tasks(tasks, args.source, out_dir, extra_env,
+                                  args.timeout, jobs)
+    rows = [results[(seed, tool)] for seed, tool in tasks]
 
-    elapsed = round(time.time() - t_start, 1)
     _print_table(rows, seeds, tools)
 
     ok = sum(1 for r in rows if r["ok"])
@@ -214,17 +334,29 @@ def main() -> int:
         "close_scale": args.close_scale,
         "seeds": seeds,
         "tools": tools,
+        "jobs": jobs,
         "total": total,
         "pure_physical": ok,
         "pure_physical_rate": round(ok / total, 4) if total else 0.0,
-        "elapsed_sec": elapsed,
+        "elapsed_sec": round(elapsed, 1),
         "rows": rows,
     }
-    (out_dir / "summary.json").write_text(
+    summary_path = out_dir / "summary.json"
+    summary_path.write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n[sweep] 完成：纯物理 {ok}/{total} "
-          f"({100*ok/total:.1f}%)  耗时 {elapsed}s  汇总: {out_dir/'summary.json'}",
+          f"({100*ok/total:.1f}%)  耗时 {round(elapsed, 1)}s  汇总: {summary_path}",
           flush=True)
+
+    if args.compare:
+        try:
+            regressions = compare_summaries(args.compare, summary, results)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"[sweep][错误] 无法读取基线 {args.compare}: {exc!r}", flush=True)
+            return 2
+        if regressions:
+            print(f"[sweep][回归] 检测到 {regressions} 项回退，退出码 1", flush=True)
+            return 1
     return 0
 
 
