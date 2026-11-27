@@ -140,3 +140,18 @@ cython_debug/
 # IDEs
 .vscode/*
 .idea/*
+
+# 抓取网络的数据集与权重（由 collect_grasp_data.py / train_grasp_net.py 生成）
+data/
+
+# 运行产物 / 归档，不纳入版本库（体积大或可复现）
+logs/
+videos/
+trial_run/
+archive/
+grasp_videos_25.zip
+汇报材料/
+
+# 真机采集的快照与日志（每台相机目录下为现场数据）
+real_data/camera/
+real_data/logs/
