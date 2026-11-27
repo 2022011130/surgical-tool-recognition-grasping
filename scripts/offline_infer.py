@@ -5,8 +5,11 @@
   python scripts/offline_infer.py --rgb frame.png --depth depth.npy --out result.json
   python scripts/offline_infer.py --rgb frame.png --depth depth16.png --depth-scale 0.001 --grasp
   python scripts/offline_infer.py --rgb frame.png --depth depth.npy --camera config/camera.json
+  python scripts/offline_infer.py --rgb frame.png --depth depth.npy --calibration config/calibration.json
 
 深度：.npy 视为米制深度；16 位 png 会乘 --depth-scale 转为米。
+外参：默认读 config/calibration.json（_status=done 且外参非空时优先），
+      否则回退 config/camera.json 的 eye/target/up 并告警；内参始终用 camera.json 实测值。
 结果：JSON（UTF-8），含相机配置来源与每件器械的类别/掩码中心/世界坐标/长轴 yaw/长度，
       加 --grasp 时还含抓取点 (u, v, yaw, width, score)。
 """
@@ -74,6 +77,8 @@ def main():
     ap.add_argument("--depth-scale", type=float, default=0.001,
                     help="16 位 png 深度换算系数（默认 0.001，即 1mm/LSB）")
     ap.add_argument("--camera", default=None, help="相机配置 JSON（默认按 CAMERA_CONFIG/项目 config）")
+    ap.add_argument("--calibration", default=None,
+                    help="真机标定汇总 JSON（默认 config/calibration.json）")
     ap.add_argument("--grasp", action="store_true", help="同时预测抓取点")
     ap.add_argument("--seg-net", action="store_true", help="用分割网络识别（默认颜色分割）")
     args = ap.parse_args()
@@ -84,6 +89,12 @@ def main():
 
     from core import camera
     from core import perception
+
+    # 真实数据必须走真实相机路径：内参用 camera.json 实测值，外参用标定结果
+    (rot, trans), ext_src = camera.real_extrinsics(args.calibration)
+    if ext_src != "calibration":
+        print(f"[相机] 警告：外参来自 {ext_src}（尚未完成真机标定），"
+              "世界坐标只能用于检查，不能直接下发真机", flush=True)
 
     img_w, img_h = perception.IMG_W, perception.IMG_H
     rgb = _read_rgb(args.rgb)
@@ -98,8 +109,9 @@ def main():
         print(f"[相机] 已按 k1={camera.K1} k2={camera.K2} 去畸变", flush=True)
         rgb, depth = _resize_to_config(rgb, depth, img_w, img_h)
 
-    # 复用在线感知：仅把 capture() 换成"读入的一帧"，其余流程完全一致
-    perception.capture = lambda: (rgb, depth)
+    # 复用在线感知：真实相机路径 + 标定外参（内参用 camera.json 实测值）
+    perception.set_source(lambda: (rgb, depth))
+    perception.set_extrinsics(rot, trans)
     found = perception.detect_tools(source="net" if args.seg_net else "color")
 
     model = None
@@ -152,6 +164,9 @@ def main():
             "cy": camera.CY,
             "k1": camera.K1,
             "k2": camera.K2,
+            "extrinsics_source": ext_src,
+            "rotation": rot.tolist(),
+            "translation": trans.tolist(),
         },
         "inputs": {
             "rgb": os.path.abspath(args.rgb),

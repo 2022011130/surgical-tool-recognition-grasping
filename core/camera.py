@@ -232,3 +232,44 @@ class RealSenseSource(object):
             except Exception:
                 pass
             self._pipe = None
+
+
+# ---------------- 真机外参：标定结果优先，回退 camera.json ----------------
+CALIB_PATH = os.path.join(_ROOT, "config", "calibration.json")
+
+
+def load_calibration(path=None):
+    """读取真机标定汇总（默认 config/calibration.json）；文件不存在返回 None。"""
+    p = path or CALIB_PATH
+    if not os.path.exists(p):
+        return None
+    with open(p, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def extrinsics_from_pose(eye, target, up):
+    """eye/target/up -> (R, t)。R 三列依次为相机 x(右)/y(上)/z(前)，t 为光心位置。"""
+    eye = np.asarray(eye, dtype=float).reshape(3)
+    fwd = np.asarray(target, dtype=float).reshape(3) - eye
+    fwd = fwd / np.linalg.norm(fwd)
+    right = np.cross(fwd, np.asarray(up, dtype=float).reshape(3))
+    right = right / np.linalg.norm(right)
+    return np.column_stack([right, np.cross(right, fwd), fwd]), eye
+
+
+def real_extrinsics(path=None):
+    """真机相机外参：config/calibration.json 完成标定则优先，否则回退 camera.json。
+
+    判定「完成标定」需同时满足：``_status == "done"`` 且 rotation/translation 非空。
+    返回 ``((R, t), source)``，source 为 ``calibration`` / ``camera.json`` / ``default``。
+    """
+    data = load_calibration(path)
+    if data:
+        ce = data.get("camera_extrinsics") or {}
+        rot, trans = ce.get("rotation"), ce.get("translation")
+        status = str(data.get("_status", "")).strip().lower()
+        if status == "done" and rot is not None and trans is not None:
+            return (np.asarray(rot, dtype=float).reshape(3, 3),
+                    np.asarray(trans, dtype=float).reshape(3)), "calibration"
+    R, t = extrinsics_from_pose(EYE, TARGET, UP)
+    return (R, t), ("camera.json" if SOURCE != "default" else "default")

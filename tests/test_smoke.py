@@ -928,5 +928,67 @@ class TestSegNetUnits(unittest.TestCase):
                 seg_net._MODEL_CACHE.pop(path, None)
 
 
+class TestRealExtrinsics(unittest.TestCase):
+    """真机外参：标定汇总优先，未标定回退 camera.json 并明确报告来源。"""
+
+    @staticmethod
+    def _write(dirpath, payload):
+        path = os.path.join(dirpath, "calibration.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
+        return path
+
+    def test_pose_to_extrinsics(self):
+        eye = [0.7, 0.5, 1.1]
+        target = [0.5, 0.5, 0.15]
+        R, t = camera.extrinsics_from_pose(eye, target, [0.0, 1.0, 0.0])
+        np.testing.assert_allclose(t, eye, atol=1e-12)
+        np.testing.assert_allclose(R.T @ R, np.eye(3), atol=1e-12)
+        # 相机系 (右/上/前) 相对世界是左手系，项目约定 det(R) = -1
+        self.assertAlmostEqual(float(np.linalg.det(R)), -1.0, places=12)
+        np.testing.assert_allclose(np.cross(R[:, 0], R[:, 1]), -R[:, 2], atol=1e-12)
+        fwd = np.array(target) - np.array(eye)
+        np.testing.assert_allclose(R[:, 2], fwd / np.linalg.norm(fwd), atol=1e-12)
+        # 传给 perception 后，主像素必须反投影到 eye + fwd（1m 处）
+        perception.set_source(lambda: None)
+        try:
+            perception.set_extrinsics(R, t)
+            cx, cy = perception._principal_point()
+            got = perception.backproject(np.array([cx]), np.array([cy]),
+                                        np.array([1.0]))[0]
+            np.testing.assert_allclose(got, np.array(eye) + R[:, 2], atol=1e-9)
+        finally:
+            perception.clear_source()
+
+    def test_prefers_done_calibration(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self._write(td, {
+                "_status": "done",
+                "camera_extrinsics": {"rotation": np.eye(3).tolist(),
+                                      "translation": [1.0, 2.0, 3.0]},
+            })
+            (R, t), src = camera.real_extrinsics(path)
+        self.assertEqual(src, "calibration")
+        np.testing.assert_allclose(R, np.eye(3))
+        np.testing.assert_allclose(t, [1.0, 2.0, 3.0])
+
+    def test_unfilled_template_falls_back(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self._write(td, {
+                "_status": "unfilled",
+                "camera_extrinsics": {"rotation": None, "translation": None},
+            })
+            (R, t), src = camera.real_extrinsics(path)
+        self.assertIn(src, ("camera.json", "default"))
+        np.testing.assert_allclose(t, camera.EYE, atol=1e-12)
+        np.testing.assert_allclose(R.T @ R, np.eye(3), atol=1e-12)
+
+    def test_repo_template_stays_uncalibrated(self):
+        """仓库自带模板必须保持未标定，防止仿真位姿被当成真机外参。"""
+        data = camera.load_calibration()
+        self.assertIsNotNone(data)
+        self.assertNotEqual(str(data.get("_status", "")).strip().lower(), "done")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

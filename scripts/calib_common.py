@@ -38,11 +38,12 @@ def eigh(a):
     return np.linalg.eigh(np.asarray(a, dtype=float))
 
 
-def fit_rigid(src, dst):
+def fit_rigid(src, dst, allow_reflection=False):
     """求刚体变换 (R, t)，使 dst ≈ R @ src + t。
 
-    Umeyama/SVD 最小二乘解；不做缩放，并强制 det(R)=+1（排除镜像解）。
-    至少需要 3 组不共线点对。
+    Umeyama/SVD 最小二乘解；不做缩放。默认强制 det(R)=+1（排除镜像解）。
+    相机外参必须传 ``allow_reflection=True``：相机系 (右/上/前) 相对世界是
+    左手系，真实解 det(R)=-1，强行取 +1 会把结果镜像化（重投影误差也会变大）。
     """
     P = np.asarray(src, dtype=float)
     Q = np.asarray(dst, dtype=float)
@@ -56,10 +57,13 @@ def fit_rigid(src, dst):
     H = matmul((P - centroid_p).T, Q - centroid_q)   # 3x3 互协方差
     U, _, Vh = svd(H)
     V = Vh.T
-    S = np.eye(3)
-    if det3(matmul(V, U.T)) < 0:
-        S[2, 2] = -1.0
-    R = matmul(matmul(V, S), U.T)
+    if allow_reflection:
+        R = matmul(V, U.T)
+    else:
+        S = np.eye(3)
+        if det3(matmul(V, U.T)) < 0:
+            S[2, 2] = -1.0
+        R = matmul(matmul(V, S), U.T)
     t = centroid_q - np.sum(R * centroid_p[None, :], axis=1)
     return R, t
 

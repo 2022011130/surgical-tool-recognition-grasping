@@ -1,0 +1,68 @@
+{
+  "_note": "真机标定结果汇总模板。null 表示尚未标定；三项全部填完后把 _status 改为 done，真机模式才认为外参可用。相机外参两套写法等价：rotation/translation 直接给 perception.set_extrinsics()；eye/target/up 给 config/camera.json（eye=translation，up=rotation 第 2 列，target=eye+rotation 第 3 列×1m）。",
+  "_status": "unfilled",
+  "_fill_order": [
+    "python scripts/calib_camera_extrinsics.py --npz real_data/calib/cam_pts.npz --out config/calib_camera.json",
+    "python scripts/calib_table_plane.py --points real_data/calib/table.npz --out config/calib_table.json",
+    "python scripts/calib_base_alignment.py --npz real_data/calib/base_world.npz --invert --out config/calib_base.json",
+    "把上面三份输出按同名字段抄进本文件对应小节，并把 eye/target/up 写回 config/camera.json",
+    "把 _status 改为 done（未改则真机模式仍按未标定处理，只告警）"
+  ],
+  "inputs": {
+    "_note": "标定输入数据要求（npz 键名 / 最少点数）；采集后放 real_data/calib/。",
+    "table_points": {
+      "path": "real_data/calib/table.npz",
+      "key": "points",
+      "shape": "(N,3) 世界坐标（米）",
+      "min_points": 200,
+      "tip": "桌面区域均匀取点，排除器械/托架等高于桌面的点"
+    },
+    "camera_pairs": {
+      "path": "real_data/calib/cam_pts.npz",
+      "keys": ["world", "pixels", "depth"],
+      "shapes": "(N,3) 世界点 / (N,2) 像素 u,v / 可选 (N,) 米制深度",
+      "min_pairs": 6,
+      "tip": "点要覆盖画面四角与中心；带 depth 走 3D-3D SVD，无 depth 走 DLT-PnP"
+    },
+    "base_world_pairs": {
+      "path": "real_data/calib/base_world.npz",
+      "keys": ["base", "world"],
+      "shapes": "(N,3) 基座系 / (N,3) 世界系，同一批末端点",
+      "min_pairs": 4,
+      "tip": "点位空间分布要宽（不要共面/共线），采集时机械臂静止"
+    }
+  },
+  "camera_extrinsics": {
+    "_note": "world <- camera。rotation 三列依次为 right/up/forward；translation 为相机光心在世界系的位置（米）。",
+    "rotation": null,
+    "translation": null,
+    "eye": null,
+    "target": null,
+    "up": null,
+    "reprojection_rmse_px": null,
+    "reprojection_max_px": null,
+    "intrinsics": {
+      "fx": null,
+      "fy": null,
+      "cx": null,
+      "cy": null
+    }
+  },
+  "table": {
+    "_note": "sim_table_height 直接对应环境变量 SIM_TABLE_HEIGHT。",
+    "sim_table_height": null,
+    "table_height": null,
+    "tilt_deg": null,
+    "residual_rms_mm": null,
+    "inlier_ratio": null
+  },
+  "base_alignment": {
+    "_note": "world <- base；带 _base_from_world 的为反变换（--invert 时一并输出）。",
+    "rotation_world_from_base": null,
+    "translation_world_from_base": null,
+    "rotation_base_from_world": null,
+    "translation_base_from_world": null,
+    "rms_mm": null,
+    "max_mm": null
+  }
+}

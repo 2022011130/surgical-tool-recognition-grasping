@@ -11,11 +11,13 @@ UR5 机械臂 + Robotiq 两指夹爪在仿真中抓取三类手术器械：手�
 - 训练与推理都在 CPU 上完成，无需 GPU
 - `AUTO_GRASP=1` 或 `DEMO_DIRECT=1` 时用 `DIRECT` 模式，无显示器也可跑；
   直接运行 `demo_grasp.py` / `run_demo.bat` 为 GUI 模式
-- Windows 上直接调用解释器（未 `conda activate`）时，若 `PATH` 缺少环境自身的
-  `Library\bin`，numpy 首次 BLAS/LAPACK 调用会直接崩溃（`0xC06D007F`，无 traceback）。
-  `pybullet310` 已在 site-packages 放置 `_conda_library_bin.pth` 自动前置该目录；
-  重建环境后需重新放置（文件内容即一行 `import os, sys; ...`），或直接用
-  `conda activate pybullet310` 运行
+- 本机 `pybullet310` 的 numpy 已用 pip wheel（自带 OpenBLAS）替换 conda 的 MKL 构建：
+  conda MKL 2026 依赖 `llvm-openmp`（`libomp.dll`），与 torch 自带的
+  `libiomp5md.dll` 在同一进程初始化会触发 OMP Error #15 并直接退出。
+  重建环境时直接 `pip install numpy`，不要再装 conda 的 mkl 版 numpy。
+- Windows 上直接调用解释器（未 `conda activate`）时，`_conda_library_bin.pth`
+  会自动把环境自身的 `Library\bin` 前置到 `PATH`（保证 conda 提供的 DLL 可被找到）；
+  重建环境后按该文件的一行内容重放即可，或直接用 `conda activate pybullet310` 运行
 
 ## 目录结构
 
@@ -172,6 +174,11 @@ python scripts/calib_base_alignment.py --npz real_data/calib/base_world.npz --in
 - 基座对齐：同一批末端点的 `base` / `world` 坐标 -> `world <- base` 刚体变换。
 
 标定脚本默认不修改任何配置（避免误覆盖），结果确认后再手工写入 `config/`。
+汇总模板见 [config/calibration.json](config/calibration.json)：`null` 即未标定，
+三项填全且 `_status` 改为 `done` 后才算完成（真机模式据此判断，未完成只告警）。
+相机外参两套写法等价：`rotation/translation` 直接给 `perception.set_extrinsics()`；
+`eye/target/up` 写回 `config/camera.json`
+（`eye=translation`、`up=rotation` 第 2 列、`target=eye+rotation` 第 3 列 × 1m）。
 
 ## 环境变量
 

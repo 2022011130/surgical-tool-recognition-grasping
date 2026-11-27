@@ -87,10 +87,11 @@ def solve_pnp_dlt(world, pixels, intrinsics):
     _, _, Vh = svd(A)
     P = Vh[-1].reshape(3, 4)
 
-    # 归一化像素下 P ≈ λ [R | t]；按 Frobenius 范数定尺度，再用 det 定符号
+    # 归一化像素下 P ≈ λ [R | t]；按 Frobenius 范数定尺度。
+    # 相机系 (右/上/前) 是左手系，world->camera 的 det 应为 -1，故 det>0 时取反。
     M = P[:, :3]
     scale = float(np.sqrt(np.sum(M * M)) / math.sqrt(3.0))
-    if det3(M) < 0:
+    if det3(M) > 0:
         scale = -scale
     if abs(scale) < 1e-12:
         raise ValueError("DLT 退化：投影矩阵接近零，请检查点对")
@@ -121,8 +122,10 @@ def _selftest():
     print("[selftest] 合成相机位姿 + 世界点，验证外参反解误差 < 1mm ...")
     intr = get_intrinsics()
     rng = np.random.default_rng(11)
-    R_true = euler_rot(math.pi + math.radians(3.0), math.radians(-6.0),
-                       math.radians(12.0))
+    R_proper = euler_rot(math.pi + math.radians(3.0), math.radians(-6.0),
+                         math.radians(12.0))
+    # 相机系 (右/上/前) 相对世界是左手系：world <- camera 的真实旋转 det=-1
+    R_true = matmul(R_proper, np.diag([1.0, -1.0, 1.0]))
     t_true = np.array([0.68, 0.50, 1.08])
 
     world = rng.uniform([0.40, 0.40, 0.16], [0.60, 0.60, 0.30], size=(16, 3))
@@ -137,7 +140,7 @@ def _selftest():
 
     # 路径 1：带深度 -> 3D-3D SVD
     bp = camera_points_from_pixels(pixels, cam[:, 2], intr)
-    R1, t1 = fit_rigid(bp, world)
+    R1, t1 = fit_rigid(bp, world, allow_reflection=True)
     err1 = float(np.max(residuals(R1, t1, bp, world)))
 
     # 路径 2：无深度 -> DLT-PnP
@@ -145,13 +148,16 @@ def _selftest():
     err2 = float(np.max(residuals(R2, t2, bp, world)))
     rot2 = rotation_angle_deg(matmul(R2.T, R_true))
     rep2 = float(np.max(reprojection_errors(R2, t2, world, pixels, intr)))
+    det1, det2 = det3(R1), det3(R2)
 
     print(f"  点对={len(world)}  SVD 最大误差={err1 * 1000:.4f} mm  "
           f"DLT 最大误差={err2 * 1000:.4f} mm")
     print(f"  DLT 旋转误差={rot2:.4f}°  重投影最大误差={rep2:.4f} px")
+    print(f"  det(R)：SVD={det1:+.6f}  DLT={det2:+.6f}（相机系约定应为 -1）")
 
     ok = (len(world) >= 6 and err1 < 1e-3 and err2 < 1e-3
-          and rot2 < 0.05 and rep2 < 0.05)
+          and rot2 < 0.05 and rep2 < 0.05
+          and abs(det1 + 1.0) < 1e-6 and abs(det2 + 1.0) < 1e-6)
     print("[selftest] " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
@@ -201,7 +207,7 @@ def main(argv=None):
         if depth is None:
             ap.error("svd 模式需要 depth（--depth-key 指定键名）")
         cam = camera_points_from_pixels(pixels, depth, intr)
-        R, t = fit_rigid(cam, world)
+        R, t = fit_rigid(cam, world, allow_reflection=True)
         max_err = float(np.max(residuals(R, t, cam, world)))
         label = "3D-3D SVD"
     else:

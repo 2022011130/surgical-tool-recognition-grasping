@@ -277,7 +277,7 @@ def project(points):
     fpx, fpy = _focal()
     cx, cy = _principal_point()
     pts = np.asarray(points, dtype=float).reshape(-1, 3) - eye[None, :]
-    # 逐元素点积，避免 BLAS 矩阵乘（本机 OpenBLAS 会原生崩溃）
+    # 逐元素点积：点数少，避免为一次投影构造矩阵
     xc = pts[:, 0] * right[0] + pts[:, 1] * right[1] + pts[:, 2] * right[2]
     yc = pts[:, 0] * up[0] + pts[:, 1] * up[1] + pts[:, 2] * up[2]
     zc = pts[:, 0] * fwd[0] + pts[:, 1] * fwd[1] + pts[:, 2] * fwd[2]
@@ -330,7 +330,7 @@ def _pose_from_mask(mask, depth, min_px=MIN_BLOB_AREA):
     theta = 0.5 * math.atan2(2.0 * b, a - c)
     axis = np.array([math.cos(theta), math.sin(theta)])
     perp = np.array([-axis[1], axis[0]])         # 短轴
-    # 逐元素投影，避免 BLAS 矩阵乘（本机 OpenBLAS 会原生崩溃）
+    # 逐元素投影：点数少，避免为一次投影构造矩阵
     t = xy[:, 0] * axis[0] + xy[:, 1] * axis[1]
     s = xy[:, 0] * perp[0] + xy[:, 1] * perp[1]
     length = np.percentile(t, 98) - np.percentile(t, 2)

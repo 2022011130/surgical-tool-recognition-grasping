@@ -1073,20 +1073,15 @@ def start_real_camera():
         return None
     try:
         from core import camera
-        if camera.SOURCE == "default":
-            print("  [相机] 警告：相机外参来自内置默认值，"
-                  "请先用 config/camera.json 标定 eye/target/up")
+        (rot, trans), ext_src = camera.real_extrinsics()
+        if ext_src != "calibration":
+            print("  [相机] 警告：未找到已完成的真机标定（config/calibration.json "
+                  f"_status=done），当前外参来自 {ext_src}，世界坐标不可信")
         src = camera.RealSenseSource(
             serial=os.environ.get("REAL_CAMERA_SERIAL") or None)
         src.start()
         perception.set_source(src.grab)
-        eye = np.array(camera.EYE, dtype=float)
-        fwd = np.array(camera.TARGET, dtype=float) - eye
-        fwd /= np.linalg.norm(fwd)
-        right = np.cross(fwd, np.array(camera.UP, dtype=float))
-        right /= np.linalg.norm(right)
-        up = np.cross(right, fwd)
-        perception.set_extrinsics(np.column_stack([right, up, fwd]), eye)
+        perception.set_extrinsics(rot, trans)
         fx = (src.color_intrinsics or {}).get("fx")
         print(f"  [相机] RealSense 已接入（{src.width}x{src.height}"
               f"{'' if fx is None else f'，fx={fx:.1f}'}）")
