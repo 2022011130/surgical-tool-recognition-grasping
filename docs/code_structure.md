@@ -185,7 +185,8 @@ core/perception.py
 
 | 项 | 现状 | 拆分前置条件 |
 |---|---|---|
-| `demo_grasp.py::main()` | 约 1250 行 / 169 个分支；`_run_policy_rollout()` 约 580 行，含 30+ 环境开关。 | stdout 是机读契约（`eval_policy.py`、`diag_e2e.py`、回归脚本按 `[验收结果]` 正则解析），迁到 logging 前必须先统一结构化输出；拆分后需跑 perception 60 例 + rule/BC 各 60 例逐 seed 比对，才能确认零行为变化。 |
+| `demo_grasp.py::main()` | 约 1250 行 / 169 个分支；30+ 环境开关。 | stdout 是机读契约（`eval_policy.py`、`diag_e2e.py`、回归脚本按 `[验收结果]` 正则解析），迁到 logging 前必须先统一结构化输出；拆分后需跑 perception 60 例 + rule/BC 各 60 例逐 seed 比对，才能确认零行为变化。 |
+| `demo_grasp.py::_run_policy_rollout()` | 已拆到 `core/policy_rollout.py::run(host, robot, tools, init_pose)`，`demo_grasp` 只保留委托包装；宿主常量/helper 经 `host` 运行期读取，stdout 未改。 | 2026-11-29 拆分后守门通过：perception 59/60（仅 hemostat seed14）、rule 59/60（仅 hemostat seed0）、BC 53/60（forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}），与拆分前基线逐 seed 一致，单测 161/161。 |
 | 环境变量 | 117 个，集中在 `demo_grasp.py` 与 `core/`；已由 `TestRepoConsistency` 强制与 `docs/CONFIG.md` 同步。 | 收敛为 dataclass 配置对象需同步改全部脚本入口，收益在可读性、不改变行为，留待独立重构。 |
 | 器械新增入口 | 类别/颜色/抓取段在 `config/tools.json`，仿真几何与物理在 `core/tool_model.py::TOOL_SPECS_B`；一致性由单测锁定。 | 将 `parts` 也移入注册表需要重训/重标定验证，属模型专项。 |
 
