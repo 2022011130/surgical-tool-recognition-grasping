@@ -21,6 +21,7 @@
 | 6. perception 60 例全量回归 | **完成（红色事实保留，后续已修复至 59/60）** | 整理期 **52/60**；相对 2026-11-27 旧算法基线有 8 项差异。整理前哈希与单进程/开关 A/B 证明不是目录移动或安全修复引入。后续专项定位为三项后加启发式叠加，修复见文末「perception 8 项回退专项」 |
 | 7. rule/BC 60 例全量回归 | **完成** | 10:47–11:54（`mibdtahkae`）：rule **59/60**、BC **53/60**（平均抬升 96mm）；逐 seed 与 2026-11-28 参考**完全一致**，无回归/无伪改善（`rule_bc_vs_reference.md`） |
 | 8. 最终差异与交付核对 | **完成** | `git diff --check` 无错误；86 个冻结代码/配置哈希 0 缺失/0 变化；2,832 受保护文件 0 缺失/0 大小变化；15 份文档 94 个本地链接 0 缺失 |
+| 9. 主入口模块拆分 | **完成** | `_run_policy_rollout` → `core/policy_rollout.py`；抓取执行阶段 → `core/grasp_pipeline.py`（`main` 约 1250→490 行）。每步按 perception 60 + rule 60 + BC 60 + 单测守门，失败集合逐 seed 与拆分前一致 |
 
 ## 暂停位置与恢复方式
 
@@ -164,3 +165,27 @@
   碰动器械 6.4mm 后单侧接触；改用几何中心可过，但同一规则会让 seeds 9/10/13 失败
   （中心落在环孔/枢轴）。正解需要按器械局部几何判断中线是否可夹，属独立专项，
   本轮不引入高风险特判。
+
+## 主入口模块拆分（2026-11-29）
+
+- **范围**：`demo_grasp.py` 两个大块迁到独立模块，算法与 stdout 契约不变。
+  - `_run_policy_rollout` → `core/policy_rollout.py::run(host, robot, tools, init_pose)`；
+  - 抓取执行阶段（预测→趋近→下降/高度对齐→闭合→抬升/打滑检验→五态验收）
+    → `core/grasp_pipeline.py::run(host, st, ui, robot, init_pose, cmd)`。
+- **上下文传递**：`host` 为 `demo_grasp` 模块，运行期读取模块级配置/helper 与
+  `PERCEIVED`；`st` 承载跨迭代状态（tools / grasp_triggered / grasped_tools /
+  grasp_constraint / auto_fired / auto_retries 等）；`ui` 承载 dialog、
+  update_status_text、clear_constraint。避免 import 期值绑定。
+- **控制流**：原外层 `continue` 改为返回 `"continue"`；内层 `continue` 保持原样。
+  迁移后逐行 AST 比对，确认除前缀改名与这 4 处外结构完全一致。
+- **守门结果**（每步均跑）：
+  - 单测 **161/161**；
+  - perception `seeds 1–20 ×3`：**59/60**（仅 hemostat seed14）；
+  - 规则 network `seeds 0–19`：**59/60**（仅 hemostat seed0）；
+  - BC `seeds 0–19`：**53/60**，失败 forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}。
+  - 三组失败集合与拆分前基线**逐 seed 一致，零行为漂移**。
+- **过程中发现并修复**：机械替换把抬升候选循环内的 `continue` 误改成
+  `return "continue"`，导致远端 seed 提前返回、主循环空转（5 例 TIMEOUT）。
+  按 AST 循环层级修正后复跑通过；结构校验脚本同时改为只改写外层 `continue`。
+- **main 规模**：约 1250 行 → **489 行**；剩余为场景/机器人装配、键盘与 VLA
+  指令路由、主循环与收尾。

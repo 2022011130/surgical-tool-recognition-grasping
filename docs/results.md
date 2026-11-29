@@ -47,6 +47,21 @@ forceps seed1 为"感知截断 + 下降顶滑"双重残留；三项控制实验�
 forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}，与基线**逐 seed 完全一致，零漂移**；
 平均抬升 96mm。本次改动只作用于规则/感知路径，BC rollout 未受影响（实测确认）。
 
+**2026-11-29 主入口拆分后复核**：`_run_policy_rollout` 迁到 `core/policy_rollout.py`、
+抓取执行阶段迁到 `core/grasp_pipeline.py`（`main` 由约 1250 行降到约 490 行）后，
+三组链路各跑一遍，失败集合与拆分前**逐 seed 一致**：
+
+| 链路 | 结果 | 失败 seed |
+|---|---|---|
+| perception（seeds 1–20 ×3） | **59/60** | hemostat 14 |
+| 规则（seeds 0–19） | **59/60** | hemostat 0 |
+| BC（seeds 0–19） | **53/60**（平均抬升 96mm） | forceps 1；scalpel 4/8；hemostat 1/4/7/13 |
+
+证据：`logs/sweep_perception_after_grasp_split2/summary.json`、
+`logs/sweep_rule_after_grasp_split/summary.json`、
+`logs/regression_bc_after_grasp_split.log`；单测 161/161
+（`logs/unittest_split_grasp.log`）。
+
 ## 感知回归（perception 管线）
 
 `seeds 1–20 × 3 器械` 共 60 例：**59/60**（scalpel 20/20、hemostat 19/20、forceps 20/20）。
