@@ -22,8 +22,11 @@ import os
 
 import numpy as np
 
+from core import tool_registry
+
 SCHEMA_VERSION = 1
-CLASS_IDS = {"background": 0, "scalpel": 1, "hemostat": 2, "forceps": 3}
+# CLASS_IDS 从注册表动态生成 —— 新增器械只需改 tools.json
+CLASS_IDS = tool_registry.REGISTRY.class_ids()
 
 
 def _check_image(name, arr, ndim, dtype, hw=None):

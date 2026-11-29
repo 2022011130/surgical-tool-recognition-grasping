@@ -13,8 +13,14 @@ parse_command(text) 返回：
   {"action": "grasp", "target": "scalpel"}        # 抓某个工具
   {"action": "grasp", "target": "scalpel", "count": 3}  # 抓某个工具 N 次
   {"action": "reset"}                              # 重置场景
-  {"action": "stop"}                               # 紧急停止
+  {"action": "stop"}                               # 停止/急停/暂停
+  {"action": "resume"}                            # 继续/恢复
+  {"action": "home"}                               # 回 Home
+  {"action": "open"} / {"action": "close"}         # 夹爪开 / 合
+  {"action": "enable"} / {"action": "disable"}     # 使能 / 失能
+  {"action": "clear_estop"}                        # 解除急停
   {"action": "list"}                               # 列出已识别器械
+  {"action": "help"}                               # 帮助
   {"action": "unknown", "raw": "..."}              # 解析失败
 
 ## 规则覆盖
@@ -37,6 +43,11 @@ parse_command(text) 返回：
 """
 import os
 import re
+
+from core import tool_registry
+
+# 注册表启用的器械 key（动态变化，不再硬编码 "scalpel"/"hemostat"/"forceps"）
+_ENABLED_KEYS = frozenset(tool_registry.REGISTRY.enabled_keys())
 
 # ---------------------------------------------------------------------------
 # 工具名称映射：各种写法 → 系统内部名
@@ -75,7 +86,10 @@ _GRASP_KEYS = (
     "grasp", "grab", "pickup", "pick", "take", "fetch",
 )
 _RESET_KEYS = (
-    "重置", "复位", "重新摆放", "清空", "恢复", "reset",
+    "重置", "复位", "重新摆放", "恢复场景", "恢复默认", "清空", "reset",
+)
+_RESUME_KEYS = (
+    "继续", "恢复", "继续执行", "恢复运行", "恢复抓取", "resume", "continue",
 )
 _STOP_KEYS = (
     "停止", "停下", "停", "紧急停止", "急停", "stop", "halt", "estop",
@@ -83,6 +97,30 @@ _STOP_KEYS = (
 _LIST_KEYS = (
     "列出", "识别", "看看", "有什么", "有哪些", "检测", "list", "detect",
 )
+_CLEAR_KEYS = (
+    "解除急停", "清除急停", "取消急停", "恢复急停", "取消停止", "clearestop", "clear",
+)
+_HELP_KEYS = (
+    "帮助", "指令列表", "怎么用", "help",
+)
+_ENABLE_KEYS = (
+    "使能", "上电", "开启运动", "允许运动", "enable",
+)
+_DISABLE_KEYS = (
+    "失能", "下电", "关闭运动", "禁止运动", "disable",
+)
+_HOME_KEYS = (
+    "回零", "回home", "回原点", "归位", "回家", "回到初始", "home",
+)
+_OPEN_KEYS = (
+    "开夹爪", "打开夹爪", "张开夹爪", "松开夹爪", "松开", "松爪", "开爪", "open",
+)
+_CLOSE_KEYS = (
+    "合夹爪", "闭合夹爪", "关上夹爪", "夹紧夹爪", "合上夹爪", "合爪", "关爪", "close",
+)
+
+# 器械中文名（用于把 intent 描述成人类可读文本）
+_TOOL_CN = {"scalpel": "手术刀", "hemostat": "止血钳", "forceps": "镊子"}
 
 
 # ---------------------------------------------------------------------------
@@ -112,31 +150,66 @@ def _match_tool(text_norm):
     return None
 
 
+def normalize(text):
+    """公开的文本规范化入口（供开放词汇等模块复用同一套匹配口径）。"""
+    return _normalize(text or "")
+
+
+def match_tool(text):
+    """公开的工具名匹配入口：文本 -> 工具 key 或 None。"""
+    return _match_tool(_normalize(text or ""))
+
+
 # ---------------------------------------------------------------------------
 # 规则 parser（默认，立即可用）
 # ---------------------------------------------------------------------------
 def parse_rule(text):
-    """纯规则解析。覆盖绝大多数日常说法。"""
+    """纯规则解析。覆盖绝大多数日常说法（支持模糊/口语化表达）。"""
     tn = _normalize(text)
 
-    # -- 重置/停止/列表：独立动作，不需要目标工具 --
+    # -- 1) 解除急停：必须先于 stop，否则「解除急停」会被误判成急停 --
+    if any(kw in tn for kw in _CLEAR_KEYS):
+        return {"action": "clear_estop"}
+    if any(kw in tn for kw in _HELP_KEYS):
+        return {"action": "help"}
+
+    # -- 2) 停止/急停/暂停（"停" 可覆盖 暂停/停止/停下 等说法）--
     for kw in _STOP_KEYS:
         if kw in tn:
             return {"action": "stop"}
+
+    # -- 3) 使能 / 失能 --
+    for kw in _ENABLE_KEYS:
+        if kw in tn:
+            return {"action": "enable"}
+    for kw in _DISABLE_KEYS:
+        if kw in tn:
+            return {"action": "disable"}
+
+    # -- 4) 回 Home --
+    for kw in _HOME_KEYS:
+        if kw in tn:
+            return {"action": "home"}
+
+    # -- 5) 重置 / 恢复 / 列表 --
     for kw in _RESET_KEYS:
         if kw in tn:
             return {"action": "reset"}
+    for kw in _RESUME_KEYS:
+        if kw in tn:
+            return {"action": "resume"}
     for kw in _LIST_KEYS:
         if kw in tn:
             return {"action": "list"}
 
-    # -- 抓工具：需要同时有动作关键字 + 工具名 --
+    # -- 6) 抓工具：需要工具名，且不能同时含其它控制意图 --
     has_grasp_kw = any(kw in tn for kw in _GRASP_KEYS)
     tool = _match_tool(tn)
-
-    # 单独输入工具名（"手术刀"）也视为抓取意图
-    if tool and (has_grasp_kw or not any(
-            any(kw in tn for kw in group) for group in [_RESET_KEYS, _STOP_KEYS, _LIST_KEYS])):
+    has_other_ctrl = any(
+        any(kw in tn for kw in group)
+        for group in (_RESET_KEYS, _STOP_KEYS, _LIST_KEYS, _OPEN_KEYS, _CLOSE_KEYS)
+    )
+    if tool and (has_grasp_kw or not has_other_ctrl):
         # 尝试提取重复次数："抓手术刀3次"/"手术刀三次"
         m = re.search(r"(\d+)[次遍回]?", tn)
         count = int(m.group(1)) if m else None
@@ -144,6 +217,14 @@ def parse_rule(text):
         if count and count > 1:
             intent["count"] = min(count, 10)   # 防误输入 999
         return intent
+
+    # -- 7) 夹爪开 / 合 --
+    for kw in _OPEN_KEYS:
+        if kw in tn:
+            return {"action": "open"}
+    for kw in _CLOSE_KEYS:
+        if kw in tn:
+            return {"action": "close"}
 
     return {"action": "unknown", "raw": text}
 
@@ -196,9 +277,8 @@ def parse_llm(text):
         content = data["choices"][0]["message"]["content"]
         import json
         intent = json.loads(content)
-        # 做简单校验
-        if intent.get("action") in ("grasp",) and intent.get("target") not in (
-                "scalpel", "hemostat", "forceps"):
+    # 做简单校验：target 必须在注册表启用的器械 key 里（动态白名单）
+        if intent.get("action") in ("grasp",) and intent.get("target") not in _ENABLED_KEYS:
             return None
         return intent
     except Exception:
@@ -227,6 +307,28 @@ def parse_command(text):
     return parse_rule(text)
 
 
+def describe(intent):
+    """把 intent 转成一句人类可读的中文描述（用于 UI 提示）。"""
+    action = intent.get("action")
+    if action == "grasp":
+        name = _TOOL_CN.get(intent.get("target"), intent.get("target"))
+        count = intent.get("count")
+        return f"抓取 · {name}" + (f" ×{count}" if count and count > 1 else "")
+    return {
+        "reset": "重置场景",
+        "stop": "停止 / 急停",
+        "resume": "继续 / 恢复",
+        "list": "识别器械",
+        "home": "回 Home",
+        "open": "夹爪开",
+        "close": "夹爪合",
+        "enable": "使能",
+        "disable": "失能",
+        "clear_estop": "解除急停",
+        "help": "帮助",
+    }.get(action, "未识别")
+
+
 # ---------------------------------------------------------------------------
 # intent → 原 demo_grasp.py 接口的桥接
 # ---------------------------------------------------------------------------
@@ -243,7 +345,8 @@ def intent_to_cmd(intent):
         return "reset"
     if action == "grasp":
         target = intent.get("target")
-        if target in ("scalpel", "hemostat", "forceps"):
+        # target 必须在注册表启用的器械 key 里（动态白名单，不再硬编码）
+        if target in _ENABLED_KEYS:
             return target
     # stop / list / unknown 都返回 None，上层主循环自己处理
     return None

@@ -10,6 +10,8 @@
   SAFETY_MAX_CONTACT_FORCE 非目标接触力上限（N，默认 80）
   SAFETY_MAX_JOINT_SPEED   关节角速度上限（rad/s，默认 6.0）
   SAFETY_Z_MIN             末端允许最低高度（m，默认 0.02）
+  SAFETY_MAX_FT_FORCE      F/T 合力上限（N，默认 60）
+  SAFETY_MAX_FT_TORQUE     F/T 合力矩上限（N·m，默认 10）
 """
 import os
 
@@ -36,6 +38,8 @@ class SafetyLimits:
         self.max_contact_force = _env_float("SAFETY_MAX_CONTACT_FORCE", 80.0)
         self.max_joint_speed = _env_float("SAFETY_MAX_JOINT_SPEED", 6.0)
         self.z_min = _env_float("SAFETY_Z_MIN", 0.02)
+        self.max_ft_force = _env_float("SAFETY_MAX_FT_FORCE", 60.0)
+        self.max_ft_torque = _env_float("SAFETY_MAX_FT_TORQUE", 10.0)
 
 
 class SafetyMonitor:
@@ -63,6 +67,22 @@ class SafetyMonitor:
         if force > self.limits.max_grip_force:
             return False, (f"夹持力 {force:.1f}N 超过上限 "
                            f"{self.limits.max_grip_force:g}N")
+        return True, ""
+
+    def check_wrench(self, wrench):
+        """F/T 合力/合力矩过载检查。
+
+        wrench 需提供 force_mag / torque_mag（见 core.force_sensor.Wrench）。
+        关闭时直接放行；wrench 为 None 时也放行（传感器不可用）。
+        """
+        if not self.enabled or wrench is None:
+            return True, ""
+        if wrench.force_mag > self.limits.max_ft_force:
+            return False, (f"F/T 合力 {wrench.force_mag:.1f}N 超过上限 "
+                           f"{self.limits.max_ft_force:g}N")
+        if wrench.torque_mag > self.limits.max_ft_torque:
+            return False, (f"F/T 合力矩 {wrench.torque_mag:.1f}N·m 超过上限 "
+                           f"{self.limits.max_ft_torque:g}N·m")
         return True, ""
 
     def check(self, state):

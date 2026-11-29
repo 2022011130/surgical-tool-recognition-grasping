@@ -1,6 +1,8 @@
 # 配置参考
 
-本文档列出全部可配置项：环境变量、相机 JSON 字段、权重与数据路径规则。
+# 配置与环境变量
+
+本文档列出可配置项：环境变量、相机 JSON 字段、权重与数据路径规则。
 所有开关默认值均保证“不设置时行为与默认仿真完全一致”。
 
 ## 一、运行模式与数据来源
@@ -13,13 +15,69 @@
 | `DEMO_DIRECT` | 未设 | `1` | 强制 DIRECT 模式（无渲染窗口） |
 | `TARGET_TOOL` | `scalpel` | `scalpel` / `hemostat` / `forceps` | 自动模式的目标器械 |
 | `GRASP_SOURCE` | `network` | `network` / `perception` / `geometry-rule` | 抓取参数来源 |
-| `SEG_SOURCE` | `color` | `color` / `net` / `net-color` | 器械识别来源 |
+| `SEG_SOURCE` | 仿真 `color`；`ARM_BACKEND=real` 时 `net` | `color` / `net` / `net-color` / `open-vocab` | 器械识别来源；`open-vocab` 用自然语言指代定位，后端不可用时按运行模式回退 `net`/`color` |
 | `GRASP_SEED` | 未设 | 整数 | 固定器械摆放随机种子，复现单次结果 |
+| `SPAWN_REACH_GUARD` | `1` | `0` / `1` | 摆放可达性守卫：随机摆放时预检抓取点正上方趋近位（`APPROACH_HEIGHT` + 抓取朝向，含翻转）能否解 IK，不可达则重采样。关掉会退回旧行为，远端摆放可能因工作空间限制直接失败 |
+| `SPAWN_REACH_MAX_TRIES` | `80` | 整数 | 单个器械的可达性重采样次数上限；用尽仍不可达时打印警告并沿用最后候选 |
 | `GRASP_ALLOW_CONSTRAINT` | `1` | `0` / `1` | 是否允许兜底约束救回；验收应为 `0` |
 | `GRASP_RETRY_ON_DROP` | `1` | 整数 | 抬升掉落后重新感知重抓的次数（0=关闭） |
 | `FORCE_CLOSE_MIN` | `0.5` | 浮点（N） | 力闭合法向力阈值；调大用于强制触发换点重试 |
+| `FORCE_TARGET_N` | `6` | 浮点（N） | 力控闭合目标夹持力；达到目标即停止夹紧，并在抬升/保持阶段维持该力。`0`=关闭力控、按原几何轨迹闭合（过度闭合会挤飞轻质扁平器械，如手术刀） |
+| `FORCE_TARGET_MAX_N` | `0` | 浮点（N） | 滑移时允许上调的夹持力上限；`0`=自动取 目标×1.5 与 目标+5N 的较大值 |
+| `FORCE_TARGET_FORCEPS_N` | `12` | 浮点（N） | **forceps 专属**力控目标夹持力（覆盖全局 `FORCE_TARGET_N`，scalpel/hemostat 不受影响）。6N 握不住 seed8、15N 过夹挤翻 seed18，12N 为甜区；env 用于扫力调参 |
+| `ALONG_AXIS_GUARD` | `1` | `0` / `1` | 夹持点沿轴偏差守卫（本轮新增）：闭合后若抓取点沿工具长轴偏离中线超死区，则把抓取点拉回中线再抬升。`0`=关闭对照 |
+| `ALONG_AXIS_GUARD_MM` | `15` | 浮点（mm） | rule 管线守卫死区；沿轴偏差 > 此值才修正。rule 力控容忍 10–15mm 偏置，留偏置抓薄臂更稳 |
+| `ALONG_AXIS_GUARD_MM_BC` | `10` | 浮点（mm） | BC rollout 守卫死区；BC 对位精度低，取更敏感的 10mm（仅对 `ALONG_AXIS_GUARD_BC_TOOLS` 中的器械生效） |
+| `ALONG_AXIS_GUARD_MAX_MM` | `50` | 浮点（mm） | 守卫修正上限；偏差 > 此值跳过（避免硬拽大偏移到几何中心导致抬升滑脱） |
+| `ALONG_AXIS_GUARD_BC_TOOLS` | `forceps,scalpel` | 逗号分隔器械 key | BC 沿轴补正生效的器械白名单。forceps/scalpel 拉回杆身中线稳；hemostat 中心落环/枢轴、拉回反失稳，故排除（rule 管线守卫不受此限，对全部器械生效） |
+| `POLICY_STALL_GUARD` | `1` | `0` / `1` | BC rollout 闭合距离门 + 停滞兜底总开关（本轮新增）。`0`=关闭对照 |
+| `POLICY_STALL_GUARD_BC_TOOLS` | `forceps,scalpel` | 逗号分隔器械 key | T3 守卫生效的器械白名单。forceps/scalpel 策略常停在目标上方/残差大，兜底能救回；hemostat 策略能自行收敛到位，兜底反而拽偏（seed15），故排除。hemostat 的 BC 守卫（T2+T3）整体关闭 |
+| `POLICY_CLOSE_MAX_DIST_MM` | `30` | 浮点（mm） | BC 闭合 xy 门限（垫中心→目标）；xy 超过则抑制闭合，防半空闭合抓空 |
+| `POLICY_CLOSE_Z_TOL_MM` | `6` | 浮点（mm） | BC 闭合 z 门限；垫高于目标超此值不闭合（防止"xy 近、z 偏高"骗过单 3D 距离门） |
+| `POLICY_FINE_XY_TOL_MM` | `4` | 浮点（mm） | BC 精定位 xy 门限；到位后 xy 仍超此值触发兜底下降 |
+| `POLICY_STALL_STEPS` | `150` | 整数 | BC 停滞步数阈值（`\|dq\|≈0` 且 xy 仍远）；达到则兜底下降 |
+| `POLICY_CLOSE_GRACE_STEPS` | `80` | 整数 | BC 到位后仍未闭合的宽限步数；超时强制闭合 |
+| `PERCEPTION_LEN_GUARD` | `1` | `0` / `1` | 感知长度可信门（本轮新增）：感知长度偏短标 `FAIL_LENGTH_ABNORMAL`，供抓取层换候选/沿长轴补正。`0`=关闭对照 |
+| `PERCEPTION_LEN_MIN_RATIO` | `0.72` | 浮点 | 长度门阈值系数；感知长度 < 系数×期望长度即标异常（forceps 阈值约 101mm） |
+| `PERCEPTION_TRUNC_RECOVER` | `0` | `0` / `1` | 感知掩码单侧截断恢复（**实验，默认关闭**）。forceps 细尖端被分割截断时按"缺失长×增益"沿长轴回补抓取点（方向=远离网络原始候选）。2026-11-29 A/B 为净负（seed1 未修好、seed3/14 由 PASS→FAIL），故默认 OFF；设 `1` 复现实验。详见 `docs/forceps_fix/spec.md` 第 7 节 |
+| `PERCEPTION_TRUNC_RECOVER_TOOLS` | `forceps` | 逗号分隔器械 key | 截断恢复生效的器械白名单（默认仅 forceps） |
+| `PERCEPTION_TRUNC_MIN_MISS_MM` | `15` | 浮点（mm） | 触发恢复的最小缺失长度（期望感知长 − 实测感知长） |
+| `PERCEPTION_TRUNC_MAX_SHIFT_MM` | `45` | 浮点（mm） | 回补位移上限 |
+| `PERCEPTION_TRUNC_NETPICK_DEADBAND_MM` | `5` | 浮点（mm） | 原始网络候选沿长轴偏距小于此值（≈居中）则方向不可信、不触发恢复 |
+| `PERCEPTION_TRUNC_GAIN` | `1.3` | 浮点 | 回补幅度 = 缺失长 × 增益。forceps 手柄密度远大于被切细尖端，质心漂移 > 缺失/2（实测 36mm 缺失→47mm 漂移） |
+| `GRASP_CONDITION` | 未设 | 文本 | 无头/键盘抓取的默认语言条件，如 `抓中部并轻轻夹`、`避开刀尖` |
+| `GRASP_LIGHT_FORCE_N` | `8` | 浮点（N） | 指令“轻夹/别太紧”对应的目标夹持力 |
+| `GRASP_STRONG_FORCE_N` | `20` | 浮点（N） | 指令“夹紧/夹牢/别掉”对应的目标夹持力 |
 | `GRASP_CLOSE_SCALE` | `1.0` | 浮点 | 最终闭合开度系数；调大用于强制触发掉落重抓 |
 | `ONLINE_LEARN` | `1` | `0` / `1` | 失败样本回流（记录失败抓取供微调） |
+| `OPEN_VOCAB_BACKEND` | `rule` | `rule` / `clip` / `gdino` | 开放词汇定位后端；`rule` 零依赖默认可用，`clip`/`gdino` 需对应依赖与权重，不可用时回退 |
+| `OPEN_VOCAB_MIN_SCORE` | `0.15` | 浮点 | 开放词汇候选最低分，低于此值丢弃 |
+| `DEMO_RECORD` | `0` | `0` / `1` | 设为 `1` 时每次抓取自动录一幕示教数据（默认关闭，行为不变） |
+| `DEMO_RECORD_DIR` | `data/demos` | 路径 | 示教数据输出目录 |
+| `DEMO_RECORD_ALL` | `0` | `0` / `1` | 设为 `1` 时失败幕也保存（默认只存成功幕） |
+| `POLICY_SOURCE` | `rule` | `rule` / `bc` | 策略来源；`bc` 加载 `POLICY_PATH` 的行为克隆权重 |
+| `POLICY_PATH` | 未设 | 路径 | 学习策略权重路径（`train_bc.py` 的输出） |
+| `POLICY_ROLLOUT` | `0` | `0` / `1` | 设为 `1` 时不走规则抓取，而是用学习策略闭环执行一次抓取并退出（配合 `POLICY_SOURCE=bc`） |
+| `POLICY_ROLLOUT_STEPS` | `1800` | 整数 | 策略 rollout 的最大步数 |
+| `POLICY_DQ_SNAP` | `0.02` | 浮点（rad） | 单步关节增量 ≤ 此值时用 hold_step 精细闭合；介于该值与 `POLICY_MOVE_DQ` 之间用 snap_joints |
+| `POLICY_MOVE_DQ` | `0.30` | 浮点（rad） | 单步增量超过此值时用 move_joints 插值过渡（与专家录制原语一致） |
+| `POLICY_MOVE_INTERP` | `30` | 整数 | move_joints 过渡的插值步数（rollout 加速用） |
+| `POLICY_MOVE_SETTLE` | `5` | 整数 | move_joints 过渡后的稳定步数 |
+| `POLICY_MAX_DQ` | `0` | 浮点（rad） | 可选单步限幅，`0` 表示关闭；真机建议设 0.1~0.2 |
+| `POLICY_GRIP_GATE` | `0` | 浮点（米） | `>0` 时 EE 离抓取点距离大于该值就强制保持张开，避免策略过早闭合；`0` 关闭 |
+| `POLICY_LOG_EVERY` | `200` | 整数 | rollout 过程日志打印间隔（步） |
+| `POLICY_TASK_DPOS_MAX` | 自动（`max(0.005, 1.5×dpos_p95)`） | 浮点（米） | 任务空间策略单步位移上限（对预测 dpos 做范数裁剪）；权重记录了 `task_dpos_p95` 时自动取 1.5 倍（stride=10 约 70mm），`0`=不限幅 |
+| `POLICY_TASK_STEPS_PER_ACTION` | 自动（权重记录的 `action_stride`，无则 8） | 整数 | 任务空间动作「预测一次、保持执行」的 tick 数；建议与训练动作跨度一致 |
+| `POLICY_TASK_FIX_ORIENT` | `1` | `0` / `1` | `1`=保持当前末端朝向只动位置（IK 更稳）；`0`=按预测 dyaw 绕 Z 旋转 |
+| `POLICY_GRASP_CLOSE_P` | `0.85` | 0~1 | 混合抓取相位策略：夹爪二分类闭合阈值；概率 ≥ 此值（或已到策略路点且 ≥ 阈值−0.15）即开始闭合 |
+| `POLICY_GRASP_DPOS_MAX` | 自动（`max(0.02, 1.5×pose_p95)`） | 浮点（米） | 抓取相位绝对路点相对当前 EE 的单步位移上限（权重记录 `pose_p95` 时自动取 1.5 倍） |
+| `POLICY_GRASP_IK_TOL` | `0.002` | 浮点（米） | 抓取相位 IK 位置残差容差。必须远小于规则的 10mm，否则几毫米的路点会被 IK 判为"已到位"而原地不动 |
+| `POLICY_GRASP_ORN_TOL_DEG` | `1.0` | 浮点（度） | 抓取相位下降段姿态容差；收紧到 1° 是为了让夹爪垫中心相对 EE 的偏移与示教一致（5° 时偏移可差 8~13mm） |
+| `POLICY_GRASP_LIFT_INTERP` | `20` | 整数 | 闭合后抬升每个路点的关节插值步数（配合 `hold_step`，不能用 `move_joints` 的夹爪 reset） |
+| `POLICY_GRASP_EE_DZ` | `0.0` | 浮点（米） | 下降段目标整体下压量；用于微调闭合高度，默认不偏移 |
+| `POLICY_DEBUG` | 未设 | `0` / `1` | 打印任务空间 rollout 的 dpos/EE 调试信息，以及混合模式闭合触发/闭合后的垫片-器械对位（默认关闭） |
+| `POLICY_DEBUG_EVERY` | `100` | 整数 | `POLICY_DEBUG=1` 时的打印间隔（步） |
+| `PERCEPTION_QUERY` | 未设 | 文本 | 感知时附带自然语言查询（走开放词汇），如 `那个带环的钳子` |
 
 ## 二、模型与数据路径
 
@@ -28,6 +86,11 @@
 | `GRASP_MODEL_PATH` | `data/grasp_net/grasp_net_b.pt`（A 档为 `grasp_net.pt`） | 覆盖抓取网络权重 |
 | `SEG_MODEL_PATH` | `data/seg_net/seg_net_b.pt`（A 档为 `seg_net.pt`） | 覆盖分割网络权重 |
 | `CAMERA_CONFIG` | `config/camera.json`（不存在则内置默认） | 相机参数 JSON 路径 |
+| `GRASP_NET_COND` | `0` | 设为 `1` 时抓取网络启用语言 embedding 条件分支；旧权重用 `strict=False` 加载，零初始化下输出不变，需用条件数据重训后才生效 |
+| `OPEN_VOCAB_CLIP_MODEL` | `ViT-B-32` | CLIP 模型名（`OPEN_VOCAB_BACKEND=clip`） |
+| `OPEN_VOCAB_CLIP_WEIGHTS` | `openai` | CLIP 预训练权重名或本地路径 |
+| `OPEN_VOCAB_GDINO_MODEL` | 本地 `data/models/grounding-dino-tiny`（存在时），否则 `IDEA-Research/grounding-dino-tiny` | Grounding DINO 模型路径/模型名（`OPEN_VOCAB_BACKEND=gdino`）；本地权重齐全时无需联网 |
+| `HF_ENDPOINT` | 官方 Hub | 设为 `https://hf-mirror.com` 可加速/绕过网络问题下载 CLIP / Grounding DINO 权重 |
 
 ## 三、成像域随机化（HDRI 之外的光照 / 噪声模拟）
 
@@ -48,9 +111,11 @@
 | `SAFETY_MAX_CONTACT_FORCE` | `80` | 非目标接触力上限（N） | 硬停机（`FAIL_SAFETY`） |
 | `SAFETY_MAX_JOINT_SPEED` | `6.0` | 关节角速度上限（rad/s） | 硬停机 |
 | `SAFETY_Z_MIN` | `0.02` | 末端最低高度（m） | 硬停机 |
+| `SAFETY_MAX_FT_FORCE` | `60` | F/T 合力上限（N） | 硬停机（`FAIL_SAFETY`） |
+| `SAFETY_MAX_FT_TORQUE` | `10` | F/T 合力矩上限（N·m） | 硬停机（`FAIL_SAFETY`） |
 
-说明：本次抓取的目标器械接触力不计入“异常接触力”，只有非目标物体（桌面、其他器械、
-夹爪自身）的接触才算异常。
+说明：本次抓取的目标器械接触力不计入“异常接触力”；桌面、墙壁和其他器械等
+外部接触会保留并参与判定。机械臂自身 link 间接触被排除，不能与外部碰撞混算。
 
 ## 五、仿真空间与运动参数（`SIM_*`）
 
@@ -149,3 +214,26 @@ $env:GRIPPER_MODEL="140"; python demo_grasp.py
 # 安全层压测（末端高度）
 $env:SAFETY_ENABLE="1"; $env:SAFETY_Z_MIN="2.0"; $env:AUTO_GRASP="1"; python demo_grasp.py
 ```
+
+## 九、PiPER / RealSense 真机配置
+
+这些配置只影响真机或实时相机路径；默认仿真不需要连接硬件。真机证据与现场缺口见
+[PiPER 真机总账](piper_real_robot_handoff.md)。
+
+| 变量 | 默认 | 作用与安全边界 |
+|---|---|---|
+| `ARM_BACKEND` | `sim` | `real` 启用 PiPER 真机后端；同时要求 `ROBOT_MODEL=piper` 与显式真机守卫 |
+| `ROBOT_MODEL` | `ur5` | `piper` 加载 PiPER 模型、夹爪与相应运动参数 |
+| `REAL_GRASP_ENABLE` | 未设 | 必须为 `1` 才允许构造真机后端；只是代码守卫，不代表现场动作已获授权 |
+| `REAL_CAMERA_SERIAL` | 未设 | 按 RealSense SN 选择相机；未设时使用驱动默认设备 |
+| `PIPER_TOUCH_TORQUE_NM` | `0.30` | 真机力闭合的接触扭矩阈值，来源于空载标定 |
+| `PIPER_TORQUE_LIMIT_NM` | `0.65` | 真机夹爪扭矩上限 |
+| `PIPER_GRASP_EFFORT_NM` | `0.50` | 真机抓取下压力矩/努力值；现场未做真实器械抓取验收 |
+| `VALIDATE_GRIPPER` | 非 `1` 即跳过 | 自检中设为 `1` 会执行夹爪全开全闭；`launch/start_setup_check.bat` 显式固定为 `0` |
+| `PIPER_HOME_GRIPPER_MM` | 未设 | `piper_home.py` 默认不动夹爪；设置后会发送对应开度，归位工具本身需单独授权 |
+| `GRASP_JSON_LOG` | 未设 | 设为 `1` 记录阶段级 JSONL 日志，不改变控制逻辑 |
+
+依赖边界：`python-can` 是 PiPER CAN 依赖；`pyrealsense2` 仅实时 RealSense 功能需要，
+`rs_viewer.py --help` 与离线导入不加载它。CLIP / Grounding DINO 为可选开放词汇后端，
+GUI 需要桌面 Tkinter / PyBullet GUI 和显示环境。本文中的真机变量说明不等于默认可执行
+运动；使能、归位、夹爪、固件、零点与限位写入均需另行现场确认。

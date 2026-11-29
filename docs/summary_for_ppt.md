@@ -1,6 +1,6 @@
 # 项目阶段总结（截止 2026-11-24）
 
-> 用途：导师汇报 / PPT 素材。所有数字均来自本仓库脚本实测，可用文末命令复现。
+> 用途：导师汇报 / PPT 素材。数字来自不同阶段的仓库实测，引用时必须保留对应口径；**2026-11-29 当前单测为 153/153**，最新 rule/BC 与 perception 回归见根目录 `README.md` 和 `docs/repo_audit_progress.md`。本文“进行中”小节是历史计划快照，不表示本次仍在训练或改造。
 
 ---
 
@@ -40,14 +40,14 @@ RGB-D 采集 → 器械分割（颜色 / 网络）→ 位姿估计（PCA + 深�
 | 3 | 真实数据 schema | `core/real_data.py`（新增） | 单帧 npz：rgb(uint8)/depth(float32 米制，无效=0)/mask(uint8 0-3)/可选 pose 4×4/meta(JSON)；`save_frame/load_frame/validate_frame` 强校验 |
 | 4 | 双权重 logits 融合 | `core/seg_net.py` | `infer_ensemble()`：默认权重:金属域权重 = 6:4 融合；金属权重缺失自动退化单权重 |
 | 5 | 粘连器械拆分增强 | `core/perception.py` | 触发条件：长轴 >0.20m / 多类各占 >15% / 面积 >300；拆分后 `min_area=20`、投票阈值 0.10 |
-| 6 | 模型宽度参数化 | `core/seg_net.py`、`scripts/train_seg_net.py` | `SegNet(width)`，w=16 与原结构逐层等价；`_width_from_state()` 从权重自动推断宽度，新旧权重均可加载；训练加 `--width` |
+| 6 | 模型宽度参数化 | `core/seg_net.py`、`scripts/sim/train_seg_net.py` | `SegNet(width)`，w=16 与原结构逐层等价；`_width_from_state()` 从权重自动推断宽度，新旧权重均可加载；训练加 `--width` |
 | 7 | 权重进程内缓存 | `core/seg_net.py` | `_cached_load()` 避免每次检测重复读盘 |
 
 ### C. 实验、诊断与验证
 
 | # | 内容 | 结果 |
 |---|---|---|
-| 1 | 单元测试 | **21/21 通过**（含质心、真实数据 schema、安全、几何契约） |
+| 1 | 单元测试 | 早期 **21/21**；2026-11-29 当前 **153/153**（含质心、真实数据 schema、安全、几何、布局与截断恢复契约） |
 | 2 | 端到端固定种子（1/2/3） | 手术刀/止血钳/镊子 **3/3 纯物理成功** |
 | 3 | 端到端随机摆放（repeat=2） | **6/6 纯物理成功**，0 打滑/抬升/视觉/IK 失败 |
 | 4 | 部署场景缺检率（20 场景 / 60 件） | **11.7% → 6.7%** |
@@ -78,11 +78,14 @@ RGB-D 采集 → 器械分割（颜色 / 网络）→ 位姿估计（PCA + 深�
    改变，必须一起重训——超出当前范围。
 5. **重心是物理量，不是视觉量**：训练只能学“优先选重心附近的可抓点”；
    启用前必须先解决器械 180° 方向歧义。
-6. **当前学习方式**：仿真是“监督学习”（用真值生成标签），不是强化学习或示教。
+6. **当前学习方式**：抓取/分割网络是仿真监督学习；示教学习（BC / 任务空间 BC / DAgger）
+   作为替换规则原语的基线。2026-11-28 固定 seeds 0–19 专项参考为 rule **59/60**、BC **53/60**；
+   该矩阵与 perception seeds 1–20 不混算。perception 的 **60/60** 是 2026-11-27 旧算法基线，
+   2026-11-29 本次复测为 **52/60**（8 项 OK→FAIL），详见 `docs/repo_audit_progress.md`。
 
 ---
 
-## 四、当前状态（未完成 / 进行中）
+## 四、当时状态快照（未完成 / 进行中，非本次执行清单）
 
 - **分割网络容量实验**：w=32（≈0.7M 参数）模型正在训练（1000 场景：600 B 档 + 400 金属域），
   输出 `data/seg_net/seg_net_b_w32.pt`；**结果未出**，达标才接入默认，否则记录负结果。
@@ -101,7 +104,7 @@ RGB-D 采集 → 器械分割（颜色 / 网络）→ 位姿估计（PCA + 深�
 |---|---|---|
 | 器械 CAD | 手术刀/止血钳/镊子等首批器械 STL/STEP + 关键尺寸（长/宽/厚/环柄孔径） | 生成 PyBullet 刚体、做银色域随机化训练、形状分类模板 |
 | 真实 RGB-D | 固定相机采集，每类 ≥50–100 帧，覆盖不同摆放/遮挡/反光；带掩码（可半自动标注） | 分割网络域自适应 |
-| 相机与标定 | 相机型号、内参、手眼标定外参 | 真实感知与抓取坐标对齐 |
+| 相机与标定 | 已有三台 D435 的 SN/内参历史记录；仍缺随臂 SN 归属、手眼外参、桌面与基座标定 | 真实感知与抓取坐标对齐 |
 | 灵巧手规格 | 型号、URDF/SDK、DOF、关节限位、最大指力、驱动协议 | 手接口抽象与抓取控制 |
 | 安全规范 | 临床夹持力上限、急停流程、测试安全负责人 | 真机安全层 |
 
@@ -142,18 +145,18 @@ RGB-D 采集 → 器械分割（颜色 / 网络）→ 位姿估计（PCA + 深�
 ## 八、复现命令
 
 ```powershell
-# 单元测试（21 项）
-C:\Users\HP\Miniconda3\envs\pybullet310\python.exe tests/test_smoke.py
+# 单元测试（当前 153 项）
+C:\Users\HP\Miniconda3\envs\pybullet310\python.exe -m unittest discover -s tests -v
 
 # 部署场景缺检率（默认权重 + ensemble）
-C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/diag_deploy.py --scenes 20
+C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/sim/diag_deploy.py --scenes 20
 
 # 金属域评估
-C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/eval_seg_net.py --metal-tools --scenes 20
+C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/sim/eval_seg_net.py --metal-tools --scenes 20
 
 # 端到端纯物理验收（固定种子 / 随机摆放）
-C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/diag_e2e.py --pure-only --seed-base 1
-C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/diag_e2e.py --pure-only --repeat 2
+C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/sim/diag_e2e.py --pure-only --seed-base 1
+C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/sim/diag_e2e.py --pure-only --repeat 2
 ```
 
 ---
@@ -174,11 +177,11 @@ C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/diag_e2e.py --pure-on
 
 | 环节 | 当前实现 | 缺什么 | 需要的数据/资源 |
 |---|---|---|---|
-| 文本指令 | `TARGET_TOOL` 环境变量 / 键盘按键（`demo_grasp.py`） | 文本解析器（工具名+别名+口语）、目标消歧（"左边那把"）、未识别时反问；指令队列接口 | 100–300 条指令语料、工具别名表（不需大模型训练，规则优先、LLM 兜底） |
+| 文本指令 | `core/vla.py` + `core/grasp_language.py`：中文/英文指令解析（工具名/别名/口语）；`core/open_vocab.py` 支持“那个带环的钳子”类指代 | 语音输入、未识别时反问、指令队列接口；开放词汇默认零依赖规则后端，CLIP 可用，Grounding DINO 尚未在真实器械图像验证 | 100–300 条指令语料、工具别名表（规则优先、LLM 兜底） |
 | 工具识别 | 仿真颜色分割；网络路线镊子 80% | 银色器械的类别无关实例分割 + 形状/尺寸分类；多实例/遮挡；方向判别（180° 歧义） | 器械 CAD、真实 RGB-D + 掩码（每类 ≥50–100 帧） |
-| 手眼标定 | 相机外参写死（`config/camera.json` + 常量），无标定流程 | 真实相机驱动；`cv2.calibrateHandEye`/棋盘或 ArUco 标定脚本；像素→基座→TCP 全链路变换；"实时"方式（启动自动标定 / 视觉伺服微调） | 相机内参、标定板 15–20 组位姿、工具 TCP 定义 |
-| 真机运动 | PyBullet 位置控制 + IK 直线下降 | RTDE/ROS2 驱动、状态回读、避障与轨迹规划、速度/加速度限制、奇异点处理 | 真机 UR5、网络与权限、急停回路 |
-| 夹持与验收 | 仿真接触力 + 打滑判定 | 真机夹持力闭环、打滑检测（视觉/力）、真机版 PASS/FAIL 判定 | 力阈值、真机抓取成功/失败样本 |
+| 手眼标定 | 相机外参、桌面平面、基座对齐三类标定脚本已备（`scripts/real/calib_*.py`），结果回填 `config/calibration.json` | 真机执行标定并验证重投影/定位误差；像素→基座→TCP 全链路校验；启动自动标定或视觉伺服微调 | 相机内参、标定板 15–20 组位姿、工具 TCP 定义 |
+| 真机运动 | 仿真 PyBullet 位置控制；真机 PiPER + CAN 驱动已验证通信、关节运动与夹爪（空载） | 避障与轨迹规划、速度/加速度限制、奇异点处理、急停回路验证 | 真机 PiPER、CAN 与权限、急停回路 |
+| 夹持与验收 | 仿真虚拟六维 F/T + 力控闭合 + 力阈值安全层（默认关闭）；真机仅有夹爪扭矩/开度反馈 | 真机 F/T 接入与力控闭环验证；真机打滑检测（视觉/力）；真机版 PASS/FAIL 判定 | 力阈值、真机抓取成功/失败样本 |
 | 灵巧手 | `core/grasp_api.py` 只有 Robotiq85/140 两指适配器；`GraspParam` 是 7 维（xyz+rpy+张开宽度） | 多 DOF 适配器（手指关节命令、预抓取姿态、协同/包络抓取、接触/触觉查询）；`GraspParam` 扩展抓取类型与接触点集；灵巧手抓取位姿生成 | 灵巧手 URDF、DOF/限位/最大指力、SDK/驱动协议 |
 | 系统集成 | `demo_grasp.py` 单文件主循环 | 状态机（待机→听指令→感知→规划→执行→验收→回位）、异常恢复、仿真/真机切换开关、日志回放 | 无（工程工作） |
 
@@ -194,8 +197,8 @@ C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/diag_e2e.py --pure-on
 
 | 阶段 | 目标 | 关键交付 |
 |---|---|---|
-| Phase 0（当前） | 收尾模型容量实验；文本指令最小版 | w=32 评估结论；规则解析 + 指令接口 |
-| Phase 1 | 真机跑通（UR5 + 现有两指夹爪） | 相机驱动、手眼标定、RTDE 驱动、真机验收 |
+| Phase 0（当前） | 收尾模型容量实验与示教学习基线；文本指令最小版已接入 | w=32 评估结论；BC/DAgger 闭环对比结论 |
+| Phase 1 | 真机跑通（PiPER + 现有两指夹爪） | 相机驱动、手眼标定、真机验收、F/T 接入 |
 | Phase 2 | 银色器械识别 | CAD 域随机化、真实数据微调、形状特征、方向判别、重心先验 |
 | Phase 3 | 灵巧手接入 | 灵巧手适配器、抓取类型扩展、驱动与力控 |
 | Phase 4 | 系统集成与安全 | 状态机、异常恢复、安全规范、端到端验收 |
@@ -213,5 +216,5 @@ C:\Users\HP\Miniconda3\envs\pybullet310\python.exe scripts/diag_e2e.py --pure-on
 2. “实时手眼标定”指**每次启动自动标定**，还是**运行中持续补偿**（需 marker/视觉伺服）？
 3. 灵巧手型号与 SDK（是否已有 URDF、驱动、触觉）？
 4. 文本指令是**键盘输入**、语音转文本，还是要 OCR 读取纸质/屏幕文字？
-5. 真机 UR5 控制方式：RTDE 直连还是 ROS2/MoveIt？
+5. 真机 PiPER 的控制方式：CAN 直连（当前实现）还是接入 ROS2/MoveIt？
 

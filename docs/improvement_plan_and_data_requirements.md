@@ -1,7 +1,9 @@
 # 手术器械抓取项目：现状、改进方案与数据/资源需求说明
 
+> **历史方案（2026-11-23），不是当前能力清单。** 文中“无真实相机驱动”“最急缺相机/控制接口”等描述反映当时仿真阶段；当前仓库已有 RealSense、PiPER CAN、真实数据采集/标定工具。当前状态见根目录 `README.md` 和 `docs/piper_real_robot_handoff.md`。
+
 编写日期：2026-11-23  
-适用项目：UR5 + Robotiq 手术器械抓取（PyBullet 仿真）
+适用项目：UR5 + Robotiq 手术器械抓取（PyBullet 仿真；后续已扩展 PiPER 真机迁移）
 
 ---
 

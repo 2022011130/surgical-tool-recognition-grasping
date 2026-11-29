@@ -1,0 +1,105 @@
+# 仓库整理与回归验证进度
+
+> 本页显示实际执行时间与实测状态，不提供不可靠的预计完成时刻。整理期间持续更新。
+
+- **开始时间**：2026-11-29 00:41:13 +08:00（Asia/Shanghai）
+- **最近更新**：2026-11-29 11:56:39 +08:00
+- **当前状态**：**进行中**（审计 1–8 阶段已完成；forceps 改进任务进入实现与 A/B 验证）
+- **当前阶段**：forceps 截断恢复实现与 A/B 验证（源码已解冻）
+- **审计日志**：`logs/repo_audit_20261129_004113/`
+- **硬件边界**：仅静态检查、仿真与既有数据离线验证；不使能、不运动真实机械臂，不操作夹爪，不连接相机做实时采集。
+
+## 阶段看板
+
+| 阶段 | 状态 | 实测结果 / 说明 |
+|---|---|---|
+| 1. 初始清单与快速基线 | **完成** | 修复既有外部接触过滤缺陷后：124/124 单测、3/3 端到端、5/5 安全、3/3 标定自检 |
+| 2. 保守移动与最小修复 | **完成** | 7 项批准移动；130/130 单测、73 个 Python 文件语法检查、查看器离线 `--help` 全通过 |
+| 3. 文档归类、事实更新与索引 | **完成** | 当前指南/总账/历史/事故/专项/PPT 已分层；15 份 Markdown 的 84 个本地链接无缺失 |
+| 4. 缓存与完全重复项清理 | **完成** | 仅删除 7 个活跃源码缓存目录中的 109 个文件（1,048,210 字节）；不同包的空 `__init__.py` 保留 |
+| 5. 静态、接口、快速仿真与离线验证 | **完成** | 73 文件语法、依赖、130/130 单测、3/3 端到端、5/5 安全、3/3 标定、监控台及既有 RGB-D 离线检查通过 |
+| 6. perception 60 例全量回归 | **完成（红色事实保留）** | 当前 **52/60**；相对 2026-11-27 旧算法基线有 8 项差异。整理前哈希与单进程/开关 A/B 证明不是目录移动或安全修复引入 |
+| 7. rule/BC 60 例全量回归 | **完成** | 10:47–11:54（`mibdtahkae`）：rule **59/60**、BC **53/60**（平均抬升 96mm）；逐 seed 与 2026-11-28 参考**完全一致**，无回归/无伪改善（`rule_bc_vs_reference.md`） |
+| 8. 最终差异与交付核对 | **完成** | `git diff --check` 无错误；86 个冻结代码/配置哈希 0 缺失/0 变化；2,832 受保护文件 0 缺失/0 大小变化；15 份文档 94 个本地链接 0 缺失 |
+
+## 暂停位置与恢复方式
+
+- 原后台命令 `skcthmldzl` 已于 **2026-11-29 02:24:25 +08:00** 停止，原 PowerShell 进程已确认退出；没有重复启动的回归任务。
+- `eval_policy.py` 只在全部结束时输出汇总，本次未生成 `final_rule_bc_eval.log`，因此不能恢复部分 seed 结果，也不把中止视为测试失败。
+- 后续从第 7 阶段重新运行：`python scripts/sim/eval_policy.py --policy data/policies/bc_grasp.pt --tools scalpel,hemostat,forceps --seeds 20 --seed-base 0 --timeout 400`。
+- 完成后与 2026-11-28 专项参考逐 seed 比较：rule 仅 hemostat seed0 失败；BC 失败为 forceps 1，scalpel 4/8，hemostat 1/4/7/13。
+- 长回归期间继续冻结源码和配置，只更新本页及写入审计日志。
+
+## 结果记录
+
+| 时间 | 检查 | 结果 | 证据 |
+|---|---|---|---|
+| 00:43–00:46 | 修改前 unittest | **123/123 通过** | `baseline_unittest.log` |
+| 00:43–00:46 | 修改前快速端到端 | **3/3 PURE_PHYSICAL** | `baseline_diag_e2e.log`、`.json` |
+| 00:43–00:46 | 修改前安全验收 | **4/5**；异常接触力未触发 | `baseline_diag_safety.log` |
+| 00:43–00:46 | 三个标定合成自检 | **3/3 通过** | `baseline_calibration_selftests.log` |
+| 00:46–00:56 | 安全缺陷修复后 | **124/124 单测；5/5 安全** | `baseline_fix_unittest.log`、`baseline_fix2_diag_safety.log` |
+| 00:56–01:00 | 移动、启动器与布局契约 | **130/130 单测；73 文件语法通过** | `phase2_unittest.log`、`phase2_static_compile.log` |
+| 00:56–01:00 | RealSense 离线入口 | `--help` 成功，未加载相机驱动 | `phase2_rs_viewer_help.log` |
+| 01:00–01:10 | Markdown 本地链接 | **15 份文档 / 84 链接 / 0 缺失** | `phase3_markdown_links_final.log` |
+| 01:07–01:13 | 谨慎清理 | **109 个可再生缓存文件；0 个重复源码删除** | `deletion_manifest.csv` |
+| 01:16–01:24 | 最终静态、依赖与单测 | **73 文件语法通过；pip 依赖一致；130/130 通过** | `final_static_compile.log`、`final_pip_check.log`、`final_unittest.log` |
+| 01:16–01:22 | 快速仿真与安全 | **3/3 PURE_PHYSICAL；5/5 安全；3/3 标定自检** | `final_diag_e2e.*`、`final_diag_safety.log`、`final_calibration_selftests.log` |
+| 01:16–01:22 | 无硬件监控台与查看器 | **自检通过；离线 `--help` 通过** | `final_monitor_selftest.log`、`final_rs_viewer_help.log` |
+| 01:22–01:24 | 既有真实 RGB-D 离线链路 | 分割与离线推理执行成功；图中无器械，`tools=[]` 与历史结果完全一致 | `final_real_seg.log`、`final_real_offline*.json/log` |
+| 01:25–01:34 | 回归期间只读核对 | **2,832 个受保护初始文件 0 缺失/0 大小变化；84 个文档链接 0 缺失；86 个被测文件已冻结哈希** | `final_protected_files_check.log`、`final_markdown_links.log`、`frozen_code_config_hashes.csv` |
+| 01:24–01:35 | perception 60 例 | **52/60**；scalpel 20/20、hemostat 13/20、forceps 19/20；相对旧基线 8 项 OK→FAIL | `perception_sweep/summary.json`、`final_perception_sweep_console.log` |
+| 01:36–01:47 | perception 差异隔离 | 单进程默认 seed8 仍失败、关守卫后成功；关守卫仅部分恢复；关守卫+力控恢复多数旧结果，证明是新旧算法组合差异而非并发 | `repro_s08_*`、`repro_hemostat_*`、`repro_s14_forceps_*` |
+| 01:49–01:52 | 回归期间只读复核 | **86 个冻结代码/配置哈希 0 缺失/0 变化；2,832 个受保护初始文件 0 缺失/0 大小变化；活跃源码无 pyc** | `final_frozen_hashes_check.log`、`final2_protected_files_check.log` |
+| 01:52–01:55 | 文档收尾后复检 | **130/130 单测；15 份文档 94 个本地链接 0 缺失；`git diff --check` 无错误** | `final2_unittest.log`、`final2_markdown_links.log` |
+| 01:57 | BAT 静态目标检查 | **9 个 BAT / 9 个 Python 引用 / 0 缺失**；只解析文本，未执行任何 BAT | `final_bat_static_links.log` |
+| 01:48–02:24 | rule/BC 长回归（首次） | **用户主动暂停，后台进程已停止**；未生成最终汇总，无逐 seed 结论，后续需重跑 | 本次无 `final_rule_bc_eval.log` |
+| 10:47–11:54 | rule/BC 长回归（重跑 `mibdtahkae`） | **完成**：rule 59/60、BC 53/60；逐 seed 与 2026-11-28 参考完全一致 | `final_rule_bc_eval.log`、`rule_bc_vs_reference.md` |
+| 11:55–11:56 | 阶段 8 最终核对 | `git diff --check` 无错；86 冻结哈希 0 缺失/0 变化；15 文档 94 链接 0 缺失 | 本次内联复核 |
+
+### perception 红色结果与归因边界
+
+- 回退项：hemostat seeds **8、9、10、12、13、14、19**，forceps seed **14**；没有把这些失败写成通过。
+- 旧基线生成于 **2026-11-27 14:10:39**，60 份旧日志均无当前夹持点守卫/力控标记；当前代码在这些案例中会执行沿轴回中和目标力闭合。
+- 整理前哈希对比：所有 `core/`、`config/` 和回归脚本保持原哈希；主入口只改了默认关闭的安全接触筛选。`_safety_step` 在 `SAFETY_ENABLE=0` 时先返回，不执行该函数，因此本次安全修复不能解释这些默认仿真差异。
+- 诊断没有修改源码，也没有把关闭守卫/力控设为默认修复。当前 52/60 是需要后续算法专项处理的真实结果；本次整理不擅自重调抓取算法。
+
+以上日志均位于 `logs/repo_audit_20261129_004113/`。安全红基线根因：`demo_grasp.py` 的接触筛选同时排除了机械臂自身和目标器械，但查询结果本就都涉及机械臂，导致外部接触力列表恒为空。已最小修复并新增回归测试；夹持软限幅用例提高非目标接触阈值仅为隔离变量，异常接触硬停机仍由独立用例严格验证。
+
+## 移动与清理台账
+
+- 移动原路径、目标路径、前后哈希：`move_manifest.csv`。
+- 缓存候选：`cache_candidates.csv`；重复哈希候选：`duplicate_candidates.csv`。
+- 实际删除记录：`deletion_manifest.csv`。仅删除 7 个活跃源码 `__pycache__` 目录中的 **109 个缓存文件，共 1,048,210 字节**；清理后活跃缓存目录为 0。
+- 唯一同哈希组是两个空的包标记 `core/__init__.py`、`scripts/__init__.py`，包语义不同，均保留；未删除任何重复源码。
+- 未删除任何数据、日志、模型、图片、视频或归档文件。
+
+## 阻塞与未测项
+
+- 审计 1–8 阶段已完成；forceps 改进任务亦已完成（截断恢复实现 + A/B，净负故默认 OFF，出厂零回退，见文末小节）。当前无进行中的代码任务，仅剩真机侧待复核项。
+- 真机运动、实时相机、CAN 使能和夹爪动作明确不在本次验证范围。
+- perception 全量回归已完成并保留 52/60 红色事实；rule/BC 已完成（59/60、53/60），与参考逐 seed 一致，未把历史参考伪报为本轮新通过。
+- 既有真实图像未对准器械工作区，0 检出只证明离线链路及历史一致性，不证明真实器械识别准确率或真机抓取能力。
+
+## forceps 改进任务（源码冻结期间仅只读分析，未改源码）
+
+> 第二个任务：继续改进 forceps 失败。长回归运行中源码冻结，先用不改源码的实验把根因和可行方向摸清，等回归结束再实现与 A/B 验证。
+
+- **seed1 复现**：forceps BC seed1 稳定 FAIL（lift=1mm，闭合 `contact=(0,0)` 抓空）。日志 `repro_s01_forceps_bc_before.log`。
+- **真根因（比旧记录“5mm 横向残差”更深）**：forceps 真实生成于 `(0.561,0.470)` yaw=201°；感知返回 `pos=(0.516,0.455)` yaw=20° **length=105mm**（真值跨度 176mm，掩码被颜色/形态学切断，丢失尖端 71mm），实际 xy 误差约 **47mm**。
+  - **T1 长度门漏报**：阈值 `0.72 × 0.80 × 176 = 101.4mm`，105mm 刚好压线不触发。把 `PERCEPTION_LEN_MIN_RATIO` 提到 0.80 能抓到（打印 `FAIL_LENGTH_ABNORMAL`），但 **抓到只打印、不做位置修正**，结果完全不变（实验 `exp_s01_ratio080.log`）。
+  - **T2 沿轴修正走反方向**：PCA yaw 有 180° 歧义，seed1 感知 yaw(20°) 与真值(201°) 接近反向，T2 沿轴 +11.9mm 反而远离真值；且 T2 只管沿轴、BC 死区 10mm、上限 50mm。
+  - **T3 放行闭合**：垫中心靠近（错误的）目标，xy/z 距离门通过 → 半空闭合抓空。
+- **掩码扫描方向的可行性实验**（`exp_s01_perception_src.log`，临时 `GRASP_SOURCE=perception`，不改源码）：走 `_perception_shaft_target` 掩码钳杆扫描后，seed1 从 **0 接触 → 双侧接触（18.7N / 20.2N，dxy=1mm）**，但抬升仅 4mm、力闭合未通过（工具在错误接近阶段被碰移后抓取几何仍不稳）。说明掩码扫描能改善接触，但被截断的尖端不在掩码内，单靠掩码扫描无法完全恢复。
+- **待实现方向（回归结束、源码解冻后）**：让 `predict_grasp_params` 的 network 分支在 T1 标记 `FAIL_LENGTH_ABNORMAL` 时，实际触发掩码钳杆恢复（目前只打印）；env 开关默认开、仅对 forceps 生效，A/B 验证 forceps 0–19 且确认 scalpel/hemostat 无回退。若验证无收益则如实保留为“需分割/感知专项”的残留，不强塞高风险改动。
+- **约束**：所有实现用 env 开关可回退；新增/补全单测；不删除不确定内容；不改动历史 `docs/forceps_fix/` 记录，只追加本次分析。
+
+### forceps 实现与 A/B 结果（2026-11-29，源码已解冻）
+
+- **已实现**（上文"待实现方向"）：`demo_grasp._truncation_recover_xy` 纯函数 + network 分支接线 + `PERCEPTION_TRUNC_*` 环境开关。方向用抓取网络原始候选判向（截断掩码里 netpick 落在可见杆身手柄侧，缺失尖端在对侧，故远离 netpick 回补；杆身等宽无法靠"哪侧短"判向，PCA yaw 180° 歧义下世界位移不变）。幅度 = 缺失长 × 增益 1.3、上限 45mm；新增 6 项 `TestTruncationRecover` 单测。
+- **seed1 单点**：回补把目标从偏真值 47mm 修到距真值 ~4mm，BC 也下到正确位置，但仍 FAIL——`[闭合后] dxy=67mm`，**下降时张开夹爪把细长 forceps 顶推 67mm 后才闭合，属物理顶滑，非定位问题**（日志 `ab_s01_recover_v5.log`）。
+- **全量 A/B（forceps BC seeds 0–19，`GRASP_ALLOW_CONSTRAINT=0`）**：恢复 ON **17/20**（败 1/3/14）vs OFF **19/20**（败 1，= 2026-11-28 参考）。seed1 未修好，seed3/14 由 PASS→FAIL，**净 −2，净负**（日志 `ab_forceps_bc_0_19_recover_on.log`；OFF 复核 seed3 重新 SUCCESS，抬升 103mm）。
+- **出厂决策（不伪报、不发净负改动）**：`PERCEPTION_TRUNC_RECOVER` 默认 **OFF**（保留代码 + 单测作实验基线），`PERCEPTION_LEN_MIN_RATIO` 默认还原 **0.72**。默认配置下 seed1 FAIL、seed3/14 SUCCESS，与参考逐 seed 一致，**forceps BC 出厂 = 19/20，零回退**。
+- **scalpel/hemostat 无回退实测**（出厂默认配置，`eval_policy.py --bc-only --seeds 20 --seed-base 0`，`GRASP_ALLOW_CONSTRAINT=0`）：scalpel **18/20**（败 4/8）、hemostat **16/20**（败 1/4/7/13），合计 34/40、平均抬升 93mm，**逐 seed 与 2026-11-28 参考完全一致，零回退**（日志 `ab_scalpel_hemostat_bc_0_19_shipped.log`）。此前"白名单仅 forceps + ratio 还原 → 不影响这两类"的推断已被实测证实。
+- **残留定性**：seed1 = 感知截断 + 物理顶滑双重残留，spec ≥19/20 目标仍达标；后续正解是物理/控制（减速下降、接触前预闭合、力伺服接近），而非感知回补。
+- **验证**：`python -m unittest discover -s tests` **136/136**；全仓 161 个 .py 文件 ast.parse 全过。文档同步 `forceps_fix/spec.md` 第 7 节、`CONFIG.md`、`code_structure.md`。perception **52/60 红色事实保留**，未因本次改动伪报为通过。

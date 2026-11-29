@@ -3,3 +3,5 @@ pybullet>=3.2.5
 numpy>=2.0
 opencv-python>=4.8
 torch>=2.0
+# PiPER 真机 CAN 通信；不使用真机时无需安装
+python-can>=4.2

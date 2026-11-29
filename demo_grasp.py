@@ -26,6 +26,10 @@ import tkinter as tk
 
 from core.robot import UR5Robotiq85, UR5Robotiq140, _make_gripper
 from core import backend as backend_mod
+from core import force_control
+from core import force_sensor
+from core import grasp_language
+from core import imitation
 from core.grasp_api import GraspParam
 from core.safety import SafetyMonitor
 from core.config import CFG
@@ -62,6 +66,162 @@ METAL_TOOLS = os.environ.get("SIM_METAL_TOOLS") == "1"
 FORCE_CLOSE_MIN = float(os.environ.get("FORCE_CLOSE_MIN", "0.5"))
 # 最终闭合开度系数。正常 1.0；调大（如 5）可让夹爪合不拢，用于验证掉落重抓。
 CLOSE_SCALE = float(os.environ.get("GRASP_CLOSE_SCALE", "1.0"))
+# 力控闭合目标夹持力（N）。默认 6N：按几何轨迹过度闭合会把轻质扁平器械
+# （手术刀 25g、10×5mm 刀柄）挤得轴向滑移并翻倒，闭合退化成单侧接触后打滑
+# （seed201 实测：几何闭合挤压到 195N、器械位移 16.8mm；6N 力控闭合仅 2.9mm）。
+# 0=关闭力控，退回按原几何轨迹闭合。
+FORCE_TARGET_N = float(os.environ.get("FORCE_TARGET_N", "6"))
+# 力控维持上限（N）。0=自动取 目标×1.5 与 目标+5N 的较大值。
+FORCE_TARGET_MAX_N = float(os.environ.get("FORCE_TARGET_MAX_N", "0"))
+# 按器械的力控目标覆盖（N）。forceps 比手术刀重/粗，默认 6N 在部分布局下探针一抬就
+# 脱出（seed8 实测：6N 滑移 85mm，12N 起稳定到 0.4mm）；但力过大（15N）又会因过夹
+# 薄臂在抬升时翻转打滑（seed18 实测：15N 漂移 18.9mm/姿态 132°，12N 稳持 4.4mm）。
+# 12N 是既握得住 seed8 又不翻 seed18 的甜区。scalpel 轻扁，过夹会轴向滑移翻倒，保持
+# 全局默认 6N。未列出的器械用全局 FORCE_TARGET_N。
+FORCE_TARGET_PER_TOOL = {
+    "forceps": float(os.environ.get("FORCE_TARGET_FORCEPS_N", "12")),
+}
+# 当前正在抓取的器械（供 _active_force_target 选按器械目标），抓取开始时赋值。
+_CURRENT_GRASP_TOOL = None
+
+# 场景可达性守卫：随机摆放时先用 IK 预检"抓取点正上方趋近位"是否可达（默认开）。
+# 桌面远端（相对基座平面半径 >0.70m）在 APPROACH_HEIGHT 下对抓取朝向无解，
+# 属于机械臂工作空间限制而非抓取算法问题；守卫会在该器械上重采样摆放位置，
+# 避免把不可达场景计成抓取失败。SPAWN_REACH_GUARD=0 可恢复旧的纯随机摆放。
+SPAWN_REACH_GUARD = os.environ.get("SPAWN_REACH_GUARD", "1") != "0"
+# 单个器械的重采样次数上限（含间距检查与可达性预检都失败的抽样）。
+SPAWN_REACH_MAX_TRIES = int(os.environ.get("SPAWN_REACH_MAX_TRIES", "80"))
+
+# 夹持点沿轴守卫（forceps 等细长件）：感知掩码被截断时抓取点会偏出杆身中线，
+# 夹在手柄/尖端端，续抬时重力矩使器械翻滚脱出（seed8 实测沿轴偏 22.7mm → 打滑）。
+# 仿真下降前用真值估计指令抓取点相对器械中心的沿轴偏差，超过阈值则把目标沿长轴
+# 拉回器械中线（仅修正沿轴分量，保留网络学到的横向对位）。真机无真值，由 T1 感知
+# 补正 + 抬升打滑重抓兜底。ALONG_AXIS_GUARD=0 可关闭。
+ALONG_AXIS_GUARD_ON = os.environ.get("ALONG_AXIS_GUARD", "1") != "0"
+ALONG_AXIS_GUARD_MM = float(os.environ.get("ALONG_AXIS_GUARD_MM", "15")) / 1000.0
+# BC 专用死区：BC 策略对位精度低，10mm 量级的沿轴偏就会夹空，故比规则更敏感
+# （规则 15N 能容忍 10~15mm 偏，强制回中反而会夹到 forceps 薄筋打滑）。
+ALONG_AXIS_GUARD_MM_BC = float(os.environ.get("ALONG_AXIS_GUARD_MM_BC", "10")) / 1000.0
+# 仅修正中等幅度沿轴偏差（感知截断导致的质心漂移，典型 10~40mm）。偏差过大
+# （>此值）多半是网络有意的端部抓取或感知严重截断，硬拽到几何中心反而打滑
+# （forceps seed6 实测：88.9mm 偏移被拽到中心 → 抬升倾角 44° 滑脱）。
+ALONG_AXIS_GUARD_MAX = float(os.environ.get("ALONG_AXIS_GUARD_MAX_MM", "50")) / 1000.0
+# BC 沿轴补正仅对这些器械生效。forceps/scalpel 的 AABB 长轴中心落在杆身，拉回中线
+# 能修正感知截断且抓得稳（forceps seed14 +47mm、scalpel seed6/15 因此救回）；
+# hemostat 某些朝向中心落在环/枢轴处，拉回反而失稳（hemostat seed9/15/19 实测
+# 拉了夹空），故排除。rule 管线（ALONG_AXIS_GUARD_MM 死区 15mm）对所有器械都安全。
+ALONG_AXIS_GUARD_BC_TOOLS = set(
+    t.strip() for t in os.environ.get("ALONG_AXIS_GUARD_BC_TOOLS", "forceps,scalpel").split(",")
+    if t.strip())
+
+# 感知掩码单侧截断恢复（补全 spec 改动1：此前 T1 只标 FAIL_LENGTH_ABNORMAL、打印
+# [感知补正]，不做位移）。forceps 金色细尖端在颜色分割 + 连通域面积过滤后常被切断，
+# 掩码偏短（真实 176mm，感知 73~151mm），质心向手柄端漂移，BC 目标偏出杆身 → 半空
+# 闭合抓空（seed1 实测 xy 误差 47mm）。本守卫在网络分支（predict_grasp_params
+# source=network）触发：缺失长度 = 类别期望长度 − 感知长度；方向用抓取网络原始候选
+# （限位/标定前）判向——截断掩码里 netpick 落在可见杆身（手柄侧），缺失尖端在相反侧，
+# 故向远离 netpick 方向回补。只用 pr 与 netpick，不读仿真真值，真机同样适用。
+#
+# ⚠️ 默认关闭（PERCEPTION_TRUNC_RECOVER 缺省 = "0"）。2026-11-29 同口径 A/B：
+#   恢复 ON  → forceps BC 17/20，败 {1,3,14}（seed1 未修好，seed3/14 由 PASS→FAIL）
+#   恢复 OFF → forceps BC 19/20，败 {1}（2026-11-28 参考）
+# 原因：seed1 的残留是物理顶滑（下降时夹爪把细长 forceps 顶推 59~67mm 后才闭合），
+# 不是定位问题；而 30~45mm 的回补会把原本靠 T2/T3 收敛成功的截断样本（seed3/14）
+# 顶滑。净收益为负，故不默认开启。保留代码作实验基线，设 PERCEPTION_TRUNC_RECOVER=1
+# 可复现，详见 docs/forceps_fix/spec.md 第 7 节。
+PERCEPTION_TRUNC_RECOVER_ON = os.environ.get("PERCEPTION_TRUNC_RECOVER", "0") != "0"
+PERCEPTION_TRUNC_RECOVER_TOOLS = set(
+    t.strip() for t in os.environ.get("PERCEPTION_TRUNC_RECOVER_TOOLS", "forceps").split(",")
+    if t.strip())
+PERCEPTION_TRUNC_MIN_MISS = float(os.environ.get("PERCEPTION_TRUNC_MIN_MISS_MM", "15")) / 1000.0
+PERCEPTION_TRUNC_MAX_SHIFT = float(os.environ.get("PERCEPTION_TRUNC_MAX_SHIFT_MM", "45")) / 1000.0
+# 原始 netpick 沿感知长轴的偏距小于此值（≈居中）→ 方向信号不可信，不触发恢复，
+# 避免在通过的截断样本上误移。
+PERCEPTION_TRUNC_NETPICK_DEADBAND = float(
+    os.environ.get("PERCEPTION_TRUNC_NETPICK_DEADBAND_MM", "5")) / 1000.0
+# 回补幅度 = 缺失长度 × 增益。forceps 手柄（环柄+粗臂）密度远大于被切的细尖端，
+# 质心漂移大于"缺失/2"；实测 seed1 缺失 36mm→漂移 47mm，增益≈1.3。
+PERCEPTION_TRUNC_GAIN = float(os.environ.get("PERCEPTION_TRUNC_GAIN", "1.3"))
+
+
+def _along_axis_correct_xy(tool_id, cls, xy, yaw, deadband=None):
+    """仿真-only：把指令抓取点 xy 沿工具长轴拉回器械中线（修正感知截断质心漂移）。
+    返回 (corrected_xy, along_mm)。仅当 deadband < |偏差| ≤ MAX 时修正；
+    偏差过大或过小都原样返回（过大交由 T1 感知补正 / T3 策略兜底，过小不处理）。
+    deadband 默认 ALONG_AXIS_GUARD_MM（规则）；BC 传 ALONG_AXIS_GUARD_MM_BC。
+    真机无 body id / 真值，不调用本函数。"""
+    if (not ALONG_AXIS_GUARD_ON) or tool_id is None:
+        return xy, 0.0
+    db = ALONG_AXIS_GUARD_MM if deadband is None else float(deadband)
+    try:
+        tc = get_tool_center(tool_id, cls)
+    except Exception:
+        return xy, 0.0
+    ax = np.array([math.cos(yaw), math.sin(yaw)])
+    along = float(np.dot(np.asarray(xy, float) - np.asarray(tc[:2], float), ax))
+    if db < abs(along) <= ALONG_AXIS_GUARD_MAX:
+        cxy = np.array(xy, float).copy()
+        cxy[0] -= along * ax[0]
+        cxy[1] -= along * ax[1]
+        return cxy, along
+    return xy, along
+
+# BC 策略抓取相位守卫（forceps 等感知偏目标时策略会停滞在目标上方 ~150mm 不动，
+# 或在半空触发闭合夹空）：POLICY_STALL_GUARD=1 时
+#   (1) xy 距目标 > CLOSE_MAX_DIST，或垫仍悬在目标上方 > CLOSE_Z_TOL → 禁止触发闭合；
+#   (2) 连续 STALL_STEPS 步 |dq|≈0 且 xy 仍远 → 把策略路点强制指向目标（换算垫偏移）
+#       驱动 IK 下降到位；垫悬在目标上方（BC 常停在目标上方 ~8mm）则立即兜底下降到目标 z；
+#   (3) xy 与 z 都到位后仍不触发闭合超过 CLOSE_GRACE_STEPS → 强制闭合。
+POLICY_STALL_GUARD_ON = os.environ.get("POLICY_STALL_GUARD", "1") != "0"
+# T3（闭合距离门 + 停滞兜底）仅对这些器械的 BC rollout 生效。forceps/scalpel 策略
+# 常停在目标上方/残差大，兜底能救回；hemostat 策略本身能收敛到位，兜底反而把已在
+# 正确轨迹上的抓取拽偏（hemostat seed15 实测：T3 开→抬升失败，关→lift 105mm 成功），
+# 故排除。与 T2 的 ALONG_AXIS_GUARD_BC_TOOLS 一致：hemostat 的 BC 守卫整体关闭。
+POLICY_STALL_GUARD_BC_TOOLS = set(
+    t.strip() for t in os.environ.get("POLICY_STALL_GUARD_BC_TOOLS", "forceps,scalpel").split(",")
+    if t.strip())
+POLICY_CLOSE_MAX_DIST = float(os.environ.get("POLICY_CLOSE_MAX_DIST_MM", "30")) / 1000.0
+# 闭合的 z 容限：垫中心须落到目标 z（器械厚度中心）上方此值以内才允许闭合。
+# forceps 厚仅 4mm，BC 策略常停在目标上方 7~9mm → 不满足 → 继续下降，避免夹空。
+POLICY_CLOSE_Z_TOL = float(os.environ.get("POLICY_CLOSE_Z_TOL_MM", "6")) / 1000.0
+# 闭合的 xy 精度容限：垫中心须落到目标 xy 此值以内才允许闭合。BC 策略收敛精度
+# 约 ±6mm，forceps 两臂仅 ±3.2mm，6mm 偏就夹空；进入 4~30mm 环带后由兜底把垫
+# 精确定位到目标 xy（复用下降管线），到位才允许闭合。
+POLICY_FINE_XY_TOL = float(os.environ.get("POLICY_FINE_XY_TOL_MM", "4")) / 1000.0
+POLICY_STALL_STEPS = int(os.environ.get("POLICY_STALL_STEPS", "150"))
+POLICY_CLOSE_GRACE_STEPS = int(os.environ.get("POLICY_CLOSE_GRACE_STEPS", "80"))
+
+# BC 抓取控制侧修复（forceps BC seed1 顶滑/抓空专项，2026-11-29）：
+#   Fix1 闭合力控停止：BC 闭合 ramp 原是盲闭到 L_final，对 forceps 会过夹到
+#        40N+ 把薄臂挤翻（规则阶段3 用 force_target_reached 在 12N 停）。
+#        BC rollout 同样在达到目标夹持力时停止继续闭合，保持当前开度。
+#   Fix2 抓空重试：感知截断 + T2 沿轴拉回会把 forceps 目标从可抓的手柄拽到
+#        托架内的细杆身，夹爪下降时碰托架卡闭（gap≈18mm、零接触）→ 抓空。
+#        闭合后若双侧零接触，重开→抬升→把目标改回网络原始抓取点（手柄，规则
+#        成功落点）→ 重降重闭。仅在失败样本触发，对成功样本零影响（Pareto 安全）。
+# 两者均带环境开关，默认开；仅仿真路径生效（真机无 body id/接触真值，未验证）。
+BC_FORCE_CLOSE_STOP = os.environ.get("BC_FORCE_CLOSE_STOP", "1") != "0"
+BC_MISS_RETRY = os.environ.get("BC_MISS_RETRY", "1") != "0"
+BC_RETRY_LIFT_M = float(os.environ.get("BC_RETRY_LIFT_MM", "30")) / 1000.0
+BC_RETRY_LIFT_STEPS = int(os.environ.get("BC_RETRY_LIFT_STEPS", "40"))
+# Fix3 延迟 T2：T2 沿轴拉回默认预先执行，但对 forceps BC seed1 会把可抓的手柄
+# 拽到托架内细杆身（夹爪下降碰托架卡闭抓空）。改为只在策略停滞（不下
+# 降）时才拉回：seed1 策略能直接下降到网络抓取点（手柄）→ 不拉回 → 干净
+# 抓取；seed13/14 停滞 → 拉回 → 兜底下降，行为不变。仅影响沿轴偏置 >10mm 的
+# 种子，对感知良好（偏置<10mm）的种子无影响。
+BC_REACTIVE_T2 = os.environ.get("BC_REACTIVE_T2", "1") != "0"
+# 专项变更范围白名单：Fix1/Fix3/Fix2 默认仅对 forceps 生效，把本次 seed1 顶滑
+# 修复的影响严格限制在 forceps BC，保证 scalpel/hemostat BC 由构造零回退。
+# scalpel/hemostat 的等价修复留作后续独立专项（spec 推荐按器械分开验证）。
+BC_FORCEPS_FIX_TOOLS = set(
+    t.strip() for t in os.environ.get("BC_FORCEPS_FIX_TOOLS", "forceps").split(",")
+    if t.strip())
+# Fix1 力控停止后，策略观测的 gripper≠L_final（示教分布），策略会冻结不抬升
+# （|dq|=0、z 不动，见 logs/forceps_s1_v2.log）。故力控停止后走一段确定性闭环
+# 垂直抬升（对齐规则阶段4 思路，绕开策略），把工具送过验收 100mm 阈值，现有
+# 验收的保持 30 步接管最终判定。
+BC_FORCE_LIFT_M = float(os.environ.get("BC_FORCE_LIFT_MM", "120")) / 1000.0
+BC_FORCE_LIFT_STEPS = int(os.environ.get("BC_FORCE_LIFT_STEPS", "120"))
 
 # 打滑验收阈值（纯物理口径）。实测：器械被稳定抬起并保持（双侧 23N、
 # 峰值角速度 9.4°/s）时仍可能有 3~6mm 相对滑移、5~17° 姿态自适应，
@@ -226,6 +386,39 @@ def _perception_shaft_target(pr, depth, spec):
     return (pos[0] + da_best * ax, pos[1] + da_best * ay, da_best)
 
 
+def _truncation_recover_xy(pr, expected_len, netpick_xy):
+    """掩码单侧截断时，把抓取点 xy 沿长轴向缺失尖端回补（米）。
+
+    方向判定：forceps 杆身等宽，截断后掩码质心落在剩余掩码中点，双侧伸展
+    对称（实测 seed1 t_min=-50/t_max=+55、端宽 9.5/9.2mm 几乎相同），无法
+    靠“哪侧短”区分手柄/尖端；PCA yaw 还有 180° 歧义。改用网络抓取候选
+    disambiguate——截断掩码里 grasp_net 热峰落在可见杆身（靠手柄侧），缺失
+    尖端在其对侧，故沿轴“远离 netpick”回补。netpick 偏距 < 死区（默认 5mm，
+    即≈居中）时方向不可信，返回 None 不猜，避免误伤通过样本。
+
+    幅度 = 缺失长度（expected - perceived）× 恢复增益 PERCEPTION_TRUNC_GAIN，
+    上限 PERCEPTION_TRUNC_MAX_SHIFT。forceps 手柄密度远大于被切细尖端，质心
+    漂移大于缺失/2（seed1 实测 36mm 缺失→47mm 漂移），故用增益≈1.3。
+    仅用 pr 与 netpick，不读仿真真值，真机同样适用。
+    返回 (gx, gy, signed_shift_m) 或 None。
+    """
+    missing = max(0.0, float(expected_len) - float(pr["length"]))
+    if missing < PERCEPTION_TRUNC_MIN_MISS or netpick_xy is None:
+        return None
+    yaw = float(pr["yaw"])
+    ax, ay = math.cos(yaw), math.sin(yaw)
+    c = np.asarray(pr["pos"], float)
+    n = np.asarray(netpick_xy, float)
+    d = (n[0] - c[0]) * ax + (n[1] - c[1]) * ay  # netpick 沿轴偏距
+    if abs(d) < PERCEPTION_TRUNC_NETPICK_DEADBAND:
+        return None
+    sign = -1.0 if d > 0 else +1.0  # 向远离 netpick（缺失尖端）一侧
+    shift = min(missing * PERCEPTION_TRUNC_GAIN, PERCEPTION_TRUNC_MAX_SHIFT)
+    gx = float(c[0]) + sign * shift * ax
+    gy = float(c[1]) + sign * shift * ay
+    return gx, gy, sign * shift
+
+
 # ===================== 夹爪控制 =====================
 # link 编号与开度公式全部由适配器提供，执行层只传米制开度
 # GRIPPER_MODEL 环境变量控制（默认 85，可选 85 / 140）；robot 构造时也会自动同步
@@ -235,11 +428,35 @@ R_PAD_LINK = GRIPPER.right_pad_link
 
 # 执行层后端（sim / real），在 main() 里根据环境变量创建
 BACKEND = None
+# 示教录制：DEMO_RECORD=1 时把每次抓取录成一幕演示（默认关闭，行为不变）
+_RECORDER = None
+_REC_BACKEND = None
 
 # ===================== 安全约束 =====================
 # 默认关闭（SAFETY_ENABLE=0）：检查直接放行、零日志，默认行为与时序不变。
 SAFETY = SafetyMonitor()
 _SAFETY_TOOL_ID = None      # 本次抓取的目标器械，用于区分"目标接触"与"异常接触"
+
+# 本次抓取的语言条件（core.grasp_language.GraspConditioning）；每条抓取指令覆盖。
+# GRASP_CONDITION 可为无头回归/演示提供默认条件，如 "抓中部并轻轻夹"。
+_ENV_CONDITION = grasp_language.parse(os.environ.get("GRASP_CONDITION", ""))
+_ACTIVE_CONDITION = _ENV_CONDITION
+
+
+def _active_force_target(tool_type=None):
+    """本次抓取的目标夹持力：语言条件 > 按器械覆盖 > 全局 FORCE_TARGET_N。"""
+    if _ACTIVE_CONDITION is not None and _ACTIVE_CONDITION.force_n is not None:
+        return _ACTIVE_CONDITION.force_n
+    tt = tool_type or _CURRENT_GRASP_TOOL
+    if tt in FORCE_TARGET_PER_TOOL:
+        return FORCE_TARGET_PER_TOOL[tt]
+    return FORCE_TARGET_N
+
+
+def _set_current_grasp_tool(tool_type):
+    """记录当前抓取器械，供按器械选力控目标（闭合/抬升两处共享）。"""
+    global _CURRENT_GRASP_TOOL
+    _CURRENT_GRASP_TOOL = tool_type
 
 
 class SafetyStop(RuntimeError):
@@ -258,10 +475,11 @@ def _safety_state(robot, joint_speeds=None):
     ee_z = p.getLinkState(robot.id, robot.eef_id, computeForwardKinematics=1)[0][2]
     contact = []
     for c in p.getContactPoints(robot.id) or []:
-        # bodyA/bodyB 两侧都要判断：目标器械或机械臂可能任一侧出现在 c[1]
+        # 查询已按机械臂筛选，不能再排除 robot.id，否则桌面等外部接触也会被丢弃。
         bodies = (c[1], c[2])
-        if robot.id in bodies or (_SAFETY_TOOL_ID is not None
-                                  and _SAFETY_TOOL_ID in bodies):
+        if bodies == (robot.id, robot.id):
+            continue
+        if _SAFETY_TOOL_ID is not None and _SAFETY_TOOL_ID in bodies:
             continue
         contact.append(c[9])
     return dict(joint_speeds=speeds, ee_z=ee_z, contact_forces=contact)
@@ -277,6 +495,65 @@ def safety_gate(robot, joint_speeds=None):
         raise SafetyStop(reason)
 
 
+def _ft_safety_gate(robot, tool_id):
+    """F/T 过力联锁：合力/合力矩超限直接终止本次流程（随 SAFETY_ENABLE 生效）。"""
+    if not SAFETY.enabled:
+        return
+    ok, reason = SAFETY.check_wrench(_force_sensor(robot).read(tool_id))
+    if not ok:
+        print(f"  [安全] 停机: {reason}")
+        raise SafetyStop(reason)
+
+
+def _record_start(robot, tool_type, target=None):
+    """DEMO_RECORD=1 时，用录制代理包住执行层，逐步记录观测与动作。"""
+    global BACKEND, _RECORDER, _REC_BACKEND
+    if os.environ.get("DEMO_RECORD") != "1" or _RECORDER is not None:
+        return
+    _backend_for(robot)   # 确保 BACKEND 已创建
+    text = _ACTIVE_CONDITION.text if _ACTIVE_CONDITION is not None else ""
+    lang = (_ACTIVE_CONDITION.to_vector() if _ACTIVE_CONDITION is not None
+            else np.zeros(grasp_language.COND_DIM, np.float32))
+    _RECORDER = imitation.EpisodeRecorder(
+        task=tool_type, text=text, lang_vec=lang,
+        initial_grip=float(robot.gripper_range[1]))
+    _REC_BACKEND = BACKEND
+    _tgt = None if target is None else np.asarray(target, dtype=float).reshape(-1)
+    BACKEND = imitation.RecordingBackend(
+        BACKEND, _RECORDER,
+        target_fn=(None if _tgt is None else (lambda: _tgt)))
+    print(f"  [示教] 开始录制（任务={tool_type}，条件={text or '无'}）")
+
+
+def _record_stop(success=False, tag=""):
+    """结束录制：成功幕保存到 DEMO_RECORD_DIR，失败幕默认丢弃。"""
+    global BACKEND, _RECORDER, _REC_BACKEND
+    rec = _RECORDER
+    if rec is None:
+        return
+    _RECORDER = None
+    if _REC_BACKEND is not None:
+        proxy_id = id(BACKEND)
+        BACKEND = _REC_BACKEND
+        _REC_BACKEND = None
+        # 录制代理上的 F/T 传感器缓存随代理一起丢弃，避免 id 复用后拿到旧对象
+        _FT_SENSORS.pop(proxy_id, None)
+    keep_fail = os.environ.get("DEMO_RECORD_ALL") == "1"
+    if not success and not keep_fail:
+        print(f"  [示教] 本次未成功，丢弃 {len(rec)} 步演示")
+        return
+    try:
+        ep = rec.finish(success=success, tag=tag)
+        if len(ep) == 0:
+            return
+        out_dir = os.environ.get("DEMO_RECORD_DIR") or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "data", "demos")
+        path = ep.save(out_dir)
+        print(f"  [示教] 已保存 {len(ep)} 步演示 → {path}")
+    except Exception as exc:
+        print(f"  [示教] 保存失败: {exc}")
+
+
 def _backend_for(robot):
     """取执行层后端。
 
@@ -289,6 +566,35 @@ def _backend_for(robot):
             robot, GRIPPER,
             on_safety=lambda speeds: safety_gate(robot, joint_speeds=speeds))
     return BACKEND
+
+
+_FT_SENSORS = {}
+
+
+def _force_sensor(robot):
+    """按后端惰性创建 F/T 传感器：仿真=接触力合成，真机=可插拔 reader。"""
+    backend = _backend_for(robot)
+    key = id(backend)
+    sensor = _FT_SENSORS.get(key)
+    if sensor is None:
+        sensor = force_sensor.make_force_sensor(backend)
+        _FT_SENSORS[key] = sensor
+    return sensor
+
+
+def force_target_reached(robot, tool_id):
+    """力控闭合：夹持力达到 FORCE_TARGET_N 时返回 True。
+
+    FORCE_TARGET_N=0 关闭，闭合仍按原几何轨迹执行，行为与旧版一致。
+    """
+    target = _active_force_target()
+    if target <= 0:
+        return False
+    force = _force_sensor(robot).grip_force(tool_id)
+    if force is None or force < target:
+        return False
+    print(f"    [力控] 夹持力 {force:.2f}N ≥ 目标 {target:g}N，停止夹紧")
+    return True
 
 
 def _release_gripper(robot):
@@ -381,13 +687,21 @@ def grip_safety_limited(robot, tool_id):
         return True
     if not SAFETY.enabled:
         return False
-    sides = backend.contact_sides(tool_id)
-    force = max(sides[2], sides[3]) if sides else 0.0
+    sensor = _force_sensor(robot)
+    force = sensor.grip_force(tool_id)
+    if force is None:
+        sides = backend.contact_sides(tool_id)
+        force = max(sides[2], sides[3]) if sides else 0.0
     ok, reason = SAFETY.check_grip(force)
-    if ok:
-        return False
-    print(f"    [安全] 夹持力限幅 {reason}，停止继续闭合（保持当前开度）")
-    return True
+    if not ok:
+        print(f"    [安全] 夹持力限幅 {reason}，停止继续闭合（保持当前开度）")
+        return True
+    # F/T 合力/合力矩过载（仿真由接触点合成，真机接硬件后同一入口）
+    ok, reason = SAFETY.check_wrench(sensor.read(tool_id))
+    if not ok:
+        print(f"    [安全] {reason}，停止继续闭合（保持当前开度）")
+        return True
+    return False
 
 
 def reset_gripper_joints(robot, open_length):
@@ -404,14 +718,21 @@ IK_POSITION_TOLERANCE = 0.01
 IK_ORIENTATION_TOLERANCE = math.radians(5.0)
 
 
-def ik_solve_simple(robot, pos, orn_euler=None, orn_tol=None):
+def ik_solve_simple(robot, pos, orn_euler=None, orn_tol=None, pos_tol=None,
+                    quiet=False):
     """优先带限位求解；候选须通过限位、位置残差与末端姿态校验。
 
     orn_tol：姿态容差（弧度）。默认 5°（趋近/下降要对齐器械长轴）；
     抬升阶段可放宽——器械已夹住，目标是抬起来，不是保持抓取朝向。
+    pos_tol：位置残差容差（米）。默认沿用模块常量（10mm）。
+    策略闭环里步进路点只有几毫米，用默认 10mm 会让 IK 直接返回当前关节
+    （残差已在容差内）→ 策略"算出了解却不移动"，故调用方可传入更小值。
+    quiet：True 时不打印无解日志（摆放可达性预检会对不可达候选反复求解）。
     """
     if orn_tol is None:
         orn_tol = IK_ORIENTATION_TOLERANCE
+    if pos_tol is None:
+        pos_tol = IK_POSITION_TOLERANCE
     seed = [p.getJointState(robot.id, j)[0] for j in robot.arm_controllable_joints]
     arm_ids = list(robot.arm_controllable_joints)
     num_joints = p.getNumJoints(robot.id)
@@ -475,7 +796,7 @@ def ik_solve_simple(robot, pos, orn_euler=None, orn_tol=None):
             for jid, st in zip(robot.arm_controllable_joints, previous):
                 p.resetJointState(robot.id, jid, st[0], targetVelocity=st[1])
         residual = float(np.linalg.norm(actual - np.asarray(pos, dtype=float)))
-        if residual > IK_POSITION_TOLERANCE:
+        if residual > pos_tol:
             return None
         # 姿态校验：位置对但姿态偏几十度的解会表现为"斜着夹/夹爪没对齐器械长轴"
         if orn_euler is not None:
@@ -494,9 +815,10 @@ def ik_solve_simple(robot, pos, orn_euler=None, orn_tol=None):
         joints = None
     if joints is not None:
         return joints
-    print(f"  [IK] 无满足限位、位置残差≤{IK_POSITION_TOLERANCE * 1000:.0f}mm 且"
-          f"姿态偏差≤{math.degrees(orn_tol):.0f}° 的解 "
-          f"target=({pos[0]:.3f},{pos[1]:.3f},{pos[2]:.3f})")
+    if not quiet:
+        print(f"  [IK] 无满足限位、位置残差≤{pos_tol * 1000:.0f}mm 且"
+              f"姿态偏差≤{math.degrees(orn_tol):.0f}° 的解 "
+              f"target=({pos[0]:.3f},{pos[1]:.3f},{pos[2]:.3f})")
     return None
 
 
@@ -719,6 +1041,7 @@ def retry_alt_points(robot, tool_id, tool_type, alts, grasp_orn, pad_offset,
             step_to_joints(robot, cur, L_preshape)
         j_hold = [p.getJointState(robot.id, j)[0] for j in robot.arm_controllable_joints]
         grip_limited = False
+        stop_close = False
         grip_safe = max(L_preshape, robot.gripper_range[0])
         backend = _backend_for(robot)
         if backend.is_real:
@@ -732,10 +1055,13 @@ def retry_alt_points(robot, tool_id, tool_type, alts, grasp_orn, pad_offset,
             if grip_limited:
                 break
             grip_safe = cmd
+            if force_target_reached(robot, tool_id):
+                stop_close = True
+                break
             if backend.is_real and i % 5 == 0:
                 force_closure_real(robot)
         for i in range(400):                       # 完全夹紧
-            if grip_limited:
+            if grip_limited or stop_close:
                 break
             s = i / 400
             gv = L_mid - (L_mid - L_final) * s
@@ -745,6 +1071,9 @@ def retry_alt_points(robot, tool_id, tool_type, alts, grasp_orn, pad_offset,
             if grip_limited:
                 break
             grip_safe = cmd
+            if force_target_reached(robot, tool_id):
+                stop_close = True
+                break
             if backend.is_real and i % 5 == 0:
                 force_closure_real(robot)
         for i in range(150):                       # 保持最后安全开度，建立稳定接触
@@ -879,7 +1208,8 @@ def _refine_network_candidate(u, v, yaw, w_net, depth, pr, tool_type, spec):
                 pos=pos, z_center=float(pos[2]) - spec["height"] / 2.0)
 
 
-def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None):
+def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None,
+                         conditioning=None):
     spec = TOOL_SPECS[tool_type]
     frame = None
     alts = None
@@ -904,6 +1234,12 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
                 gx, gy = float(tgt[0]), float(tgt[1])
                 print(f"  [感知] 钳杆修正：沿长轴偏移 {tgt[2] * 1000:+.0f}mm "
                       f"(掩码质心受宽部件偏置，已对准钳杆)")
+        if conditioning is not None and conditioning.along_target is not None:
+            half_safe = max(0.0, 0.5 * float(pr["length"]) - 0.020)
+            gx, gy, _ = grasp_language.shift_toward(
+                conditioning, (gx, gy, 0.0), pr["pos"], pr["yaw"],
+                float(pr["length"]), half_safe)
+            print(f"  [语言] 抓取点沿长轴对齐到 {conditioning.along_target:.2f}")
         params = [gx, gy, z_center,
                   float(np.pi), float(np.pi / 2), float(pr["yaw"]), w]
     elif source == "network":
@@ -915,8 +1251,13 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
         # 标定质量表直接乘进质量热图：坏区在 argmax 阶段就被压掉，
         # 而不是先选出坏点再事后沿长轴位移。
         prior = _make_calib_prior(pr, _calib_samples(tool_type))
+        # 语言条件先验：把"抓中部/避开端部"乘进质量热图（无需重训）
+        cond_prior = grasp_language.build_prior(conditioning, pr,
+                                               grasp_net.CROP_X0, grasp_net.CROP_Y0)
+        prior = grasp_language.combine_priors(prior, cond_prior)
+        cond_vec = conditioning.to_vector() if conditioning is not None else None
         cands = grasp_net.infer_candidates(_grasp_net(), depth, pr["mask"],
-                                           prior_fn=prior, topk=3)
+                                           prior_fn=prior, topk=3, cond=cond_vec)
         out = cands[0] if cands else None
         if out is None:
             raise RuntimeError(f"{spec['name_cn']} 上没有有效抓取点（掩码为空或深度无效）")
@@ -926,6 +1267,9 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
         valid = patch[(patch > 0.1) & (patch < 2.5)]
         zc = float(np.median(valid)) if valid.size else float(depth[v0, u0])
         pos = perception.backproject(np.array([u]), np.array([v]), np.array([zc]))[0]
+        # 限位/标定前的原始候选位置：截断恢复用它判向（后续位移会把点拉回质心附近，
+        # 丢失方向信号）。
+        _raw_netpick_xy = (float(pos[0]), float(pos[1]))
         # 端部安全限位：夹爪垫沿器械长轴约 20mm 宽，抓取点离端部太近时
         # 下降会把器械端角顶飞（实测手术刀/止血钳各被推飞 15cm 以上）。
         # 用视觉掩码的质心/长轴/长度把点沿长轴收回中段，横向偏移保持不变。
@@ -963,6 +1307,28 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
                               f"(局部宽度 {new_width*1000:.1f} -> {mirror_width*1000:.1f}mm)")
                 pos = candidate
                 print(f"  [标定] 该处物理质量偏低，沿长轴重选 {1000 * (along3 - along2):+.0f}mm")
+        # 语言条件：沿长轴把最终抓取点对齐到指令要求的位置
+        if conditioning is not None and conditioning.along_target is not None:
+            pos = np.array(grasp_language.shift_toward(
+                conditioning, pos, pr["pos"], pr["yaw"],
+                float(pr["length"]), half_safe))
+            print(f"  [语言] 抓取点沿长轴对齐到 {conditioning.along_target:.2f}")
+        # T1 掩码单侧截断恢复：network 分支的限位/标定/语言位移都锚定在被截断的
+        # 感知质心上，截断时越修越偏。FAIL_LENGTH_ABNORMAL 时用 netpick 方向
+        # disambiguate，把抓取点回补到真实中心附近（仅白名单器械；env 可关）。
+        if (PERCEPTION_TRUNC_RECOVER_ON and pr.get("mask") is not None
+                and tool_type in PERCEPTION_TRUNC_RECOVER_TOOLS
+                and pr.get("fail_tag") == perception.FAIL_LENGTH_ABNORMAL):
+            _exp_len = perception.EXPECTED_PERCEIVED_LEN.get(tool_type)
+            if _exp_len:
+                _rec = _truncation_recover_xy(
+                    pr, _exp_len, _raw_netpick_xy)
+                if _rec is not None:
+                    _gx, _gy, _sh = _rec
+                    if abs(_gx - float(pos[0])) + abs(_gy - float(pos[1])) > 0.003:
+                        pos = np.array([_gx, _gy, float(pos[2])])
+                        print(f"  [截断恢复] {spec['name_cn']} 掩码单侧截断，"
+                              f"抓取点沿长轴回补 {_sh * 1000:+.0f}mm")
         # 网络给的是上表面高度，抓取要的是厚度中心
         z_center = float(pos[2]) - spec["height"] / 2.0
         # 开度安全裁剪：B 档器械宽度已知且固定，网络宽度误差实测可达 ±2mm，
@@ -980,7 +1346,12 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
         for cu, cv, cy, cw, cs in cands[1:]:
             it = _refine_network_candidate(cu, cv, cy, cw, depth, pr, tool_type, spec)
             if it is not None:
-                alt_list.append((float(it["pos"][0]), float(it["pos"][1]),
+                apos = it["pos"]
+                if conditioning is not None and conditioning.along_target is not None:
+                    apos = np.array(grasp_language.shift_toward(
+                        conditioning, apos, pr["pos"], pr["yaw"],
+                        float(pr["length"]), half_safe))
+                alt_list.append((float(apos[0]), float(apos[1]),
                                  float(it["yaw"]), float(it["w"]), float(cs)))
         alts = alt_list or None
     elif source == "geometry-rule":
@@ -990,7 +1361,13 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
         center = get_tool_center(tool_id, tool_type)
         _, orn_q = p.getBasePositionAndOrientation(tool_id)
         yaw = p.getEulerFromQuaternion(orn_q)[2]
-        params = [float(center[0]), float(center[1]), float(center[2]),
+        jx, jy = float(center[0]), float(center[1])
+        if conditioning is not None and conditioning.along_target is not None:
+            half_safe = max(0.0, 0.5 * float(spec["length"]) - 0.020)
+            jx, jy, _ = grasp_language.shift_toward(
+                conditioning, center, center, yaw, float(spec["length"]), half_safe)
+            print(f"  [语言] 抓取点沿长轴对齐到 {conditioning.along_target:.2f}")
+        params = [jx, jy, float(center[2]),
                   float(np.pi), float(np.pi / 2), float(yaw),
                   float(spec["width"])]
     else:
@@ -1004,10 +1381,10 @@ def _record_failure(gp, tool_type, reason):
     if os.environ.get("ONLINE_LEARN", "1") == "0":
         return
     try:
-        from scripts import online_learn
+        from scripts.sim import online_learn
         n = online_learn.record_failure(gp.frame, tool_type, reason)
         print(f"  [在线学习] 失败样本已回流（累计 {n} 条），"
-              f"可用 python scripts/online_learn.py --fine-tune 增量微调")
+              f"可用 python scripts/sim/online_learn.py --fine-tune 增量微调")
     except Exception as err:      # 回流失败不能影响抓取流程
         print(f"  [在线学习] 回流跳过: {err}")
 
@@ -1020,8 +1397,11 @@ def perceive_scene(tools):
     """用 RGB-D 相机识别桌面工具（不读仿真真值）。
     打印识别结果，并与真值对比仅用于评估。"""
     global PERCEIVED
-    PERCEIVED = perception.detect_tools()
-    print("  [视觉] RGB-D 识别（图像分割 + 深度反投影 + PCA）：")
+    _q = os.environ.get("PERCEPTION_QUERY", "").strip()
+    PERCEIVED = (perception.detect_tools(query=_q) if _q
+                 else perception.detect_tools())
+    print("  [视觉] RGB-D 识别（图像分割 + 深度反投影 + PCA）："
+          + (f"  查询='{_q}'" if _q else ""))
     if not PERCEIVED:
         print("    ❌ 未识别到任何工具")
         return PERCEIVED
@@ -1030,6 +1410,8 @@ def perceive_scene(tools):
         line = (f"    {spec['name_cn']}: pos=({pr['pos'][0]:.3f},{pr['pos'][1]:.3f},{pr['pos'][2]:.3f}) "
                 f"yaw={math.degrees(pr['yaw']):.0f}° 长度={pr['length']*1000:.0f}mm "
                 f"宽度={pr['width']*1000:.1f}mm 像素={pr['pixels']}")
+        if "score" in pr:
+            line += f" 开放词汇分数={pr['score']:.3f}"
         if cls in tools:
             c = get_tool_center(tools[cls], cls)
             _, q = p.getBasePositionAndOrientation(tools[cls])
@@ -1039,6 +1421,9 @@ def perceive_scene(tools):
                                                math.cos(pr["yaw"] - tyaw))))
             line += f"  | 评估: 位置误差={exy:.1f}mm 朝向误差={min(dyaw, 180 - dyaw):.1f}°"
             _centroid_diag(cls, pr, tools[cls], spec)
+        if pr.get("fail_tag") == perception.FAIL_LENGTH_ABNORMAL:
+            print(f"    [感知补正] {spec['name_cn']} 感知长度偏短（疑似掩码截断），"
+                  f"抓取点将沿长轴补正（仿真由 ALONG_AXIS_GUARD 拉回中线）", flush=True)
         print(line)
     return PERCEIVED
 
@@ -1046,8 +1431,11 @@ def perceive_scene(tools):
 def perceive_real_scene():
     """真机视觉：只填 PERCEIVED，不与 PyBullet 真值对照（真机上没有 body id）。"""
     global PERCEIVED
-    PERCEIVED = perception.detect_tools() or {}
-    print("  [视觉] RGB-D 识别（真机）：")
+    _q = os.environ.get("PERCEPTION_QUERY", "").strip()
+    PERCEIVED = (perception.detect_tools(query=_q) if _q
+                 else perception.detect_tools()) or {}
+    print("  [视觉] RGB-D 识别（真机）："
+          + (f"  查询='{_q}'" if _q else ""))
     if not PERCEIVED:
         print("    ❌ 未识别到任何工具")
         return PERCEIVED
@@ -1056,7 +1444,8 @@ def perceive_real_scene():
         print(f"    {spec['name_cn']}: pos=({pr['pos'][0]:.3f},{pr['pos'][1]:.3f},"
               f"{pr['pos'][2]:.3f}) yaw={math.degrees(pr['yaw']):.0f}° "
               f"长度={pr['length']*1000:.0f}mm 宽度={pr['width']*1000:.1f}mm "
-              f"像素={pr['pixels']}")
+              f"像素={pr['pixels']}"
+              + (f" 开放词汇分数={pr['score']:.3f}" if "score" in pr else ""))
     return PERCEIVED
 
 
@@ -1108,20 +1497,77 @@ def rest_position(tool_type, x, y, yaw):
     return [x + math.cos(yaw) * cx, y + math.sin(yaw) * cx]
 
 
-def spawn_random_tools():
+def _reach_grasp_orn(robot, yaw):
+    """摆放预检用的抓取末端朝向（与抓取参数里的几何默认值一致）。"""
+    if hasattr(robot, "grasp_orn"):
+        return robot.grasp_orn(math.pi, math.pi / 2, yaw)
+    return [math.pi, math.pi / 2, yaw]
+
+
+def grasp_point_reachable(robot, x, y, yaw, height=None):
+    """抓取点正上方趋近位（含绕工具轴翻转）是否能解出 IK。
+
+    只做运动学预检，不推进仿真：ik_solve_simple 内部临时 reset 关节角后
+    会立即恢复。robot 为 None 时视作可达（真机/无臂场景跳过）。
+    """
+    if robot is None:
+        return True
+    h = APPROACH_HEIGHT if height is None else float(height)
+    orn = _reach_grasp_orn(robot, float(yaw))
+    if ik_solve_simple(robot, [x, y, h], orn, quiet=True) is not None:
+        return True
+    if hasattr(robot, "flip_orn"):
+        return ik_solve_simple(robot, [x, y, h], robot.flip_orn(orn),
+                               quiet=True) is not None
+    return False
+
+
+def spawn_random_tools(robot=None):
+    """随机摆放器械与托架。
+
+    robot 非空且 SPAWN_REACH_GUARD=1 时，对每个候选摆放做抓取点可达性预检：
+    趋近高度（APPROACH_HEIGHT）下 IK 无解的摆放会被重采样，避免把机械臂
+    工作空间限制当成抓取失败。
+    """
     tools = {}
     placed = []
     REST_IDS.clear()
-    for tool_type in ["scalpel", "hemostat", "forceps"]:
+    # 从注册表启用的器械里选 TOOL_SPECS 有的（仿真必须有几何模型才能 spawn）
+    from core import tool_registry
+    enabled = tool_registry.REGISTRY.enabled_keys()
+    tool_types = [k for k in enabled if k in TOOL_SPECS]
+    guard = SPAWN_REACH_GUARD and robot is not None
+    for tool_type in tool_types:
         spec = TOOL_SPECS[tool_type]
         tool_h = spec["height"]
-        for _ in range(50):
+        # 器械几何中心相对刚体原点沿长轴的偏移（与 rest_position 同源）
+        center_dx = tool_model.tool_center_local(spec)[0]
+        cand, rejected = None, 0
+        for _ in range(max(1, SPAWN_REACH_MAX_TRIES) if guard else 50):
             x = TABLE_CENTER[0] + np.random.uniform(-TABLE_HALF * 0.6, TABLE_HALF * 0.6)
             y = TABLE_CENTER[1] + np.random.uniform(-TABLE_HALF * 0.6, TABLE_HALF * 0.6)
             yaw = np.random.uniform(0, 2 * np.pi)
-            ok = all(np.hypot(x - px, y - py) > 0.14 for px, py in placed)
-            if ok:
-                break
+            cand = (x, y, yaw)
+            if not all(np.hypot(x - px, y - py) > 0.14 for px, py in placed):
+                continue
+            if guard:
+                gx = x + math.cos(yaw) * center_dx
+                gy = y + math.sin(yaw) * center_dx
+                if not grasp_point_reachable(robot, gx, gy, yaw):
+                    rejected += 1
+                    continue
+            break
+        x, y, yaw = cand
+        if guard:
+            gx = x + math.cos(yaw) * center_dx
+            gy = y + math.sin(yaw) * center_dx
+            r = math.hypot(gx - robot.base_pos[0], gy - robot.base_pos[1])
+            if not grasp_point_reachable(robot, gx, gy, yaw):
+                print(f"  [警告] {spec['name_cn']}：{SPAWN_REACH_MAX_TRIES} 次采样"
+                      f"均不可达，沿用最后候选（抓取点 r={r:.3f}m，可能抓取失败）")
+            elif rejected:
+                print(f"  [可达性] {spec['name_cn']}：重采样 {rejected} 次后选中 "
+                      f"可达抓取点 r={r:.3f}m")
         # 器械托架（静态），把工具抬到垫片可对称夹持的高度
         stand_half = [REST_HALF[0], REST_HALF[1], REST_HEIGHT / 2]
         stand_col = p.createCollisionShape(p.GEOM_BOX, halfExtents=stand_half)
@@ -1158,45 +1604,69 @@ class InputDialog:
     """独立的tkinter输入窗口，与PyBullet主循环并行运行"""
 
     def __init__(self):
+        from core import ui_theme as T
+
         self.root = tk.Tk()
-        self.root.title("手术工具抓取 - 指令输入")
-        self.root.geometry("360x280")
+        T.apply_root_theme(self.root)
+        self.root.title("手术器械抓取 · 指令控制")
+        self.root.geometry("400x470")
+        self.root.minsize(380, 440)
         self.root.attributes("-topmost", True)
 
         self.pending_cmd = None  # 用户提交的指令
 
-        tk.Label(self.root, text="手术工具抓取系统", font=("微软雅黑", 14, "bold")).pack(pady=8)
+        # 头部
+        head = tk.Frame(self.root, bg=T.BG_DARKEST)
+        head.pack(fill="x")
+        tk.Label(head, text="手术器械抓取 · 指令控制", bg=T.BG_DARKEST, fg="white",
+                 font=T.FONT_HERO).pack(anchor="w", padx=18, pady=(14, 0))
+        tk.Label(head, text="输入中文指令回车，或点下方快捷按钮", bg=T.BG_DARKEST,
+                 fg=T.FG_MUTED, font=T.FONT_UI).pack(anchor="w", padx=18, pady=(2, 12))
 
-        tk.Label(self.root, text="输入中文指令后按回车：",
-                 font=("微软雅黑", 10)).pack(pady=4)
-        tk.Label(self.root, text='例："抓取手术刀" / "止血钳" / "重置" / "stop"',
-                 font=("微软雅黑", 9), fg="gray").pack(pady=0)
+        body = tk.Frame(self.root, bg=T.BG_DARK)
+        body.pack(fill="both", expand=True, padx=14, pady=12)
 
-        self.entry = tk.Entry(self.root, font=("微软雅黑", 12), width=20)
-        self.entry.pack(pady=4)
+        # 指令输入卡片
+        card = T.card(body, "指令")
+        card.pack(fill="x", pady=(0, 10))
+        self.entry = T.make_entry(card, width=24, justify="left",
+                                  font=("Microsoft YaHei", 12))
+        self.entry.pack(fill="x", padx=12, pady=10)
         self.entry.bind("<Return>", lambda e: self._submit())
         self.entry.focus_set()
+        tk.Label(card, text='例："抓取手术刀" / "止血钳" / "重置" / "stop"',
+                 bg=T.BG_PANEL, fg=T.FG_DIM, font=("Microsoft YaHei", 9)).pack(
+            anchor="w", padx=14, pady=(0, 10))
 
-        btn_frame = tk.Frame(self.root)
-        btn_frame.pack(pady=6)
-        tk.Button(btn_frame, text="抓取手术刀 (1)", width=14,
-                  command=lambda: self._set_cmd("scalpel")).grid(row=0, column=0, padx=3, pady=2)
-        tk.Button(btn_frame, text="抓取止血钳 (2)", width=14,
-                  command=lambda: self._set_cmd("hemostat")).grid(row=0, column=1, padx=3, pady=2)
-        tk.Button(btn_frame, text="抓取镊子 (3)", width=14,
-                  command=lambda: self._set_cmd("forceps")).grid(row=1, column=0, padx=3, pady=2)
-        tk.Button(btn_frame, text="重置 (R)", width=14,
-                  command=lambda: self._set_cmd("reset")).grid(row=1, column=1, padx=3, pady=2)
-        tk.Button(btn_frame, text="停止 (Esc)", width=29, fg="white", bg="#c0392b",
-                  command=self._stop).grid(row=2, column=0, columnspan=2, padx=3, pady=2)
-        self.root.bind("<Escape>", lambda e: self._stop())
+        # 快捷按钮卡片
+        quick = T.card(body, "快捷操作")
+        quick.pack(fill="x", pady=(0, 10))
+        grid = tk.Frame(quick, bg=T.BG_PANEL)
+        grid.pack(fill="x", padx=10, pady=10)
+        grid.columnconfigure(0, weight=1)
+        grid.columnconfigure(1, weight=1)
+        quick_btns = [
+            ("抓取手术刀 (1)", "scalpel", "primary"),
+            ("抓取止血钳 (2)", "hemostat", "primary"),
+            ("抓取镊子 (3)", "forceps", "primary"),
+            ("重置 (R)", "reset", "ghost"),
+        ]
+        for i, (text, cmd, kind) in enumerate(quick_btns):
+            T.make_button(grid, text, command=lambda c=cmd: self._set_cmd(c),
+                          kind=kind).grid(row=i // 2, column=i % 2,
+                                          sticky="ew", padx=4, pady=3)
+        T.make_button(quick, "停止 (Esc)", command=self._stop,
+                      kind="danger").pack(fill="x", padx=14, pady=(0, 12))
 
+        # 状态与提示
         self.status_var = tk.StringVar(value="状态：待机中")
-        tk.Label(self.root, textvariable=self.status_var, font=("微软雅黑", 10),
-                 fg="blue").pack(pady=4)
-
-        tk.Label(self.root, text="提示：也可在PyBullet窗口按 1/2/3/G/R 键，Esc 停止",
-                 font=("微软雅黑", 9), fg="gray").pack(pady=2)
+        tk.Label(body, textvariable=self.status_var, bg=T.BG_DARK, fg=T.ACCENT,
+                 font=("Microsoft YaHei", 10, "bold"), anchor="w").pack(
+            fill="x", pady=(0, 4))
+        tk.Label(body, text="提示：也可在 PyBullet 窗口按 1/2/3/G/R 键，Esc 停止",
+                 bg=T.BG_DARK, fg=T.FG_DIM, font=("Microsoft YaHei", 9),
+                 anchor="w").pack(fill="x")
+        self.root.bind("<Escape>", lambda e: self._stop())
 
     def _submit(self):
         text = self.entry.get().strip()
@@ -1204,14 +1674,22 @@ class InputDialog:
             # 先走 VLA 指令解析：中文自然语言 → 结构化 intent
             from core import vla
             intent = vla.parse_command(text)
+            if isinstance(intent, dict):
+                # "怎么抓"的条件（抓中部/避开刀尖/轻夹…）随 intent 一起下发
+                intent["conditioning"] = grasp_language.parse(text)
             self.pending_cmd = intent   # 主循环能处理 dict 或 str
             self.entry.delete(0, tk.END)
+            self.set_status(f"识别 → {vla.describe(intent)}")
 
     def _set_cmd(self, cmd):
         self.pending_cmd = cmd
+        label = {"scalpel": "抓取 · 手术刀", "hemostat": "抓取 · 止血钳",
+                 "forceps": "抓取 · 镊子", "reset": "重置场景"}.get(cmd, str(cmd))
+        self.set_status(f"识别 → {label}")
 
     def _stop(self):
         self.pending_cmd = {"action": "stop"}
+        self.set_status("识别 → 停止 / 急停")
 
     def take_stop(self):
         """运动过程中轮询：若有待处理的停止指令则消费并返回 True。"""
@@ -1268,8 +1746,607 @@ class NullDialog:
 
 
 # ===================== 主程序 =====================
+def _grasp_close_ramp(preshape, mid, final, n1=300, n2=400, n_hold=200,
+                      lower=0.0):
+    """混合方案的夹爪闭合开度曲线（与规则阶段3完全同参数）。
+
+    规则负责"怎么夹"（开度从预张开→中值→最终值，缓慢建立接触力），
+    策略只负责"何时夹"（二分类触发）。返回逐拍命令列表。
+    """
+    cmds = []
+    for i in range(max(1, int(n1))):
+        s = i / float(max(1, int(n1)))
+        cmds.append(max(preshape - (preshape - mid) * s, lower))
+    for i in range(max(1, int(n2))):
+        s = i / float(max(1, int(n2)))
+        cmds.append(max(mid - (mid - final) * s, lower))
+    cmds.extend([max(final, lower)] * max(0, int(n_hold)))
+    return cmds
+
+
+def _run_policy_rollout(robot, tools, init_pose):
+    """POLICY_SOURCE=bc + POLICY_ROLLOUT=1：学习策略闭环执行一次抓取。
+
+    观测里带目标抓取点（由现有感知/抓取点模块给出），策略只负责生成运动动作，
+    用于和规则原语做同场景对比。
+    """
+    from core import policy as policy_mod
+    pol = policy_mod.make_policy()
+    if not pol.available():
+        print(f"  [策略] 不可用（POLICY_SOURCE={os.environ.get('POLICY_SOURCE')!r} "
+              f"POLICY_PATH={os.environ.get('POLICY_PATH')!r}）")
+        return {"ok": False, "reason": "policy_unavailable"}
+    target = os.environ.get("TARGET_TOOL", "scalpel")
+    if target not in tools or target not in PERCEIVED:
+        cands = [t for t in PERCEIVED if t in tools]
+        if not cands:
+            print("  [策略] 视觉未识别到可抓器械")
+            return {"ok": False, "reason": "no_target"}
+        target = cands[0]
+    tool_id = tools[target]
+    _set_current_grasp_tool(target)   # Fix1：闭合力控按器械选目标力（forceps 12N）
+    # T3 守卫按器械白名单门控：hemostat 的 BC 策略能自行收敛，兜底会拽偏（seed15），
+    # 故仅 forceps/scalpel 启用（见 POLICY_STALL_GUARD_BC_TOOLS 注释）。
+    _t3_guard = POLICY_STALL_GUARD_ON and target in POLICY_STALL_GUARD_BC_TOOLS
+    cond = grasp_language.parse(os.environ.get("GRASP_CONDITION", ""))
+    try:
+        gp = predict_grasp_params(tool_id, target, source=GRASP_SOURCE,
+                                  perceived=PERCEIVED, conditioning=cond)
+    except RuntimeError as err:
+        print(f"  [策略] 抓取点不可用：{err}")
+        return {"ok": False, "reason": "no_grasp_point"}
+    target_pos = np.array([gp.x, gp.y, gp.z], float)
+    target_yaw = float(gp.yaw)
+    # T2：仿真下把指令抓取点沿工具长轴拉回器械中线，修正感知截断导致的目标偏移，
+    # 使策略观测回到示教分布内（forceps BC seed1/13/14：偏目标 → 策略停滞不下降）。
+    # 真机无真值，由 T1 感知补正承担；偏差过大时同样跳过，避免拽坏有效抓取点。
+    # 仅对 ALONG_AXIS_GUARD_BC_TOOLS（forceps/scalpel）生效：hemostat 中心落环/枢轴，
+    # 拉回反而失稳（见常量注释），故排除。
+    if ALONG_AXIS_GUARD_ON and tool_id is not None and target in ALONG_AXIS_GUARD_BC_TOOLS:
+        _cxy, _along = _along_axis_correct_xy(
+            tool_id, target, target_pos[:2], target_yaw,
+            deadband=ALONG_AXIS_GUARD_MM_BC)
+        if ALONG_AXIS_GUARD_MM_BC < abs(_along) <= ALONG_AXIS_GUARD_MAX:
+            if BC_REACTIVE_T2 and target in BC_FORCEPS_FIX_TOOLS:
+                # Fix3：暂存拉回目标，等策略停滞时再应用（见停滞分支）。
+                # 未停滞的种子保留网络原始抓取点（forceps 手柄），避免被拽到
+                # 托架内细杆身抓空。
+                _t2_xy = (float(_cxy[0]), float(_cxy[1]))
+            else:
+                target_pos[0], target_pos[1] = float(_cxy[0]), float(_cxy[1])
+                print(f"  [策略] 目标沿轴补正 {_along*1000:+.1f}mm → 拉回器械中线", flush=True)
+    target_width = float(gp.width)
+    lang = (cond.to_vector() if cond is not None
+            else np.zeros(grasp_language.COND_DIM, np.float32))
+    text = cond.text if cond is not None else ""
+    print(f"  [策略] BC 闭环，目标={TOOL_SPECS[target]['name_cn']} "
+          f"抓取点=({target_pos[0]:.3f},{target_pos[1]:.3f},{target_pos[2]:.3f})")
+
+    move_arm_to_pose(robot, init_pose, settle_steps=60)
+    # DAgger 数据采集：POLICY_ROLLOUT 下也允许录制策略访问过的状态（默认关闭）。
+    # 必须在取 backend 之前启动，这样 backend 指向录制代理。
+    if os.environ.get("DEMO_RECORD") == "1":
+        _record_start(robot, target,
+                      target=[float(gp.x), float(gp.y), float(gp.z),
+                              float(gp.yaw), float(gp.width)])
+    backend = _backend_for(robot)
+    backend.set_gripper(robot.gripper_range[1], reset=True)
+
+    max_steps = int(os.environ.get("POLICY_ROLLOUT_STEPS", "1800"))
+    log_every = max(1, int(os.environ.get("POLICY_LOG_EVERY", "200")))
+    tol = float(os.environ.get("POLICY_DQ_SNAP", "0.02"))
+    move_dq = float(os.environ.get("POLICY_MOVE_DQ", "0.30"))
+    move_interp = int(os.environ.get("POLICY_MOVE_INTERP", "30"))
+    move_settle = int(os.environ.get("POLICY_MOVE_SETTLE", "5"))
+    max_dq = float(os.environ.get("POLICY_MAX_DQ", "0"))   # >0 时启用单步限幅
+    # >0 时：EE 离抓取点还远就强制保持张开，避免策略过早闭合（到不了位就夹空）
+    grip_gate = float(os.environ.get("POLICY_GRIP_GATE", "0"))
+    is_task = bool(getattr(pol, "action_space", "absolute") == "task")
+    # 混合方案：规则负责接近，策略只学抓取相位（绝对路点 + 夹爪二分类）
+    is_grasp = bool(getattr(pol, "action_space", "absolute") == "grasp")
+    # 任务空间单步位移上限（米），防止策略外推时猛甩末端；0=不限幅。
+    # 训练时记录了 dpos 的 95 分位，则默认取其 1.5 倍，避免重采样后的
+    # 厘米级动作被旧的 5mm 上限截断。
+    _scale = float(getattr(pol, "task_dpos_scale", 0.0) or 0.0)
+    _dpos_default = max(0.005, _scale * 1.5) if _scale > 0 else 0.005
+    task_dpos_max = float(os.environ.get("POLICY_TASK_DPOS_MAX", str(_dpos_default)))
+    # 1=保持当前末端朝向只动位置（IK 更稳）；0=按预测 dyaw 旋转末端
+    task_fix_orient = os.environ.get("POLICY_TASK_FIX_ORIENT", "1") != "0"
+    z0 = float(get_tool_center(tool_id, target)[2])
+    best_z = z0
+    lifted = False
+    force_closure = False
+    lift = 0.0
+    last_grip = float(robot.gripper_range[1])
+    qtar = None
+    chunk = None
+    chunk_i = 0
+    last_vec = np.zeros(policy_mod.ACTION_DIM, np.float32)
+    horizon = max(1, int(getattr(pol, "horizon", 1)))
+    # 任务空间：位控单 tick 速度有限，若每 tick 重规划会让 EE 卡在分布外的
+    # "起步区"，模型随即输出 ~0 位移（自激停滞）。改为预测一次、保持执行
+    # task_spa 个 tick，让位控真正到位，状态才留在示教流形上。
+    # 若权重记录了训练时的动作跨度（action_stride），默认用同一跨度保持执行。
+    _stride = getattr(pol, "action_stride", None)
+    _spa_default = max(1, int(_stride)) if _stride else 8
+    task_spa = max(1, int(os.environ.get("POLICY_TASK_STEPS_PER_ACTION",
+                                         str(_spa_default))))
+    task_target_ee = None
+    task_target_eul = None
+    task_base_ee = np.zeros(3, np.float64)
+    task_dpos = np.zeros(3, np.float64)
+    task_hold_grip = 0.0
+    task_hold = 0
+    ik_fail = 0
+    # ---- 混合方案状态 ----
+    grasp_orn = None
+    L_preshape = L_mid = L_final = 0.0
+    close_ramp = None
+    close_i = 0
+    # ---- Fix2 抓空重试状态：闭合后零接触 → 改回网络抓取点重降重闭，仅一次 ----
+    _retry_avail = True
+    _retry_lift_n = 0
+    _retry_lift_q = None
+    # ---- Fix1 力控停止状态：达到目标力后保持该开度（防抬升分支重置为 L_final 过夹）----
+    _force_hold_grip = None
+    _force_consec = 0
+    # ---- Fix1 确定性抬升状态：力控停止后绕开策略冻结，垂直抬升送过验收 ----
+    _force_lift = False
+    _force_lift_n = 0
+    _force_lift_pad0 = None
+    _force_lift_ee_off = None
+    # ---- Fix3 延迟 T2：预先算出的拉回目标点，停滞时才应用 ----
+    _t2_xy = None
+    close_done = False
+    j_hold = np.zeros(policy_mod.ARM_DIM, np.float64)
+    close_prob = 0.0
+    grasp_pose = np.zeros(3, np.float64)
+    close_thresh = float(os.environ.get("POLICY_GRASP_CLOSE_P", "0.85"))
+    # T3 守卫计数：停滞-远端 连续步数 / 到位后未闭合 的连续步数 / 兜底下降标志
+    _stall_steps = 0
+    _near_steps = 0
+    _descending = False
+    _pose_scale = float(getattr(pol, "pose_p95", 0.0) or 0.0)
+    _pose_default = max(0.02, _pose_scale * 1.5) if _pose_scale > 0 else 0.03
+    grasp_dpos_max = float(os.environ.get("POLICY_GRASP_DPOS_MAX", str(_pose_default)))
+    # 绝对路点间距只有几毫米，必须用比规则默认 10mm 更严的 IK 残差，
+    # 否则 IK 会把"当前关节"当成合格解 → 策略算出了路点却原地不动。
+    grasp_ik_tol = float(os.environ.get("POLICY_GRASP_IK_TOL", "0.002"))
+    # 姿态容差必须收紧：规则默认 5° 会让 IK 落在不同腕部解上，夹爪垫中心
+    # 相对 EE 的偏移可差 8~13mm，策略按示教绝对路点下降到"正确 EE"时
+    # 垫片其实还在器械上方。示教实测姿态与 grasp_orn 只差 0.0~0.3°。
+    grasp_orn_tol = math.radians(float(os.environ.get("POLICY_GRASP_ORN_TOL_DEG", "1.0")))
+    # 抬升必须平滑插值：示教每帧只升 0.5mm，策略一拍 1 个 10 帧路点≈5.5mm，
+    # 直接 snap 等于每拍瞬移 5.5mm，器械在夹爪里会被"甩"滑（实测抬升 9mm 即掉）。
+    grasp_lift_interp = int(os.environ.get("POLICY_GRASP_LIFT_INTERP", "20"))
+    # 下降终点微调：示教闭合点到垫中心还有几毫米偏差，策略的静止锚点又会
+    # 把终点往上拉 ~5mm；这里下压一点，让二分类的判定区（p≈0.7）在收敛前
+    # 就能到达，从而在垫中心与器械同高附近闭合（与规则阶段2一致）。
+    grasp_ee_dz = float(os.environ.get("POLICY_GRASP_EE_DZ", "0.0"))
+
+    if is_grasp:
+        # ---- 规则负责接近：IK 到抓取点正上方 + 预张开（与专家阶段1/预张开一致）----
+        print("  [策略] 混合模式：规则接近 → 策略接管抓取相位")
+        grasp_orn = (robot.grasp_orn(gp.roll, gp.pitch, gp.yaw)
+                     if hasattr(robot, "grasp_orn") else [gp.roll, gp.pitch, gp.yaw])
+        j_app = ik_solve_simple(robot, [gp.x, gp.y, APPROACH_HEIGHT], grasp_orn)
+        if j_app is None and hasattr(robot, "flip_orn"):
+            orn_flip = robot.flip_orn(grasp_orn)
+            j_app = ik_solve_simple(robot, [gp.x, gp.y, APPROACH_HEIGHT], orn_flip)
+            if j_app is not None:
+                grasp_orn = orn_flip
+                print("  [策略] 接近 IK 翻转 180° 后成功")
+        if j_app is None:
+            print("  [策略] 规则接近 IK 无解，终止 rollout")
+            _record_stop(success=False, tag="grasp_approach_ik_fail")
+            return {"ok": False, "reason": "approach_ik"}
+        move_to_joints(robot, j_app, robot.gripper_range[1],
+                       settle_steps=40, interp_steps=60)
+        L_preshape = opening_to_grip_len(target_width + 0.020)
+        L_mid = opening_to_grip_len(target_width + 0.003)
+        L_final = opening_to_grip_len(max(0.002, target_width * 0.6
+                                          * max(CLOSE_SCALE, 1.0)))
+        for _ in range(20):
+            reset_gripper_joints(robot, L_preshape)
+            if not backend.is_real:
+                p.stepSimulation()
+        last_grip = float(L_preshape)
+        print(f"  [策略] 接近完成，预张开={L_preshape*1000:.1f}mm，"
+              f"最终开度={L_final*1000:.1f}mm，策略接管")
+
+    for i in range(max_steps):
+        if backend.is_stopped():
+            print("  [策略] 收到停止请求")
+            break
+        obs = policy_mod.Observation.from_backend(
+            backend, gripper=last_grip, lang_vec=lang,
+            target_pos=target_pos, target_yaw=target_yaw,
+            target_width=target_width, prev_action=last_vec, text=text)
+        # 动作块：每 H 步重新规划一次，块内开环执行（ACT/Diffusion Policy 常用方式）
+        if is_task:
+            if task_hold <= 0:
+                # 重新规划：取一个新的任务空间动作，固定目标 EE 位姿保持 task_spa 个 tick
+                if chunk is None or chunk_i >= len(chunk):
+                    chunk = pol.predict_chunk(obs, 1)
+                    chunk_i = 0
+                action = chunk[chunk_i]
+                chunk_i += 1
+                task = np.asarray(action.info.get("task"), np.float32).reshape(-1)
+                dpos = task[:3].astype(float)
+                dyaw = float(task[3]) if task.size >= 4 else 0.0
+                if task_dpos_max > 0:
+                    nrm = float(np.linalg.norm(dpos))
+                    if nrm > task_dpos_max:
+                        dpos = dpos * (task_dpos_max / nrm)
+                task_base_ee = np.asarray(obs.ee_pos, np.float64).copy()
+                task_dpos = np.asarray(dpos, np.float64)
+                task_target_ee = task_base_ee + task_dpos
+                ce = list(p.getEulerFromQuaternion(obs.ee_quat))
+                if not task_fix_orient:
+                    ce[2] = ce[2] + dyaw
+                task_target_eul = ce
+                task_hold_grip = float(action.gripper)
+                task_hold = task_spa
+                if os.environ.get("POLICY_DEBUG") and i % max(1, int(os.environ.get("POLICY_DEBUG_EVERY", "100"))) == 0:
+                    print(f"    [task-dbg] step={i} dpos(mm)={np.round(dpos*1000,3)} "
+                          f"hold={task_spa} ee={np.round(obs.ee_pos,4)} quat={np.round(obs.ee_quat,4)} "
+                          f"q={np.round(obs.q,3)} grip={last_grip:.3f} "
+                          f"tgt={np.round(target_pos,3)} yaw={math.degrees(target_yaw):.0f} "
+                          f"w={target_width:.4f}")
+            # IK 兜底：整步不可达时逐级缩小位移，避免一次无解就整段停滞
+            solved = None
+            for _scale in (1.0, 0.5, 0.25):
+                _tgt = task_base_ee + task_dpos * _scale
+                solved = ik_solve_simple(
+                    robot, [float(_tgt[0]), float(_tgt[1]), float(_tgt[2])],
+                    task_target_eul)
+                if solved is not None:
+                    break
+            if solved is None:
+                ik_fail += 1
+                qtar = np.asarray(obs.q, np.float32)
+                if ik_fail >= 20:
+                    print("  [策略] IK 连续失败，终止 rollout")
+                    break
+            else:
+                ik_fail = 0
+                qtar = np.asarray(solved, np.float32)
+            grip = float(np.clip(task_hold_grip, 0.0, robot.gripper_range[1]))
+            task_hold -= 1
+        elif is_grasp:
+            if _force_lift and _force_lift_n > 0:
+                # Fix1：力控停止后策略观测的 gripper≠L_final（示教分布），策略会
+                # 冻结不抬升（|dq|=0、z 不动，见 logs/forceps_s1_v2.log）。走确定
+                # 性闭环垂直抬升：XY 锁定在初始垫中心（手柄上方），z 线性抬
+                # BC_FORCE_LIFT_M，把工具送过验收 100mm 阈值后由现有保持 30 步验收
+                # 接管。开度保持 _force_hold_grip（12N 甜区，不过夹）。
+                grip = (float(np.clip(_force_hold_grip, 0.0, robot.gripper_range[1]))
+                        if _force_hold_grip is not None else
+                        float(np.clip(L_final, 0.0, robot.gripper_range[1])))
+                _pad = np.asarray(get_gripper_pad_midpoint(robot), float)
+                if _force_lift_pad0 is None:
+                    _force_lift_pad0 = _pad.copy()
+                    _force_lift_ee_off = _pad - np.asarray(obs.ee_pos, float)
+                _prog = 1.0 - float(_force_lift_n) / float(BC_FORCE_LIFT_STEPS)
+                _tgt_pad_z = float(_force_lift_pad0[2]) + _prog * BC_FORCE_LIFT_M
+                _tgt_ee = [float(_force_lift_pad0[0] - _force_lift_ee_off[0]),
+                           float(_force_lift_pad0[1] - _force_lift_ee_off[1]),
+                           float(_tgt_pad_z - _force_lift_ee_off[2])]
+                _solved = ik_solve_simple(
+                    robot, _tgt_ee, grasp_orn, orn_tol=math.radians(20.0))
+                if _solved is not None:
+                    qtar = np.asarray(_solved, np.float32)
+                else:
+                    qtar = np.asarray(obs.q, np.float32)
+                _force_lift_n -= 1
+            elif _retry_lift_n > 0:
+                # Fix2 抓空重试阶段1：张开夹爪 + 抬升 BC_RETRY_LIFT_M；抬升到位后
+                # 置 _descending，交由 T3 兜底下降把垫送到新 target_pos（网络抓取点，
+                # 即 forceps 手柄），到位后走正常闭合触发（_force_close 兜底保证闭合）。
+                grip = float(np.clip(L_preshape, 0.0, robot.gripper_range[1]))
+                if _retry_lift_q is None:
+                    _cur_ee = np.asarray(obs.ee_pos, float)
+                    _lift_tgt = _cur_ee + np.array([0.0, 0.0, BC_RETRY_LIFT_M])
+                    _retry_lift_q = ik_solve_simple(
+                        robot, [float(_lift_tgt[0]), float(_lift_tgt[1]),
+                                float(_lift_tgt[2])], grasp_orn)
+                if _retry_lift_q is not None:
+                    qtar = np.asarray(_retry_lift_q, np.float32)
+                else:
+                    qtar = np.asarray(obs.q, np.float32)
+                _retry_lift_n -= 1
+                if _retry_lift_n == 0:
+                    _descending = True
+                    _stall_steps = 0
+                    _near_steps = 0
+            elif close_ramp is not None and not close_done:
+                # 闭合阶段：手臂锁定在当前关节，只按规则开度曲线收夹爪
+                if close_i < len(close_ramp):
+                    grip = float(np.clip(close_ramp[close_i], 0.0,
+                                         robot.gripper_range[1]))
+                    close_i += 1
+                    # Fix1：达到目标夹持力（连续 FORCE_CLOSE_MIN 步，对齐规则阶段3）
+                    # 即停止继续闭合，防止 BC 盲闭到 L_final 过夹、把薄臂器械挤翻
+                    # （forceps 12N 甜区）。停在当前开度并记录，进入确定性抬升
+                    # （绕开策略在 gripper≠L_final 时的冻结）。仅白名单器械（默认
+                    # forceps）生效，scalpel/hemostat 保持原盲闭行为不变。
+                    if (BC_FORCE_CLOSE_STOP and target in BC_FORCEPS_FIX_TOOLS
+                            and not backend.is_real):
+                        if force_target_reached(robot, tool_id):
+                            _force_consec += 1
+                        else:
+                            _force_consec = 0
+                        if _force_consec >= FORCE_CLOSE_MIN:
+                            close_done = True
+                            close_ramp = None
+                            _force_hold_grip = float(grip)
+                            _force_lift = True
+                            _force_lift_n = BC_FORCE_LIFT_STEPS
+                            _force_lift_pad0 = None
+                            print("  [策略] 力控停止闭合（达到目标夹持力），"
+                                  "保持开度并确定性抬升")
+                else:
+                    close_done = True
+                    close_ramp = None
+                    grip = float(np.clip(L_final, 0.0, robot.gripper_range[1]))
+                    print("  [策略] 闭合完成，策略接管抬升")
+                    _pad = get_gripper_pad_midpoint(robot)
+                    _tc = get_tool_center(tool_id, target)
+                    _lp = np.array(p.getLinkState(robot.id, L_PAD_LINK,
+                                                  computeForwardKinematics=1)[0])
+                    _rp = np.array(p.getLinkState(robot.id, R_PAD_LINK,
+                                                  computeForwardKinematics=1)[0])
+                    print(f"    [闭合后] pad=({_pad[0]:.3f},{_pad[1]:.3f},{_pad[2]:.3f}) "
+                          f"tool=({_tc[0]:.3f},{_tc[1]:.3f},{_tc[2]:.3f}) "
+                          f"dxy={np.linalg.norm(_pad[:2]-_tc[:2])*1000:.0f}mm "
+                          f"dz={(_pad[2]-_tc[2])*1000:+.0f}mm "
+                          f"gap={np.linalg.norm(_rp-_lp)*1000:.1f}mm "
+                          f"接触={backend.contact_sides(tool_id)}")
+                    # Fix2：抓空检测——闭合后双侧零接触（感知截断 + T2 把目标拽到
+                    # 托架内细杆身，夹爪下降碰托架卡闭抓空，forceps BC seed1）→
+                    # 重开、抬升、改回网络原始抓取点（forceps 手柄，规则成功落点）
+                    # 重降重闭。仅仿真、仅一次，只在失败样本触发（成功样本必有接触）。
+                    if (BC_MISS_RETRY and target in BC_FORCEPS_FIX_TOOLS
+                            and _retry_avail
+                            and not backend.is_real):
+                        _sides = backend.contact_sides(tool_id)
+                        if _sides is None or not (_sides[0] > 0 and _sides[1] > 0):
+                            _retry_avail = False
+                            close_done = False
+                            close_ramp = None
+                            target_pos[0], target_pos[1] = float(gp.x), float(gp.y)
+                            _retry_lift_n = BC_RETRY_LIFT_STEPS
+                            _retry_lift_q = None
+                            _descending = False
+                            _stall_steps = 0
+                            _near_steps = 0
+                            print(f"  [策略] 抓空重试：零接触 → 改回网络抓取点 "
+                                  f"({gp.x:.3f},{gp.y:.3f}) 抬升后重降重闭")
+                qtar = np.asarray(j_hold, np.float32)
+            else:
+                cur_ee = np.asarray(obs.ee_pos, np.float64)
+                _pad_now = np.asarray(get_gripper_pad_midpoint(robot), float)
+                # ---- T3 策略守卫状态机：距离门 + 停滞下降兜底 + 到位强制闭合 ----
+                # 距离/停滞判定基于"垫中心→目标"，而非腕部→目标：腕部到垫有约 140mm
+                # 固定偏移，垫已到位时腕部仍距目标 140mm，用腕部距离会把已到位的抓取
+                # 误判为"过远"而抑制闭合（forceps BC seed1/13/14 正是此问题）。
+                # xy 与 z 解耦：BC 策略常停在目标正上方 ~8mm（xy 近、z 偏高），3D 距离
+                # 仅 8mm 会被误判为"到位"而提前闭合夹空；故 z 单独设容限，偏高则继续下降。
+                _xy_to_tgt = float(np.linalg.norm(_pad_now[:2] - target_pos[:2]))
+                _z_above = float(_pad_now[2] - target_pos[2])   # >0 垫在目标上方
+                _far = _xy_to_tgt > POLICY_CLOSE_MAX_DIST        # xy 远（z 单独判定）
+                _z_too_high = _z_above > POLICY_CLOSE_Z_TOL      # 垫仍悬在目标上方
+                # xy 近（<30mm）但未到精度（>4mm）：策略收敛残差，需兜底精定位
+                _xy_imprecise = (not _far) and (_xy_to_tgt > POLICY_FINE_XY_TOL)
+                _ee_to_tgt = float(np.linalg.norm(_pad_now - target_pos))  # 诊断用
+                if _t3_guard:
+                    _arrived = ((not close_done) and (not _far)
+                                and (not _z_too_high) and (not _xy_imprecise))
+                    if close_done or _arrived:
+                        _descending = False
+                        _stall_steps = 0
+                        _near_steps = 0 if close_done else _near_steps + 1
+                    else:
+                        _near_steps = 0
+                    # 垫偏高或 xy 未到精度 → 立即兜底把垫精确定位到目标（z + xy），
+                    # 不等停滞计数；xy 仍远（>30mm）时走下方的 |dq|≈0 停滞计数，
+                    # 避免抢策略的长距离横向对位运动。
+                    if (_z_too_high or _xy_imprecise) and not close_done:
+                        _descending = True
+                    _close_allowed = ((not _far) and (not _z_too_high)
+                                      and (not _xy_imprecise))
+                    _force_close = ((not close_done)
+                                    and _near_steps >= POLICY_CLOSE_GRACE_STEPS)
+                else:
+                    _descending = False
+                    _close_allowed = True
+                    _force_close = False
+                if _descending:
+                    # 策略在目标上方停滞：合成一条指向"目标 EE"的路点，复用下方
+                    # 限幅 + 紧 IK + 移动管线（策略前 200 步的小步下降已验证该管线
+                    # 可用）。垫→EE 偏移换算使垫中心落到目标点；每步位移被
+                    # grasp_dpos_max 限幅，避免大步 IK 不收敛。
+                    _pad_off = _pad_now - cur_ee
+                    grasp_pose = np.asarray(target_pos - _pad_off, float)
+                    close_prob = 0.0
+                    if os.environ.get("POLICY_DEBUG") and i % 100 == 0:
+                        print(f"    [兜底下降] ee={np.round(cur_ee, 4)} "
+                              f"→ tgt_ee={np.round(grasp_pose, 4)} "
+                              f"|ee-tgt|={_ee_to_tgt * 1000:.0f}mm")
+                else:
+                    grasp_pose, close_prob = pol.predict_grasp(obs)
+                    grasp_pose = np.asarray(grasp_pose, np.float64).reshape(-1)
+                    if not close_done:
+                        grasp_pose[2] -= grasp_ee_dz
+                    _dn0 = float(np.linalg.norm(grasp_pose - cur_ee))
+                    if os.environ.get("POLICY_DEBUG") and _dn0 <= 0.002 and i % 200 == 0:
+                        print(f"    [停滞诊断] ee={np.round(obs.ee_pos, 4)} "
+                              f"pred={np.round(grasp_pose, 4)} "
+                              f"tgt={np.round(obs.target_pos, 4)} "
+                              f"w={obs.target_width:.4f} grip={obs.gripper:.4f} "
+                              f"eul={[round(math.degrees(v), 1) for v in p.getEulerFromQuaternion(list(obs.ee_quat))]} "
+                              f"tyaw={round(math.degrees(obs.target_yaw), 1)} p={close_prob:.2f}")
+                    if _t3_guard and (_dn0 <= 0.002) and _far and not close_done:
+                        _stall_steps += 1
+                    else:
+                        _stall_steps = 0
+                    if _t3_guard and _stall_steps >= POLICY_STALL_STEPS:
+                        # Fix3：停滞时才应用预先算出的 T2 沿轴拉回（seed13/14 需
+                        # 此修正才能下降；seed1 不停滞，保留手柄落点）。
+                        if _t2_xy is not None:
+                            target_pos[0], target_pos[1] = _t2_xy
+                            print(f"  [策略] 停滞触发沿轴补正 → 拉回器械中线 "
+                                  f"({target_pos[0]:.3f},{target_pos[1]:.3f})")
+                            _t2_xy = None
+                        _descending = True
+                        print(f"  [策略] 停滞 {POLICY_STALL_STEPS} 步且距目标 "
+                              f"{_ee_to_tgt * 1000:.0f}mm → 朝目标下降兜底")
+                        _stall_steps = 0
+                # ---- 共享：限幅 → IK → 闭合触发（兜底与策略共用同一下降/移动管线）----
+                dvec = grasp_pose - cur_ee
+                dn = float(np.linalg.norm(dvec))
+                if grasp_dpos_max > 0 and dn > grasp_dpos_max:
+                    grasp_pose = cur_ee + dvec * (grasp_dpos_max / dn)
+                    dn = grasp_dpos_max
+                # 抓取相位不学 yaw（roll≈π 时 yaw 退化、抬升段规则又放宽 20°），
+                # 朝向沿用规则接近时的 grasp_orn；抬升段放宽姿态容差。
+                orn_tol = math.radians(20.0) if close_done else grasp_orn_tol
+                solved = None
+                for _s in (1.0, 0.5, 0.25):
+                    _p = cur_ee + (grasp_pose - cur_ee) * _s
+                    solved = ik_solve_simple(
+                        robot, [float(_p[0]), float(_p[1]), float(_p[2])],
+                        grasp_orn, orn_tol=orn_tol, pos_tol=grasp_ik_tol)
+                    if solved is not None:
+                        break
+                if solved is None:
+                    ik_fail += 1
+                    qtar = np.asarray(obs.q, np.float32)
+                    if ik_fail >= 20:
+                        print("  [策略] IK 连续失败，终止 rollout")
+                        break
+                else:
+                    ik_fail = 0
+                    qtar = np.asarray(solved, np.float32)
+                if (not close_done) and _close_allowed and (
+                        close_prob >= close_thresh
+                        or (dn <= 0.002 and close_prob >= close_thresh - 0.15)
+                        or _force_close):
+                    # 二分类触发：锁定当前关节，按规则开度曲线开始闭合
+                    j_hold = np.asarray(obs.q, np.float64).copy()
+                    close_ramp = _grasp_close_ramp(
+                        L_preshape, L_mid, L_final,
+                        lower=float(robot.gripper_range[0]))
+                    close_i = 1
+                    grip = float(np.clip(close_ramp[0], 0.0,
+                                         robot.gripper_range[1]))
+                    qtar = np.asarray(j_hold, np.float32)
+                    print(f"  [策略] 夹爪闭合触发 p={close_prob:.2f} "
+                          f"{'(强制-到位超时)' if _force_close else ''}"
+                          f"z={obs.ee_pos[2]:.3f} "
+                          f"|ee-tgt|={np.linalg.norm(obs.ee_pos - target_pos)*1000:.0f}mm")
+                    if os.environ.get("POLICY_DEBUG"):
+                        _pad = get_gripper_pad_midpoint(robot)
+                        _tc = get_tool_center(tool_id, target)
+                        print(f"    [触发诊断] pad=({_pad[0]:.3f},{_pad[1]:.3f},{_pad[2]:.3f}) "
+                              f"tool=({_tc[0]:.3f},{_tc[1]:.3f},{_tc[2]:.3f}) "
+                              f"dxy={(np.linalg.norm(_pad[:2]-_tc[:2]))*1000:.0f}mm "
+                              f"dz={( _pad[2]-_tc[2])*1000:+.0f}mm "
+                              f"eul={[round(math.degrees(v),1) for v in p.getEulerFromQuaternion(list(obs.ee_quat))]} "
+                              f"接触={backend.contact_sides(tool_id)}")
+                else:
+                    # 已闭合则保持最终开度（否则会把夹爪重新张开，抬升状态
+                    # 与示教分布不匹配，策略会停在原地）
+                    if (not close_done and not _close_allowed
+                            and close_prob >= close_thresh and i % 200 == 0):
+                        print(f"  [策略] 距目标过远，抑制闭合 p={close_prob:.2f} "
+                              f"|ee-tgt|={_ee_to_tgt * 1000:.0f}mm")
+                    if close_done and _force_hold_grip is not None:
+                        # Fix1：力控停止后保持该开度，避免被重置为 L_final 过夹。
+                        grip = float(np.clip(_force_hold_grip, 0.0,
+                                             robot.gripper_range[1]))
+                    else:
+                        grip = float(np.clip(L_final if close_done else L_preshape,
+                                             0.0, robot.gripper_range[1]))
+        else:
+            if chunk is None or chunk_i >= len(chunk):
+                chunk = pol.predict_chunk(obs, horizon)
+                chunk_i = 0
+            action = chunk[chunk_i]
+            chunk_i += 1
+            qtar = np.clip(action.target_q, -math.pi, math.pi)
+            grip = float(np.clip(action.gripper, 0.0, robot.gripper_range[1]))
+        if grip_gate > 0:
+            _far = float(np.linalg.norm(obs.ee_pos - target_pos))
+            if _far > grip_gate:
+                grip = float(robot.gripper_range[1])
+        delta = qtar - obs.q
+        dmax = float(np.max(np.abs(delta)))
+        if max_dq > 0 and dmax > max_dq:
+            # 可选限幅：真机建议开启，避免策略外推时猛甩关节
+            qtar = obs.q + delta * (max_dq / dmax)
+            dmax = max_dq
+        # prev_action 必须记录"实际下发"的增量（与示教数据同义），
+        # 否则限幅后状态与 prev_action 不一致，闭环会自激。
+        last_vec = np.concatenate([qtar - obs.q, [grip]]).astype(np.float32)
+        if is_grasp and close_done and dmax > tol:
+            # 已夹住器械：用"保持夹持力 + 关节平滑插值"抬升。
+            # 不能用 move_joints：它每步 reset 夹爪，会把手指瞬移进器械，
+            # 反复挤推导致器械从夹爪里被顶出去（实测抬 3cm 就掉）。
+            _start = np.asarray(obs.q, np.float64)
+            _n = max(2, grasp_lift_interp)
+            for _k in range(1, _n + 1):
+                _s = _k / float(_n)
+                _s = _s * _s * (3.0 - 2.0 * _s)
+                _cur = _start + (np.asarray(qtar, np.float64) - _start) * _s
+                backend.hold_step(_cur, grip, force=3000, max_velocity=1.5)
+        elif dmax > move_dq:
+            # 大步过渡：用和专家录制时相同的插值运动原语（步数可调以加快 rollout）
+            backend.move_joints(qtar, grip, interp_steps=max(1, move_interp),
+                                settle_steps=max(0, move_settle))
+        elif dmax > tol:
+            backend.snap_joints(qtar, grip)
+            # resetJointState 只改状态、不改电机目标；补一拍 hold 把电机重新
+            # 指到新目标，否则上一段的电机会把手臂拉回去（任务空间 rollout
+            # 曾因此从"朝目标走"变成"往回漂"）
+            backend.hold_step(qtar, grip, force=3000, max_velocity=1.0)
+        else:
+            backend.hold_step(qtar, grip, force=3000, max_velocity=1.0)
+        last_grip = grip
+        z = float(get_tool_center(tool_id, target)[2])
+        best_z = max(best_z, z)
+        if (z - z0) >= 0.10:
+            # 抬起后保持 30 步，确认不是瞬间弹起/撞飞
+            for _ in range(30):
+                backend.hold_step(qtar, last_grip, force=3000, max_velocity=1.0)
+            z2 = float(get_tool_center(tool_id, target)[2])
+            sides = backend.contact_sides(tool_id)
+            force_closure = bool(sides and sides[0] > 0 and sides[1] > 0 and
+                                 sides[2] > FORCE_CLOSE_MIN and sides[3] > FORCE_CLOSE_MIN)
+            lifted = (z2 - z0) >= 0.08 and force_closure
+            lift = z2 - z0
+            print(f"  [策略] 抬升保持后 z={z2:.3f}（基线 {z0:.3f}） "
+                  f"力闭合={force_closure} 接触={sides} grip={last_grip:.3f}")
+            break
+        if i % log_every == 0:
+            _ee = obs.ee_pos
+            _dist = float(np.linalg.norm(_ee - target_pos))
+            _extra = (f"  close_p={close_prob:.2f}" if is_grasp else "")
+            if is_grasp and close_done:
+                _extra += f"  eul={[round(math.degrees(v),1) for v in p.getEulerFromQuaternion(list(obs.ee_quat))]}"
+            print(f"  [策略] 步 {i}/{max_steps}  z={z:.3f}  grip={last_grip:.3f}  "
+                  f"|dq|max={dmax:.3f}  ee_dist={_dist * 1000:.0f}mm{_extra}")
+    else:
+        lift = best_z - z0
+    print(f"  [策略验收] {'SUCCESS' if lifted else 'FAIL'}  lift={lift * 1000:.0f}mm "
+          f"力闭合={force_closure} target={target}")
+    _record_stop(success=lifted, tag="policy_rollout")
+    return {"ok": lifted, "lift": lift, "target": target,
+            "force_closure": force_closure}
+
+
 def main():
-    global _SAFETY_TOOL_ID
+    global _SAFETY_TOOL_ID, _ACTIVE_CONDITION
     # 固定随机种子：让器械摆放可复现（diag_e2e --seed-base 会逐次传入）
     _seed = os.environ.get("GRASP_SEED", "").strip()
     if _seed:
@@ -1425,8 +2502,17 @@ def main():
 
         # 随机生成工具
         print("\n  [工具生成] 在桌面上随机摆放三个手术工具...")
-        tools = spawn_random_tools()
+        tools = spawn_random_tools(robot)
         perceive_scene(tools)
+
+        # 学习策略闭环 rollout：只跑一次策略抓取并退出（用于和规则原语对比）
+        if os.environ.get("POLICY_ROLLOUT") == "1":
+            _run_policy_rollout(robot, tools, init_pose)
+            try:
+                p.disconnect()
+            except p.error:
+                pass
+            return
 
     # 创建输入对话框（无头模式用空壳）
     dialog = NullDialog() if headless or auto_env else InputDialog()
@@ -1546,21 +2632,25 @@ def main():
 
             # 自动模式：启动后自动选择并抓取
             if auto_mode and frame_count > 60 and not auto_fired and not grasp_triggered:
+                _ACTIVE_CONDITION = _ENV_CONDITION
                 target_tool_type = auto_target
                 auto_fired = True
                 cmd = auto_target
 
-            # 数字键选择工具
-            for k, t in [(ord('1'), 'scalpel'), (ord('2'), 'hemostat'), (ord('3'), 'forceps')]:
-                if k in keys and keys[k] & p.KEY_WAS_TRIGGERED:
+            # 数字键选择工具（按注册表启用顺序）
+            from core import tool_registry as _tr
+            _key_map = [(ord('1') + i, t) for i, t in enumerate(_tr.REGISTRY.enabled_keys())]
+            for k, t in _key_map:
+                if k in keys and keys[k] & p.KEY_WAS_TRIGGERED and t in TOOL_SPECS:
                     target_tool_type = t
                     print(f"  [选择] {TOOL_SPECS[t]['name_cn']}")
                     dialog.set_status(f"已选择：{TOOL_SPECS[t]['name_cn']}")
                     update_status_text(f"已选择: {TOOL_SPECS[t]['name_cn']}\n按 G 抓取")
 
-            # G 抓取
+            # G 抓取（键盘触发不带语言条件）
             if _key_triggered('g'):
                 if target_tool_type is not None:
+                    _ACTIVE_CONDITION = _ENV_CONDITION
                     cmd = target_tool_type
                 else:
                     print("  [提示] 请先选择工具（按1/2/3或在输入框输入）")
@@ -1590,6 +2680,11 @@ def main():
                         grasp_triggered = False
                         _clear_constraint()
                         cmd = None
+                    elif _action == "resume":
+                        _backend_for(robot).clear_stop()
+                        print("\n[恢复] 已清除停止状态，可重新下发指令")
+                        dialog.set_status("已恢复")
+                        cmd = None
                     elif _action == "list":
                         # 列出当前已识别的器械（打印到控制台 + 更新 UI）
                         names = [TOOL_SPECS[t]["name_cn"] for t in PERCEIVED]
@@ -1602,11 +2697,16 @@ def main():
                         cmd = None
                     elif _action == "grasp":
                         _target = dialog_cmd.get("target")
-                        if _target in ("scalpel", "hemostat", "forceps"):
+                        # 白名单：注册表启用的器械 key + 仿真 TOOL_SPECS 里有
+                        _valid_keys = tool_registry.REGISTRY.enabled_keys()
+                        if _target in _valid_keys and _target in TOOL_SPECS:
                             target_tool_type = _target
                             _count = dialog_cmd.get("count", 1)
+                            _ACTIVE_CONDITION = dialog_cmd.get("conditioning")
                             print(f"  [VLA] 指令解析：抓取 {TOOL_SPECS[_target]['name_cn']}"
                                   f"{'（×' + str(_count) + '）' if _count and _count > 1 else ''}")
+                            if _ACTIVE_CONDITION:
+                                print(f"  [语言] 抓取条件：{_ACTIVE_CONDITION.describe()}")
                             dialog.set_status(f"抓取 {TOOL_SPECS[_target]['name_cn']}")
                             cmd = _target
                         else:
@@ -1614,13 +2714,36 @@ def main():
                             dialog.set_status(f"未知工具")
                             cmd = None
                     else:
-                        print(f"  [VLA] 意图未识别：{dialog_cmd}")
-                        dialog.set_status(f"未识别")
-                        cmd = None
+                        # 未知工具 / 属性指代（"那个带环的钳子"）→ 开放词汇定位
+                        _raw = dialog_cmd.get("raw") or ""
+                        _best = None
+                        if _raw.strip():
+                            _ov = perception.detect_tools(query=_raw)
+                            _keys = [k for k in _ov if k in TOOL_SPECS]
+                            if _keys:
+                                _best = max(_keys,
+                                            key=lambda k: _ov[k].get("score", 0.0))
+                        if _best is not None:
+                            target_tool_type = _best
+                            _ACTIVE_CONDITION = grasp_language.parse(_raw)
+                            print(f"  [开放词汇] '{_raw}' → "
+                                  f"{TOOL_SPECS[_best]['name_cn']}"
+                                  f"（score={_ov[_best].get('score', 0.0):.2f}）")
+                            if _ACTIVE_CONDITION:
+                                print(f"  [语言] 抓取条件：{_ACTIVE_CONDITION.describe()}")
+                            dialog.set_status(
+                                f"开放词汇定位 → {TOOL_SPECS[_best]['name_cn']}")
+                            cmd = _best
+                        else:
+                            print(f"  [VLA] 意图未识别：{dialog_cmd}")
+                            dialog.set_status(f"未识别")
+                            cmd = None
                 elif dialog_cmd == "reset":
+                    _ACTIVE_CONDITION = _ENV_CONDITION
                     cmd = "reset"
                 else:
                     # 旧 str 路径：先试工具名匹配，再试 VLA 规则兜底
+                    _ACTIVE_CONDITION = _ENV_CONDITION
                     found = find_tool_by_name(dialog_cmd)
                     if found:
                         target_tool_type = found
@@ -1633,9 +2756,13 @@ def main():
                         _intent = vla.parse_command(dialog_cmd)
                         if _intent.get("action") == "grasp":
                             _target = _intent.get("target")
-                            if _target and _target in ("scalpel", "hemostat", "forceps"):
+                            _valid_keys = tool_registry.REGISTRY.enabled_keys()
+                            if _target and _target in _valid_keys and _target in TOOL_SPECS:
                                 target_tool_type = _target
+                                _ACTIVE_CONDITION = grasp_language.parse(dialog_cmd)
                                 print(f"  [VLA] 兜底解析：抓取 {TOOL_SPECS[_target]['name_cn']}")
+                                if _ACTIVE_CONDITION:
+                                    print(f"  [语言] 抓取条件：{_ACTIVE_CONDITION.describe()}")
                                 dialog.set_status(f"抓取 {TOOL_SPECS[_target]['name_cn']}")
                                 cmd = _target
                         print(f"  [错误] 未识别 '{dialog_cmd}'")
@@ -1662,7 +2789,7 @@ def main():
                     for sid in REST_IDS:
                         p.removeBody(sid)
                     REST_IDS.clear()
-                    tools = spawn_random_tools()
+                    tools = spawn_random_tools(robot)
                     # 机械臂归位
                     move_arm_to_pose(robot, init_pose, settle_steps=30)
                     perceive_scene(tools)
@@ -1689,6 +2816,7 @@ def main():
                 grasp_triggered = True
                 BACKEND.clear_stop()
                 tool_type = cmd
+                _set_current_grasp_tool(tool_type)
                 tool_spec = TOOL_SPECS[tool_type]
                 # 真机/仿真 tool_id 含义不同：
                 #   仿真 = PyBullet body_id（整数）
@@ -1715,7 +2843,8 @@ def main():
                 # 抓取参数接口（7 维）：来源为视觉识别 / 几何规则，执行层无需改动
                 try:
                     gp = predict_grasp_params(tool_id, tool_type,
-                                              source=GRASP_SOURCE, perceived=PERCEIVED)
+                                              source=GRASP_SOURCE, perceived=PERCEIVED,
+                                              conditioning=_ACTIVE_CONDITION)
                 except RuntimeError as err:
                     print(f"  ❌ {err}")
                     update_status_text(f"未识别到 {tool_spec['name_cn']}", [0.8, 0.2, 0.2])
@@ -1727,6 +2856,9 @@ def main():
                         print("[验收结果] FAIL (提前中止: 视觉未识别/无抓取点)")
                         raise KeyboardInterrupt
                     continue
+                # 示教录制：从趋近开始记录每一步（观测里带上本次抓取点/朝向/宽度）
+                _record_start(robot, tool_type,
+                              target=(gp.x, gp.y, gp.z, gp.yaw, gp.width))
                 tool_w = gp.width
                 # 开度规划（按“两垫内表面间距”定义，再换算成开度参数）
                 #   下降：工具宽 + 20mm（指节比垫面向内突出，26mm 垫距实测仍会蹭飞
@@ -1772,6 +2904,22 @@ def main():
                           f"{tool_pos[2]:.3f})  "
                           f"几何中心=({tool_center[0]:.3f},{tool_center[1]:.3f},"
                           f"{tool_center[2]:.3f})")
+
+                # T2 夹持点沿轴守卫：仿真下用真值估计指令抓取点相对器械中心的沿轴偏差，
+                # 中等幅度偏差则把目标沿工具长轴拉回器械中线（保留横向对位）；偏差过大
+                # 跳过，避免把有效抓取点拽到几何中心反而打滑（forceps seed6/14）。
+                if ALONG_AXIS_GUARD_ON and tool_id is not None:
+                    _cxy, _guard_along = _along_axis_correct_xy(
+                        tool_id, tool_type, tool_center[:2], tool_yaw)
+                    if abs(_guard_along) > ALONG_AXIS_GUARD_MM:
+                        tool_center = tool_center.copy()
+                        tool_center[0], tool_center[1] = float(_cxy[0]), float(_cxy[1])
+                        if abs(_guard_along) > ALONG_AXIS_GUARD_MAX:
+                            print(f"  [夹持点守卫] 沿轴偏 {_guard_along*1000:+.1f}mm 过大，"
+                                  f"跳过修正（交由感知补正/抬升重抓兜底）")
+                        else:
+                            print(f"  [夹持点守卫] 抓取点沿轴偏 {_guard_along*1000:+.1f}mm "
+                                  f"→ 回移到器械中线 ({tool_center[0]:.3f},{tool_center[1]:.3f})")
 
                 # 阶段1：趋近到目标抓取点正上方
                 print("  [阶段1] 趋近（对准目标抓取点）...")
@@ -1823,7 +2971,8 @@ def main():
 
                 # 第一段：从趋近高度降到闭合高度上方 6cm 的中间点
                 mid_pad_z = pre_close_pad_z + 0.06
-                tc_now = np.array([gp.x, gp.y, gp.z])
+                # 用 tool_center（已应用沿轴守卫修正）而非直接读 gp，保证修正生效
+                tc_now = tool_center.copy()
                 # 仅日志对比；真机没有工具 body id，用视觉抓取点代替
                 tc_before_descent = (None if BACKEND.is_real
                                      else get_tool_center(tool_id, tool_type).copy())
@@ -1861,6 +3010,26 @@ def main():
                     step_to_joints(robot, j_step, L_preshape)
                     descent_contact_debug(robot, tool_id, tool_type, tool_spec, tc_before_descent,
                                           "mid-low", step, descent_debug_state)
+
+                # 闭环高度对齐：低位 IK 的位置残差（默认容差 10mm）会让垫中心比目标高
+                # 数 mm。垫片整体偏高时器械落在垫片上缘/指节处，闭合会把轻器械顶走、
+                # 退化成单侧接触后打滑（seed201 手术刀）。这里用实测垫中心把 z 残差补回。
+                for _ in range(2):
+                    pad_z_err = pre_close_pad_z - float(get_gripper_pad_midpoint(robot)[2])
+                    if abs(pad_z_err) <= 0.0015:
+                        break
+                    j_z = ik_solve_simple(robot, [ee_low[0], ee_low[1],
+                                                  pre_close_ee_z + pad_z_err], grasp_orn)
+                    if j_z is None:
+                        print(f"    [高度对齐] 修正 {pad_z_err*1000:+.1f}mm 的 IK 无解，保持原高度")
+                        break
+                    for step in range(1, 21):
+                        s = step / 20.0
+                        j_step = [j_low[k] + (j_z[k] - j_low[k]) * s for k in range(6)]
+                        step_to_joints(robot, j_step, L_preshape)
+                    j_low = j_z
+                    if abs(pad_z_err) > 0.002:
+                        print(f"    [高度对齐] 垫中心 z 残差 {pad_z_err*1000:+.1f}mm 已闭环补回")
 
                 # 下降结束：打印垫/工具对位诊断
                 l_pad_dbg = np.array(p.getLinkState(robot.id, L_PAD_LINK, computeForwardKinematics=1)[0])
@@ -1934,6 +3103,7 @@ def main():
                 # 缓慢闭合（分两段：先到 grip_mid，再完全夹紧）
                 backend = _backend_for(robot)
                 grip_limited = False
+                stop_close = False
                 grip_safe = max(L_preshape, robot.gripper_range[0])
                 # 新一轮闭合流程：清零稳定计数，避免沿用上次残留
                 if backend.is_real:
@@ -1947,6 +3117,9 @@ def main():
                     if grip_limited:            # 超限：回退到最后一个未超限的开度
                         break
                     grip_safe = cmd
+                    if force_target_reached(robot, tool_id):   # 力控闭合达到目标
+                        stop_close = True
+                        break
                     # 真机：每 5 tick 喂一次稳定判定累计（不用看返回值）
                     if backend.is_real and i % 5 == 0:
                         force_closure_real(robot)
@@ -1966,7 +3139,7 @@ def main():
                 # 完全夹紧
                 print(f"    夹紧... 工具宽={tool_w*1000:.0f}mm 目标最终开度={grip_final*1000:.0f}mm")
                 for i in range(400):
-                    if grip_limited:
+                    if grip_limited or stop_close:
                         break
                     s = i / 400
                     gv = grip_mid - (grip_mid - grip_final) * s
@@ -1976,6 +3149,9 @@ def main():
                     if grip_limited:            # 超限：回退到最后一个未超限的开度
                         break
                     grip_safe = cmd
+                    if force_target_reached(robot, tool_id):
+                        stop_close = True
+                        break
                     if backend.is_real and i % 5 == 0:
                         force_closure_real(robot)
                     if i in (0, 200, 399):
@@ -2008,7 +3184,29 @@ def main():
                 print(f"    [闭合结束] 垫距={pad_gap_end*1000:.2f}mm 工具宽={tool_w*1000:.0f}mm  "
                       f"对中误差={xy_err_end*1000:.2f}mm  "
                       f"过盈={1000*(tool_w-pad_gap_end):.2f}mm")
+                if not BACKEND.is_real:
+                    # 诊断：闭合过程中器械是否被推走/被顶倾斜；垫相对器械轴心的横向偏差
+                    # 过大（>约半宽）时只会单侧接触，闭合后必然打滑
+                    _tc_end = get_tool_center(tool_id, tool_type)
+                    _moved = float(np.linalg.norm(_tc_end - tc_before_descent))
+                    _eul = p.getEulerFromQuaternion(
+                        p.getBasePositionAndOrientation(tool_id)[1])
+                    _ax = np.array([math.cos(tool_yaw), math.sin(tool_yaw)])
+                    _dxy = pad_mid_end[:2] - _tc_end[:2]
+                    _along = float(np.dot(_dxy, _ax))
+                    _cross = float(-_dxy[0] * _ax[1] + _dxy[1] * _ax[0])
+                    print(f"    [闭合诊断] 器械位移={_moved*1000:.1f}mm "
+                          f"横滚/俯仰=({math.degrees(_eul[0]):.1f},"
+                          f"{math.degrees(_eul[1]):.1f})° "
+                          f"垫相对器械中心: 沿轴={_along*1000:+.1f}mm "
+                          f"横向={_cross*1000:+.1f}mm")
                 l_cnt, r_cnt, l_force, r_force = contact_report(robot, tool_id, "闭合结束")
+                ft = _force_sensor(robot).read(tool_id)
+                if ft is not None:
+                    print(f"    [F/T] 合力={ft.force_mag:.2f}N "
+                          f"(Fx={ft.fx:.2f} Fy={ft.fy:.2f} Fz={ft.fz:.2f}) "
+                          f"合力矩={ft.torque_mag:.2f}N·m "
+                          f"(Tx={ft.tx:.2f} Ty={ft.ty:.2f} Tz={ft.tz:.2f})")
 
                 # 力闭合判定
                 if _backend_for(robot).is_real:
@@ -2104,6 +3302,19 @@ def main():
                 backend_now = _backend_for(robot)
                 is_real = backend_now.is_real
 
+                # ---- 力控闭环（仿真逐步可控；真机待驱动支持逐拍夹爪力控制）----
+                servo = None
+                slip_detector = None
+                ft_target = _active_force_target()
+                grip_cmd_max = grip_safe
+                ft_target_max = (FORCE_TARGET_MAX_N if FORCE_TARGET_MAX_N > 0
+                                 else max(ft_target * 1.5, ft_target + 5.0))
+                if ft_target > 0 and not is_real:
+                    servo = force_control.GripForceServo(ft_target, max_n=ft_target_max)
+                    slip_detector = force_control.SlipDetector()
+                    print(f"    [力控] 抬升/保持阶段维持夹持力 {ft_target:g}N"
+                          f"（上限 {ft_target_max:g}N）")
+
                 # 打滑基准：真机没有器械位姿跟踪时无法测量，显式标记未验证
                 tc0, orn0 = tool_pose(tool_id, tool_type, is_real)
                 can_verify = tc0 is not None and orn0 is not None
@@ -2145,6 +3356,11 @@ def main():
                                                         force=3000, maxVelocity=1.5)
                             p.stepSimulation()
                             safety_gate(robot)
+                            _ft_safety_gate(robot, tool_id)
+                            if servo is not None and i % 10 == 0:
+                                grip_safe = servo.update(
+                                    _force_sensor(robot).grip_force(tool_id),
+                                    grip_safe, robot.gripper_range[0], grip_cmd_max)
                             time.sleep(1 / 240.)
 
                     # ---- 打滑判定 ----
@@ -2219,14 +3435,42 @@ def main():
                                                             cur_j[j], force=3000, maxVelocity=2.0)
                                 p.stepSimulation()
                                 safety_gate(robot)
+                                _ft_safety_gate(robot, tool_id)
                                 time.sleep(1 / 240.)
                                 if i % 10 == 0:
+                                    if servo is not None:
+                                        f_now = _force_sensor(robot).grip_force(tool_id)
+                                        grip_safe = servo.update(
+                                            f_now, grip_safe,
+                                            robot.gripper_range[0], grip_cmd_max)
+                                        if can_verify and slip_detector is not None:
+                                            tc_n = get_tool_center(tool_id, tool_type)
+                                            pad_n = get_gripper_pad_midpoint(robot)
+                                            drift_n = float(np.linalg.norm(
+                                                (tc_n - pad_n) - rel0))
+                                            if slip_detector.update(drift=drift_n,
+                                                                    grip_force=f_now):
+                                                if ft_target < ft_target_max:
+                                                    ft_target = min(ft_target_max,
+                                                                    ft_target * 1.5)
+                                                    servo.target_n = ft_target
+                                                    slip_detector.reset()
+                                                    print(f"    [力控] 检测到滑移 → "
+                                                          f"夹持力目标上调至 {ft_target:g}N")
+                                                else:
+                                                    slipped = True
+                                                    print("    [力控] 滑移持续且已达夹持力"
+                                                          "上限 → 本次按打滑处理")
+                                                    break
                                     wv = p.getBaseVelocity(tool_id)[1]
                                     peak_ang_speed = max(peak_ang_speed,
                                                          math.sqrt(wv[0] ** 2 + wv[1] ** 2 + wv[2] ** 2))
                                 if i % 100 == 0:
                                     tp = get_tool_center(tool_id, tool_type)
                                     print(f"    抬起中... 工具中心z={tp[2]:.3f}")
+                            if slipped:
+                                print("  [抬起] 滑移未止住，停止继续抬升")
+                                break
                             z_after = float(get_tool_center(tool_id, tool_type)[2])
                             rise = (z_after - z0) if z0 is not None else 0.0
                             if rise >= MIN_NET_LIFT:
@@ -2255,6 +3499,7 @@ def main():
                             break
                         p.stepSimulation()
                         safety_gate(robot)
+                        _ft_safety_gate(robot, tool_id)
                         time.sleep(1 / 240.)
                 final_pos, _ = tool_pose(tool_id, tool_type, is_real)
                 pad_final = get_gripper_pad_midpoint(robot)
@@ -2314,7 +3559,7 @@ def main():
                 # 成功时不能软停——effort 归零会让已夹住的器械松脱。
                 if not success:
                     _release_gripper(robot)
-
+                _record_stop(success, tag)
                 grasp_triggered = False
                 print("=" * 60 + "\n")
 

@@ -155,3 +155,6 @@ grasp_videos_25.zip
 # 真机采集的快照与日志（每台相机目录下为现场数据）
 real_data/camera/
 real_data/logs/
+
+# 本地编辑器 / 智能体工作产物
+.trae/

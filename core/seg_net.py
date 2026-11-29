@@ -21,9 +21,15 @@ import torch.nn.functional as F
 
 from core import grasp_net as gn
 from core import perception
+from core import tool_registry
 
-CLASS_NAMES = ("背景", "手术刀", "止血钳", "镊子")   # 下标即类别号
-N_CLASS = len(CLASS_NAMES)
+# ---------------- 注册表驱动（P0 改造） ----------------
+# 类别数/名称不再硬编码；一切以 config/tools.json 为准。
+# 默认 3 类启用 → N_CLASS=4 (背景+3)；新增器械只需改注册表。
+_REG = tool_registry.REGISTRY
+CLASS_NAMES = _REG.class_names(enabled_only=True)   # ("背景", "手术刀", ...)
+CLASS_KEYS = _REG.class_keys(enabled_only=True)     # ("background", "scalpel", ...)
+N_CLASS = _REG.n_class(enabled_only=True)            # 1 + 启用器械数
 CROP_X0, CROP_Y0 = gn.CROP_X0, gn.CROP_Y0
 NET_W, NET_H = gn.NET_W, gn.NET_H
 # 默认权重随 TOOL_MODEL 走：B 档器械用 seg_net_b.pt，A 档（旧回退）用 seg_net.pt。

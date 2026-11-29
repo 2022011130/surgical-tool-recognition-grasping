@@ -1,15 +1,14 @@
-# UR5 + Robotiq 手术器械抓取（PyBullet 仿真）
+# 手术器械抓取：UR5 仿真 + PiPER 真机迁移
 
-UR5 机械臂 + Robotiq 两指夹爪在仿真中抓取三类手术器械：手术刀、止血钳、镊子。
-管线覆盖“器械建模 → RGB-D 感知 → 抓取参数推理 → 运动执行 → 抬起验收”完整闭环，
-推理阶段不使用仿真真值（真值仅用于生成训练标签与对照上限）。
+仓库包含 **UR5 + Robotiq 的 PyBullet 仿真主链路**，以及 **AgileX PiPER、RealSense D435 的真机迁移工具**；真机端到端尚未完成现场验收。仿真抓取对象为手术刀、止血钳、镊子，管线覆盖“器械建模 → RGB-D 感知 → 抓取参数推理 → 运动执行 → 抬起验收”完整闭环，推理阶段不使用仿真真值（真值仅用于生成训练标签与对照上限）。
 
 ## 环境
 
 - Python 3.10（实测 3.10.22，conda 环境 `pybullet310`）
 - 依赖见 `requirements.txt`：`pip install -r requirements.txt`
 - 训练与推理都在 CPU 上完成，无需 GPU
-- `AUTO_GRASP=1` 或 `DEMO_DIRECT=1` 时用 `DIRECT` 模式，无显示器也可跑；
+- `python-can` 用于 PiPER CAN 通信；`pyrealsense2` 仅实时 RealSense 功能需要，未包含在主依赖中；CLIP / Grounding DINO 是开放词汇可选后端，默认规则后端无额外依赖
+- GUI 功能需要桌面 Tkinter / PyBullet GUI 与显示环境；`AUTO_GRASP=1` 或 `DEMO_DIRECT=1` 时用 `DIRECT` 模式，无显示器也可跑；
   直接运行 `demo_grasp.py` / `run_demo.bat` 为 GUI 模式
 - 本机 `pybullet310` 的 numpy 已用 pip wheel（自带 OpenBLAS）替换 conda 的 MKL 构建：
   conda MKL 2026 依赖 `llvm-openmp`（`libomp.dll`），与 torch 自带的
@@ -34,34 +33,60 @@ pybullet_ur5_robotiq/
 │   ├── seg_net.py             分割网络：RGB-D -> 逐像素类别
 │   ├── camera.py              相机参数：外参 / 内参 / 畸变（JSON 配置）
 │   └── safety.py              安全约束层：夹持力 / 接触力 / 关节速度 / 末端高度
-├── scripts/                   独立脚本入口（直接 python scripts/xxx.py 运行）
-│   ├── collect_grasp_data.py  采集抓取训练数据
-│   ├── collect_seg_data.py    采集分割训练数据
-│   ├── calibrate_grasp_quality.py  物理标定逐点抓取质量
-│   ├── train_grasp_net.py     训练抓取网络
-│   ├── train_seg_net.py       训练分割网络
-│   ├── eval_grasp_net.py      抓取网络评估
-│   ├── eval_seg_net.py        分割网络评估
-│   ├── online_learn.py        失败样本回流 + 增量微调
-│   ├── diag_e2e.py            端到端验收（九态统计）
-│   ├── diag_safety.py         安全层验收（5 个 case）
-│   ├── diag_deploy.py         部署场景缺检率复测
-│   ├── grasp_seed_sweep.py    多种子批量回归（并行执行 + 基线逐项对比）
-│   ├── calib_table_plane.py   桌面平面标定 -> 建议的 TABLE_HEIGHT
-│   ├── calib_camera_extrinsics.py  相机外参标定（SVD / DLT-PnP）
-│   ├── calib_base_alignment.py     基座 <-> 世界系对齐
-│   └── offline_infer.py       离线推理：真实相机 RGB-D -> 感知 + 抓取
-├── tests/test_smoke.py        冒烟测试（70 项，纯数学 / 接口契约）
+├── scripts/                   独立脚本入口（直接 python scripts/<子目录>/xxx.py 运行）
+│   ├── sim/                   仿真侧：数据采集 / 训练 / 评估 / 验收 / 回归
+│   │   ├── collect_grasp_data.py      采集抓取训练数据
+│   │   ├── collect_seg_data.py        采集分割训练数据
+│   │   ├── collect_demos.py           采集规则专家示教
+│   │   ├── calibrate_grasp_quality.py 物理标定逐点抓取质量
+│   │   ├── train_grasp_net.py         训练抓取网络
+│   │   ├── train_seg_net.py           训练分割网络
+│   │   ├── train_bc.py                训练行为克隆策略
+│   │   ├── dagger.py                  DAgger 数据聚合微调
+│   │   ├── eval_grasp_net.py          抓取网络评估
+│   │   ├── eval_seg_net.py            分割网络评估
+│   │   ├── eval_policy.py             rule / BC 多种子策略评估
+│   │   ├── online_learn.py            失败样本回流 + 增量微调
+│   │   ├── diag_e2e.py                端到端验收（九态统计）
+│   │   ├── diag_safety.py             安全层验收（5 个 case）
+│   │   ├── diag_deploy.py             部署场景缺检率复测
+│   │   ├── grasp_seed_sweep.py        多种子批量回归（并行执行 + 基线逐项对比）
+│   │   └── record_grasps.py           录制抓取视频
+│   └── real/                  真机侧：标定 / 采集 / 检测 / 离线推理 / PiPER 调试
+│       ├── calib_table_plane.py       桌面平面标定 -> 建议的 TABLE_HEIGHT
+│       ├── calib_camera_extrinsics.py 相机外参标定（SVD / DLT-PnP）
+│       ├── calib_base_alignment.py    基座 <-> 世界系对齐
+│       ├── collect_real_data.py       真实 RGB-D 采集
+│       ├── annotate_real.py           真实数据标注
+│       ├── real_detect.py             真实相机实时识别
+│       ├── eval_real_seg.py           真实域分割评估
+│       ├── infer_seg.py               单帧分割推理
+│       ├── offline_infer.py           离线推理：真实相机 RGB-D -> 感知 + 抓取
+│       ├── monitor_app.py             仿真 + 真机 + 相机监控台
+│       ├── rs_viewer.py               RealSense 多相机预览与快照（可选驱动延迟加载）
+│       ├── validate_piper_setup.py    PiPER 上电自检（默认禁夹爪行程）
+│       ├── piper_home.py              真机归位工具（需单独授权，不在仿真测试中运行）
+│       └── piper_*.py                 PiPER CAN / 关节 / 夹爪调试工具
+├── scripts/launcher_hub.py    统一启动枢纽（只负责启动，不替代安全确认）
+├── tests/test_smoke.py        冒烟与布局契约测试（当前 153 项）
 ├── config/camera.json         相机参数配置
 ├── data/                      数据集、权重、标定表
 ├── urdf/  meshes/             机器人模型
+├── launch/                    Windows 分类启动器（仿真 / 相机 / 真机）
+├── docs/                      当前指南、真机总账、历史快照、事故与专项记录
 ├── archive/                   历史脚本与旧产物（不参与主链路）
-├── run_demo.bat               Windows 一键启动演示
+├── HANDOFF.md                 当前交接索引与历史证据导航
+├── run_demo.bat               Windows 一键仿真演示（自动定位项目根）
 └── requirements.txt
 ```
 
 每个文件的详细职责、依赖关系与所读环境变量见 [docs/FILES.md](docs/FILES.md)；
 全部环境变量与相机配置字段见 [docs/CONFIG.md](docs/CONFIG.md)。
+
+文档导航：[当前交接索引](HANDOFF.md) · [PiPER 真机总账](docs/piper_real_robot_handoff.md) ·
+[架构](docs/code_structure.md) · [整理与回归实时进度](docs/repo_audit_progress.md)。
+历史快照、事故记录和已完成的 Forceps 专项修复均已分类到 `docs/handoffs/`、
+`docs/incidents/`、`docs/forceps_fix/`，正文保留其发生日期，不与当前状态混写。
 
 ## 快速开始
 
@@ -78,18 +103,18 @@ Windows 下也可直接双击 `run_demo.bat`。
 ## 验收与测试
 
 ```powershell
-# 冒烟测试：70 项数学 / 接口契约，约 3 秒
+# 冒烟测试：153 项数学 / 接口 / 目录与硬件安全契约
 python -m unittest discover -s tests -v
 
 # 端到端验收：三类器械各 6 次，只认纯物理抓取（禁用兜底约束）
-python scripts/diag_e2e.py --pure-only --repeat 6
+python scripts/sim/diag_e2e.py --pure-only --repeat 6
 
 # 安全层验收：默认放行 + 3 种硬停机 + 夹持力软限幅
-python scripts/diag_safety.py
+python scripts/sim/diag_safety.py
 
 # 多种子批量回归：60 次（20 seeds × 3 器械）并行 4 路，并与基线逐项对比
-python scripts/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,forceps `
-    --jobs 4 --compare logs/sweep_baseline/summary.json
+python scripts/sim/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,forceps `
+    --jobs 4 --compare logs/sweep_openblas_full/summary.json
 ```
 
 `grasp_seed_sweep.py` 每个 (seed, tool) 起一个独立子进程，结果写入
@@ -114,35 +139,44 @@ python scripts/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,forceps
 
 加 `--json <path>` 可输出机读结果，便于回归比对。
 
-当前基线：
+当前实测与历史参考（2026-11-29 整理复测）：
 
 | 检查 | 结果 |
 |---|---|
-| 冒烟测试 | 70/70 |
-| 多种子回归（perception，seeds 1-20 × 3 器械，并行 4 路） | 60/60 纯物理，约 8.7 分钟 |
-| 端到端（B 档默认彩色路径） | 历史 18/18 纯物理；目录重构 + 死代码清理后复测 3/3 |
-| 端到端（A 档回退） | 3/3 |
-| 安全层验收 | 5/5，重复三次确定性通过 |
+| 冒烟与布局契约测试 | **153/153 通过** |
+| 静态语法 / 快速端到端 / 安全 / 标定自检 | **73 文件通过；3/3 PURE_PHYSICAL；5/5；3/3** |
+| 多种子回归（perception，seeds 1-20 × 3 器械，并行 4 路） | **本次 52/60**；scalpel 20/20、hemostat 13/20、forceps 19/20 |
+| perception 新旧算法差异 | 相对 2026-11-27 旧算法基线 60/60，有 **8 项 OK→FAIL**；不是同算法版本的“全部通过”，详见[整理进度](docs/repo_audit_progress.md) |
+| 既有真实 RGB-D 离线链路 | 分割与离线推理执行成功；样例无器械，`tools=[]` 与历史一致，不证明真实识别准确率 |
+| 端到端（B 档默认彩色路径，历史） | 历史 18/18 纯物理；本次快速复测 3/3 |
+| 端到端（A 档回退，历史） | 3/3；本次未重复 18 例历史矩阵 |
+| 安全层验收 | 本次 5/5；异常接触硬停机和夹持软限幅分别验证 |
+
+另一套 **rule / BC 策略矩阵** 使用 seeds 0–19，不与上述 perception seeds 1–20 混算。
+2026-11-28 Forceps 专项修复的参考结果为 rule **59/60**、BC **53/60**：
+forceps 20/20 与 19/20，scalpel 20/20 与 18/20，hemostat 19/20 与 16/20。
+本次逐 seed 复测结果单独记录在进度页，已知失败不会被不同矩阵的成功数掩盖。
 
 > 注：`diag_safety` 的“异常接触力硬停机”依赖抓取时夹爪与桌面发生碰撞，
-> 因此该 case 固定 `GRASP_SEED=3`，避免随机摆放导致偶发不触发。
+> 因此该 case 固定 `GRASP_SEED=3`。夹持软限幅用例会隔离非目标接触阈值，
+> 避免第 4 项已单独验证的硬停机掩盖第 5 项软限幅行为。
 
 ## 数据、训练与标定
 
 ```powershell
 # 采集 300 个场景的抓取数据（B 档）
-python scripts/collect_grasp_data.py --scenes 300
+python scripts/sim/collect_grasp_data.py --scenes 300
 
 # 采集 600 个场景的分割数据（域随机化颜色）
-python scripts/collect_seg_data.py --scenes 600
+python scripts/sim/collect_seg_data.py --scenes 600
 
 # 训练（CPU）
-python scripts/train_grasp_net.py
-python scripts/train_seg_net.py
+python scripts/sim/train_grasp_net.py
+python scripts/sim/train_seg_net.py
 # 默认拒绝覆盖已存在的权重；确认覆盖加 --force（先备份 .bak）
 
 # 物理标定：逐点 3 次试验，dangle<=5° 且 rise>=80mm 记为成功
-python scripts/calibrate_grasp_quality.py --trials 3
+python scripts/sim/calibrate_grasp_quality.py --trials 3
 ```
 
 训练脚本的数据目录与输出权重都随 `TOOL_MODEL` 走（默认 B 档），跨档训练时再显式指定
@@ -159,14 +193,14 @@ python scripts/calibrate_grasp_quality.py --trials 3
 
 ```powershell
 # 三个脚本都支持 --selftest：合成数据验证反解误差 < 1mm，不依赖硬件
-python scripts/calib_table_plane.py --selftest
-python scripts/calib_camera_extrinsics.py --selftest
-python scripts/calib_base_alignment.py --selftest
+python scripts/real/calib_table_plane.py --selftest
+python scripts/real/calib_camera_extrinsics.py --selftest
+python scripts/real/calib_base_alignment.py --selftest
 
 # 真实数据（npz 键名见各脚本 docstring）；默认只打印，--out 才落盘
-python scripts/calib_table_plane.py --points real_data/calib/table.npz --out table_plane.json
-python scripts/calib_camera_extrinsics.py --npz real_data/calib/cam_pts.npz --out cam_extrinsics.json
-python scripts/calib_base_alignment.py --npz real_data/calib/base_world.npz --invert --out base_world.json
+python scripts/real/calib_table_plane.py --points real_data/calib/table.npz --out table_plane.json
+python scripts/real/calib_camera_extrinsics.py --npz real_data/calib/cam_pts.npz --out cam_extrinsics.json
+python scripts/real/calib_base_alignment.py --npz real_data/calib/base_world.npz --invert --out base_world.json
 ```
 
 - 桌面：世界坐标点云 -> 建议 `SIM_TABLE_HEIGHT`，同时报告倾角、内点率与残差；
@@ -212,16 +246,20 @@ python scripts/calib_base_alignment.py --npz real_data/calib/base_world.npz --in
 `eye` / `target` / `up` / `fov_y` / `width` / `height` / `near` / `far` /
 `fx` / `fy` / `cx` / `cy` / `k1` / `k2`（fx/fy 优先于 fov_y；k1/k2 非零时自动去畸变）。
 
-接入真实相机前先做外参标定（`scripts/calib_camera_extrinsics.py`），再把得到的
+多相机预览工具为 `scripts/real/rs_viewer.py`（启动器 `launch/start_viewer.bat`），
+快照仍保存到 `real_data/camera/<SN>/`。`--help` 和离线导入不会加载 RealSense 驱动；
+真正取流时才需要 `pyrealsense2`。本次整理未连接相机做实时采集。
+
+接入真实相机前先做外参标定（`scripts/real/calib_camera_extrinsics.py`），再把得到的
 `R, t` 传给 `perception.set_extrinsics(rotation, translation)`（标定脚本会打印现成
 调用示例）。未设置外参会直接报错，而不是拿仿真位姿硬算。
 
 真实相机的 RGB-D 可直接离线跑感知与抓取预测（不连接 PyBullet）：
 
 ```powershell
-python scripts/offline_infer.py --rgb frame.png --depth depth.npy --out result.json
-python scripts/offline_infer.py --rgb frame.png --depth depth16.png --depth-scale 0.001 --grasp --seg-net
-python scripts/offline_infer.py --rgb frame.png --depth depth.npy --camera config/camera.json --grasp
+python scripts/real/offline_infer.py --rgb frame.png --depth depth.npy --out result.json
+python scripts/real/offline_infer.py --rgb frame.png --depth depth16.png --depth-scale 0.001 --grasp --seg-net
+python scripts/real/offline_infer.py --rgb frame.png --depth depth.npy --camera config/camera.json --grasp
 ```
 
 深度：`.npy` 按米读取；16 位 png 乘 `--depth-scale` 转米。尺寸与配置不一致会自动缩放并告警。
@@ -257,18 +295,21 @@ python scripts/offline_infer.py --rgb frame.png --depth depth.npy --camera confi
 
 - 器械为解析几何（box / cylinder / capsule），不是真实 CAD。
 - 夹爪为 Robotiq 两指夹爪替代，非灵巧手。
-- 控制为位置控制，无阻抗 / 力控；安全层基于仿真接触力估算，非真机力矩传感。
+- 仿真侧已实现虚拟六维 F/T、力控闭合与力阈值安全层（默认关闭）；真机 F/T 尚未接入，
+  夹持反馈只有夹爪扭矩/开度。
 - 抓取为主链开环执行（仅在失败时换点或重抓）。
 - 金属色域（无鲜亮色标）下分割网络定位不可靠：金属反光与深度空洞使掩膜碎裂，
   PCA 中心沿轴偏移 35~66mm，暂不可投产。诊断结论：主要误差来自**镊子/止血钳形状混淆**
   （两者在 256×256 下轮廓差异只有环柄，镊子 22% 像素被判成止血钳）和**器械靠得近时
   粘连成一个连通域**。已通过权重融合 + 粘连拆分把镊子检出率提到 80%，剩余漏检
   需要更高输入分辨率（≥512）或真实相机数据，CAD 域随机化是下一步。
-- 全部数据为合成渲染，无真实相机域数据。
+- 训练数据全部为合成渲染；真实相机仅有少量离线快照，尚未用于训练。
 - 相机默认仍是理想针孔模型；`SIM_DOMAIN_RAND=1` 可评估鲁棒性。
 
-真机部署仍需提供：灵巧手型号与 URDF、真实器械 CAD、相机型号与手眼标定、
-真机 SDK（UR RTDE / Robotiq Modbus）、临床夹持力上限、独立急停回路。
+真机端到端当前仍需完成：随臂相机与具体从臂的映射、手眼外参、桌面与基座标定、
+真实器械视觉/夹持验证、临床夹持力上限确认和独立急停回路。三台 D435 的 SN 与
+实测内参已有历史记录，不再列为缺失数据；真机迁移的详细证据见
+[PiPER 真机总账](docs/piper_real_robot_handoff.md)。
 
 ## 许可
 

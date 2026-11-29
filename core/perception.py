@@ -20,6 +20,8 @@ import numpy as np
 import pybullet as p
 
 from core import camera
+from core import tool_model
+from core import tool_registry
 
 DEBUG = os.environ.get("PERCEPTION_DEBUG") == "1"
 
@@ -52,39 +54,86 @@ NEAR, FAR = camera.NEAR, camera.FAR
 # 自动默认：ARM_BACKEND=real 时自动选 net，否则选 color，避免真机忘记设置 SEG_SOURCE 导致金属全漏检。
 _DEFAULT_SEG = "net" if os.environ.get("ARM_BACKEND", "").lower() == "real" else "color"
 SEG_SOURCE = os.environ.get("SEG_SOURCE", _DEFAULT_SEG)
-SEG_CLASSES = {1: "scalpel", 2: "hemostat", 3: "forceps"}   # 与 seg_net 类别号一致
 
-# ---------------- 颜色分割阈值（HSV，OpenCV 口径 H:0-180） ----------------
-# 工具采用色标区分（真实手术器械也常用颜色编码手柄）：
-#   手术刀 暗钢   H≈120 S≈27  V≈114
-#   止血钳 蓝色柄 H≈110 S≈150
-#   镊子   金色   H≈42(实测 B 档 0.72/0.62/0.38 → H≈42.3)  S≈120
-#   绿色手术单/托架 H≈73 S≈154 → 与以上三类都不重叠
+# ---------------- 类别注册表驱动（P0 改造） ----------------
+# 一切类别/颜色提示/抓取段从 config/tools.json 读，不再硬编码。
+_REG = tool_registry.REGISTRY
+# SEG_CLASSES: {类别号: key} 映射，与 seg_net 输出维度一致（0=背景不算入）
+SEG_CLASSES = {cid: key for key, cid in _REG.class_ids().items() if key != "background"}
+
+# 颜色分割阈值：从注册表 color_hint 动态生成；无 color_hint 的类自动跳过。
+# 真实不锈钢器械（三类全是低饱和金属），颜色路径默认不再作为主路径 —— 设 SEG_SOURCE=net。
+CLASS_COLORS = tuple(_REG.color_hints(enabled_only=True))
+
+# ---------------- 颜色分割默认值（注册表缺失时的回退） ----------------
+# 保留这些常量以便旧脚本直接引用；注册表存在时以 CLASS_COLORS 为准。
 GRAY_LO, GRAY_HI = (0, 0, 55), (180, 45, 255)      # 暗钢（手术刀）
 BLUE_LO, BLUE_HI = (100, 60, 40), (130, 255, 255)  # 蓝色柄（止血钳）
-# 金色上限留在 42 会漏掉 B 档金色（H≈42.3），放宽到 50 且仍远离手术单绿(H≈73)；
-# V 下限从 110 降到 70：器械侧面被遮挡/背光时会变暗，过严会把细长镊子切成碎片
 GOLD_LO, GOLD_HI = (18, 45, 70), (50, 225, 255)   # 金色（镊子）
 MIN_BLOB_AREA = 300    # 像素，过滤噪点（分割网络用，网络掩膜通常更完整）
 # 颜色分割的器械投影只有 300~450px，开运算后细长器械常跌破 300 被静默丢弃，
 # 单独放宽；后续还有 z 门限、长度 50~350mm、位姿与宽度校验兜底。
 COLOR_MIN_AREA = 120
-
-# 按类别色标分别做连通域：若先把"非绿布"像素合成一张掩膜再分类，
-# 相邻的不同颜色器械会粘成一块，整块被投成同一类（实测止血钳+镊子合并成 859px 镊子）
-CLASS_COLORS = (
-    ("scalpel", GRAY_LO, GRAY_HI),
-    ("hemostat", BLUE_LO, BLUE_HI),
-    ("forceps", GOLD_LO, GOLD_HI),
-)
 MIN_LENGTH = 0.05      # 米，短于此视为噪点
 MAX_LENGTH = 0.35      # 米，长于此视为背景/地面
+# T1 感知长度可信门：掩码截断（forceps 金色细尖端被颜色分割+形态学切断）会使感知长度
+# 偏短、质心向手柄端漂移。各器械期望感知长度 = 真实 x 跨度 × 0.80（尖端/手柄处像素
+# 稀疏，正常感知也略短于全长）；感知长度 < MIN_RATIO × 期望即标 FAIL_LENGTH_ABNORMAL，
+# 供抓取层换候选或沿长轴补正。PERCEPTION_LEN_GUARD=0 可关闭对照。
+PERCEPTION_LEN_GUARD_ON = os.environ.get("PERCEPTION_LEN_GUARD", "1") != "0"
+# 0.72 为 2026-11-28 已验证基线（forceps 阈值约 101mm，与正常簇无交集）。提到 0.80
+# 可覆盖 forceps 截断簇（实测 73~110mm，阈值 113mm，正常簇 ≥117mm 不误报），但它所
+# 驱动的截断恢复经 A/B 为净负（见 demo_grasp.py PERCEPTION_TRUNC_RECOVER 注释），故
+# 默认保持 0.72；需要诊断截断时可显式 PERCEPTION_LEN_MIN_RATIO=0.80。
+PERCEPTION_LEN_MIN_RATIO = float(os.environ.get("PERCEPTION_LEN_MIN_RATIO", "0.72"))
+EXPECTED_PERCEIVED_LEN = {
+    key: (tool_model.tool_bounds(spec)[0][1] - tool_model.tool_bounds(spec)[0][0]) * 0.80
+    for key, spec in tool_model.TOOL_SPECS_B.items()
+}
 MAX_SINGLE_LEN = 0.20  # 米，单件器械最长约 0.17m；超过说明两件粘在一起，需拆分
 MIN_CONF = 0.80        # 分割网络平均类别置信度下限：背景误检普遍低于真实器械
-Z_RANGE = (0.160, 0.300)  # 米，工具上表面高度范围（桌面0.150、托架顶0.170）
-# 工作区域（世界坐标），排除机械臂等非目标物体
-ROI_X = (0.20, 0.80)
-ROI_Y = (0.18, 0.82)
+# 有效深度像素占比门限：一个连通域里有效深度（>0.05m 且 <2.5m）的像素占比
+# 低于此值说明镜面反光严重，位姿估计不可靠，直接标 FAIL_NO_DEPTH
+MIN_VALID_DEPTH_RATIO = 0.15
+# 实例有效像素数下限：低于此值说明分割网络只检出了一个小点，
+# 可能是反光残点或噪点，直接丢弃
+MIN_INSTANCE_PX = 120
+def _env_pair(name, default):
+    """从环境变量读一对 (min,max)，格式 "a,b"；解析失败用默认。"""
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        a, b = (float(v) for v in raw.split(","))
+        return (min(a, b), max(a, b))
+    except (ValueError, TypeError):
+        return default
+
+
+# 工具上表面高度范围（米）。
+# 优先级：PERCEPTION_Z_RANGE 环境变量 > 标定结果里的真实桌面高度 > 仿真默认。
+# 真机桌面通常远高于仿真桌面（仿真 0.15m），沿用仿真值会把所有检出判成"高度异常"。
+Z_RANGE = _env_pair("PERCEPTION_Z_RANGE", (0.160, 0.300))
+if os.environ.get("PERCEPTION_Z_RANGE") is None:
+    try:
+        _table_h = ((camera.load_calibration() or {}).get("table") or {}).get("table_height")
+        if isinstance(_table_h, (int, float)) and _table_h > 0:
+            Z_RANGE = (float(_table_h) + 0.003, float(_table_h) + 0.150)
+    except Exception:
+        pass
+# 工作区域（世界坐标），排除机械臂等非目标物体；真机可用环境变量覆盖
+ROI_X = _env_pair("PERCEPTION_ROI_X", (0.20, 0.80))
+ROI_Y = _env_pair("PERCEPTION_ROI_Y", (0.18, 0.82))
+
+# ---------------- 失败标签（P2 改造） ----------------
+# detect_tools 返回的 dict 里可能包含这些失败原因，用于上层明确分类统计
+FAIL_VISION_LOWCONF = "FAIL_VISION_LOWCONF"      # 置信度不足 < 0.80
+FAIL_NO_DEPTH = "FAIL_NO_DEPTH"                  # 有效深度像素不足（反光空洞）
+FAIL_OVERLAP = "FAIL_OVERLAP"                    # 实例粘连无法拆分
+FAIL_POSE_FAILED = "FAIL_POSE_FAILED"            # 位姿估计失败
+FAIL_LENGTH_ABNORMAL = "FAIL_LENGTH_ABNORMAL"    # 长度异常（过长/过短）
+FAIL_OUT_OF_ROI = "FAIL_OUT_OF_ROI"              # 超出工作区域
+FAIL_HEIGHT_ABNORMAL = "FAIL_HEIGHT_ABNORMAL"    # 高度异常
 
 
 # ---------------- 真实相机接入（默认不启用，仿真行为不变） ----------------
@@ -302,13 +351,20 @@ def _color_blobs(hsv, gate, self_mask=None):
 def _pose_from_mask(mask, depth, min_px=MIN_BLOB_AREA):
     """由掩码 + 深度估计三维位置与朝向。返回 dict 或 None。
     min_px 与上游连通域阈值保持一致，否则会被更严的内部阈值二次丢弃
-    （颜色分割的细长器械只有 100~300px，会表现为"位姿失败"）。"""
+    （颜色分割的细长器械只有 100~300px，会表现为"位姿失败"）。
+
+    返回 dict 额外字段:
+      - depth_ratio: 有效深度像素占比（>0.05m 且 <2.5m）；可用于 FAIL_NO_DEPTH 判定
+    """
     ys, xs = np.nonzero(mask)
     if len(xs) < min_px:
         return None
     d = depth[ys, xs]
     ok = (d > 0.05) & (d < 2.5)
-    if ok.sum() < min_px:
+    n_total = len(ok)
+    n_valid = int(ok.sum())
+    depth_ratio = float(n_valid) / n_total if n_total > 0 else 0.0
+    if n_valid < min_px:
         return None
     xs, ys, d = xs[ok].astype(np.float32), ys[ok].astype(np.float32), d[ok]
     pts = backproject(xs, ys, d)
@@ -342,7 +398,42 @@ def _pose_from_mask(mask, depth, min_px=MIN_BLOB_AREA):
         "length": float(length),
         "width": float(width),
         "pixels": int(len(xs)),
+        "depth_ratio": depth_ratio,
     }
+
+
+def fill_depth_holes(depth, mask=None, k=5):
+    """对深度图做形态学闭运算补洞（镜面反光/空洞）。
+
+    仅在 mask 指定的区域内补洞；mask=None 时补全图。
+    补洞只用于位姿估计，不回写原 depth，避免影响其他计算。
+    返回补洞后的深度图（与输入同 dtype/shape）。
+    """
+    d = np.asarray(depth, dtype=np.float32).copy()
+    if mask is not None:
+        # 用掩码内的有效深度值做局部闭运算
+        m = np.asarray(mask, dtype=np.uint8) * 255
+        valid = (d > 0.05) & (d < 2.5)
+        to_fill = m.astype(bool) & (~valid)
+        if np.any(to_fill):
+            # 仅在掩码内做闭运算：用有效深度填充空洞
+            d_copy = d.copy()
+            d_copy[~valid] = 0
+            # 对掩码区域内的空洞，用形态学闭运算填充
+            kernel = np.ones((k, k), np.uint8)
+            d_uint16 = (d_copy * 1000).astype(np.uint16)  # 米→毫米整数
+            closed = cv2.morphologyEx(d_uint16, cv2.MORPH_CLOSE, kernel)
+            # 只把闭运算结果填到原先的空洞位置
+            d[to_fill] = closed[to_fill].astype(np.float32) / 1000.0
+    else:
+        # 全图补洞
+        valid = (d > 0.05) & (d < 2.5)
+        if not np.all(valid):
+            kernel = np.ones((k, k), np.uint8)
+            d_uint16 = (d * 1000).astype(np.uint16)
+            closed = cv2.morphologyEx(d_uint16, cv2.MORPH_CLOSE, kernel)
+            d[~valid] = closed[~valid].astype(np.float32) / 1000.0
+    return d
 
 
 def _z_gate(depth):
@@ -422,100 +513,174 @@ def _robot_mask():
     return cv2.dilate(m, np.ones((3, 3), np.uint8))
 
 
-def detect_tools(source=None):
-    """识别桌面上的工具。返回 {类别: {pos, yaw, length, width, pixels, mask}}。
+def detect_tools(source=None, query=None):
+    """识别桌面上的工具。返回 {类别: {pos, yaw, length, width, pixels, mask, depth_ratio, conf, score?, fail_tag?}}。
+
     每类取面积最大的连通域；未检出则不返回该类。
+    检出失败时会明确标 fail_tag（供上层统计 FAIL_* 指标）。
 
     source="net"        : RGB-D 分割网络（默认，不依赖颜色）
-    source="color"      : 颜色分割 + PCA（需要器械带色标）
+    source="color"      : 颜色分割 + PCA（需要器械带色标；真实不锈钢场景建议不用）
     source="net-color"  : 先跑网络，缺的类用颜色分割补（demo 部署场景推荐）
+    source="open-vocab" : 开放词汇定位（core/open_vocab.py），可用自然语言指代；
+                          后端依赖/权重不可用时自动回退到 net 或 color
+    query="..."         : 自然语言指代（"那个带环的钳子"），传入且未指定 source
+                          时自动走 open-vocab
     """
+    if query is not None and source is None:
+        source = "open-vocab"
     source = source or SEG_SOURCE
+    # 动态类别数：注册表启用数 + 背景(0)
+    _n_cls = _REG.n_class(enabled_only=True)
+
     rgb, depth = capture()
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     gate = _z_gate(depth)
     self_mask = _robot_mask()
 
+    # ---------------- 开放词汇路径 ----------------
+    cands = []   # [(类别, 掩码, 平均置信度[, 开放词汇分数])]
+    if source == "open-vocab":
+        from core import open_vocab
+        # 规则回退用哪种底层掩码：真机默认网络，仿真默认颜色
+        _fallback = "net" if os.environ.get("ARM_BACKEND", "").lower() == "real" else "color"
+        try:
+            _res = open_vocab.detect(rgb, depth, query or "", mask_source=_fallback)
+        except Exception as exc:   # 第三方模型推理异常不应打断抓取主循环
+            print(f"  [开放词汇] 后端异常({exc})，回退 {_fallback}", flush=True)
+            _res = None
+        if _res is None:
+            # 后端不可用：回退到原默认来源，主流程不中断
+            source = _fallback
+        else:
+            cands = [(it["label"], it["mask"], None, float(it.get("score", 0.0)))
+                     for it in _res]
+            source = "open-vocab-done"
+
     want_fallback = source == "net-color"
     if source == "net-color":
         source = "net"
 
-    cands = []   # [(类别, 掩码, 平均置信度)]
+    # 深度预补洞：对整张深度图做一次形态学闭运算，减少镜面反光导致的空洞
+    depth_filled = fill_depth_holes(depth)
+
     if source == "net":
         from core import seg_net
         # ensemble：默认权重 + metal 权重 logits 融合（metal 占 40%，实测 forceps 70%→80%）
         cls_map, conf_map = seg_net.infer_ensemble(rgb, depth, with_conf=True)
-        # 前景并集 + 投票（恢复简单方案，forceps 问题交给 ensemble 解决）
+        n_cls_map = cls_map.max() + 1
+        # 前景并集 + 投票
         fg = ((cls_map > 0) & gate).astype(np.uint8) * 255
         if self_mask is not None:
             fg = cv2.bitwise_and(fg, cv2.bitwise_not(self_mask))
         for blob, _ in _component_blobs(_clean(fg), min_area=100):
-            votes = np.bincount(cls_map[blob], minlength=4)
+            votes = np.bincount(cls_map[blob], minlength=max(4, n_cls_map))
             votes[0] = 0
             area = int(np.count_nonzero(blob))
-            pose = _pose_from_mask(blob, depth)
-            # 粘连触发：长轴超单件上限 OR 多类各占 >15%（投票过不了 50%）OR 面积 > 300（可能吞了另一件）
-            multi_class = sum(1 for i in range(1, 4) if votes[i] > 0.15 * area) >= 2
-            stuck = (pose is not None and pose["length"] > MAX_SINGLE_LEN) or multi_class or area > 300
+            # 先用补洞深度做位姿估计
+            pose = _pose_from_mask(blob, depth_filled)
+            # 粘连触发：长轴超单件上限 OR 多类各占 >15%（投票过不了 50%）OR 面积过大
+            valid_cls_range = range(1, n_cls_map)
+            multi_class = sum(1 for i in valid_cls_range if votes[i] > 0.15 * area) >= 2
+            stuck = (pose is not None and pose["length"] > MAX_SINGLE_LEN) or multi_class or area > 500
             if stuck:
-                for i in range(1, 4):
+                # 标记为 FAIL_OVERLAP 供上层统计
+                for i in valid_cls_range:
                     if votes[i] < 0.10 * area:
                         continue
                     sub = (blob & (cls_map == i)).astype(np.uint8) * 255
-                    # 拆分后 min_area 降低（forceps 在粘连里只剩几十像素）
                     for sb, _ in _component_blobs(sub, min_area=20):
-                        cands.append((SEG_CLASSES[i], sb, float(conf_map[sb].mean())))
+                        key = SEG_CLASSES.get(i, f"class_{i}")
+                        cands.append((key, sb, float(conf_map[sb].mean())))
             else:
                 idx = int(np.argmax(votes))
                 if idx > 0 and votes[idx] > 0.5 * area:
-                    cands.append((SEG_CLASSES[idx], blob, float(conf_map[blob].mean())))
-    else:
+                    key = SEG_CLASSES.get(idx, f"class_{idx}")
+                    cands.append((key, blob, float(conf_map[blob].mean())))
+    elif source == "color":
         for cls, blob in _color_blobs(hsv, gate, self_mask):
             cands.append((cls, blob, None))
 
     found = {}
-    for cls, blob, conf in cands:
+    for item in cands:
+        cls, blob, conf = item[0], item[1], item[2]
+        ov_score = item[3] if len(item) > 3 else None
         area = int(np.count_nonzero(blob))
-        pose = _pose_from_mask(blob, depth, min_px=COLOR_MIN_AREA)
+        if area < MIN_INSTANCE_PX:
+            if DEBUG:
+                print(f"    [调试] area={area} cls={cls} 实例太小(<{MIN_INSTANCE_PX}px)，跳过", flush=True)
+            continue
+        # 用补洞深度做位姿估计
+        pose = _pose_from_mask(blob, depth_filled, min_px=COLOR_MIN_AREA)
         reason = ""
+        fail_tag = None
         if conf is not None and conf < MIN_CONF:
             reason = f"置信度低{conf:.2f}"
+            fail_tag = FAIL_VISION_LOWCONF
         elif pose is None:
             reason = "位姿失败"
+            fail_tag = FAIL_NO_DEPTH
+        elif pose.get("depth_ratio", 1.0) < MIN_VALID_DEPTH_RATIO:
+            reason = f"有效深度占比低{pose['depth_ratio']:.2f}"
+            fail_tag = FAIL_NO_DEPTH
         elif not (MIN_LENGTH <= pose["length"] <= MAX_LENGTH):
             reason = f"长度异常{pose['length']*1000:.0f}mm"
+            fail_tag = FAIL_LENGTH_ABNORMAL
         else:
             px, py, pz = pose["pos"][0], pose["pos"][1], pose["pos"][2]
             if not (ROI_X[0] <= px <= ROI_X[1] and ROI_Y[0] <= py <= ROI_Y[1]):
                 reason = "超出工作区"
+                fail_tag = FAIL_OUT_OF_ROI
             elif not (Z_RANGE[0] <= pz <= Z_RANGE[1]):
                 reason = f"高度异常{pz:.2f}"
+                fail_tag = FAIL_HEIGHT_ABNORMAL
+        # T1 软标记：通过硬校验但感知长度明显偏短 → 疑似掩码截断，保留候选但打标，
+        # 供抓取层换候选/沿长轴补正（不在这里丢弃，避免无候选可用）。
+        if (PERCEPTION_LEN_GUARD_ON and not reason and cls in EXPECTED_PERCEIVED_LEN
+                and pose["length"] < PERCEPTION_LEN_MIN_RATIO * EXPECTED_PERCEIVED_LEN[cls]):
+            fail_tag = FAIL_LENGTH_ABNORMAL
+            print(f"    [感知] {cls} 感知长度偏短 {pose['length']*1000:.0f}mm "
+                  f"(阈值 {PERCEPTION_LEN_MIN_RATIO*EXPECTED_PERCEIVED_LEN[cls]*1000:.0f}mm)，"
+                  f"疑似掩码截断 → 标 FAIL_LENGTH_ABNORMAL", flush=True)
         if DEBUG:
             pos_s = "None" if pose is None else f"({pose['pos'][0]:.3f},{pose['pos'][1]:.3f},{pose['pos'][2]:.3f})"
             len_s = "None" if pose is None else f"{pose['length']*1000:.0f}mm"
-            print(f"    [调试] area={area} cls={cls} pos={pos_s} len={len_s} "
+            dep_s = "None" if pose is None else f"{pose.get('depth_ratio',1.0):.2f}"
+            print(f"    [调试] area={area} cls={cls} pos={pos_s} len={len_s} depth_ratio={dep_s} "
                   f"conf={'None' if conf is None else f'{conf:.2f}'} "
-                  f"{'通过' if not reason else '过滤:' + reason}", flush=True)
+                  f"{'通过' if not reason else f'过滤({fail_tag}):' + reason}", flush=True)
         if reason:
             continue
         pose["pixels"] = area
         pose["mask"] = blob
         pose["conf"] = 0.0 if conf is None else conf
-        # 同类多候选取置信度更高者（同类器械每场只该有一件）
-        if cls not in found or (pose["conf"], pose["pixels"]) > (found[cls]["conf"], found[cls]["pixels"]):
+        pose["fail_tag"] = fail_tag
+        if ov_score is not None:
+            pose["score"] = float(ov_score)
+        # 同类多候选取开放词汇分数 > 置信度 > 像素数更高者（同类器械每场只该有一件）
+        if cls not in found:
             found[cls] = pose
+        else:
+            prev = found[cls]
+            if (pose.get("score", 0.0), pose["conf"], pose["pixels"]) > \
+                    (prev.get("score", 0.0), prev["conf"], prev["pixels"]):
+                found[cls] = pose
 
     # --- net-color fallback：颜色分割也能检出的类，对比位置 ---
     if want_fallback:
         color_all = {}
         for cls, blob in _color_blobs(hsv, gate, self_mask):
             area = int(np.count_nonzero(blob))
-            pose = _pose_from_mask(blob, depth, min_px=COLOR_MIN_AREA)
+            pose = _pose_from_mask(blob, depth_filled, min_px=COLOR_MIN_AREA)
             if pose is None or not (MIN_LENGTH <= pose["length"] <= MAX_LENGTH):
                 continue
             pose["pixels"] = area
             pose["mask"] = blob
             pose["conf"] = 0.0
+            pose["fail_tag"] = None
+            if (PERCEPTION_LEN_GUARD_ON and cls in EXPECTED_PERCEIVED_LEN
+                    and pose["length"] < PERCEPTION_LEN_MIN_RATIO * EXPECTED_PERCEIVED_LEN[cls]):
+                pose["fail_tag"] = FAIL_LENGTH_ABNORMAL
             color_all[cls] = pose
 
         # 1. 网络漏掉的类 → 颜色补

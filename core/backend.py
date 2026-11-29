@@ -89,8 +89,8 @@ class ArmBackend(object):
         raise NotImplementedError
 
     def move_joints(self, target_joints, gripper_cmd, interp_steps=80,
-                    settle_steps=40):
-        """插值运动到目标关节角。"""
+                    settle_steps=40, on_step=None):
+        """插值运动到目标关节角。on_step(cur, gripper_cmd) 供示教录制逐步采样。"""
         raise NotImplementedError
 
     # ---- 夹爪 ----
@@ -173,7 +173,7 @@ class SimBackend(ArmBackend):
         time.sleep(1 / 240.)
 
     def move_joints(self, target_joints, gripper_cmd, interp_steps=80,
-                    settle_steps=40):
+                    settle_steps=40, on_step=None):
         if self._poll_stop():
             return
         start = self.joint_states()
@@ -187,6 +187,8 @@ class SimBackend(ArmBackend):
                 cur = [start[j] + (target_joints[j] - start[j]) * s for j in range(6)]
             else:
                 cur = target_joints
+            if on_step is not None:
+                on_step(cur, gripper_cmd)
             previous = self.joint_states()
             for j, jid in enumerate(self.robot.arm_controllable_joints):
                 p.resetJointState(self.robot.id, jid, cur[j], targetVelocity=0)
@@ -239,7 +241,7 @@ class RealBackend(ArmBackend):
     is_real = True
     supports_contact = False
 
-    # 夹爪标定值（scripts/piper_gripper_calib.py 实测，PiPER 平行夹爪）
+    # 夹爪标定值（scripts/real/piper_gripper_calib.py 实测，PiPER 平行夹爪）
     #   空载自由闭合 100Hz 扭矩 |N·m|：p50 0.09 / p99 0.19 / max 0.22
     #   夹住 9mm 杆：effort 0.3 峰值 0.32，effort 0.5 峰值 0.53，停位 8.0~8.2mm
     #   空载可合到 0.2mm（机械零位偏置）
@@ -404,8 +406,10 @@ class RealBackend(ArmBackend):
         self.set_gripper(gripper_cmd, reset=True)
 
     def move_joints(self, target_joints, gripper_cmd, interp_steps=80,
-                    settle_steps=40):
-        # 真机由驱动层自己按速度做插值，忽略 interp_steps
+                    settle_steps=40, on_step=None):
+        # 真机由驱动层自己按速度做插值，忽略 interp_steps；录制只记一次目标
+        if on_step is not None:
+            on_step(target_joints, gripper_cmd)
         self._exec(target_joints, gripper_cmd)
 
     # ---- 夹爪 ----

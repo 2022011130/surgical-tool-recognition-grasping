@@ -24,6 +24,8 @@ import torch.nn.functional as F
 
 from core import perception
 
+# 语言条件 embedding 维度（与 core.grasp_language.COND_DIM 一致）
+COND_DIM = 8
 # 网络输入 = 原图里的固定工作区裁剪（工具始终落在这块区域内），保持 1:1 分辨率，
 # 因为工具宽度只有 3mm~12mm，降采样后只剩 1~3 像素，定位会崩
 CROP_X0, CROP_Y0 = 192, 112
@@ -122,10 +124,16 @@ def _cbr(cin, cout, k=3, s=1):
 
 
 class GraspNet(nn.Module):
-    """小号 encoder-decoder：3 次下采样 + 逐级上采样跳连，参数量约 0.2M。"""
+    """小号 encoder-decoder：3 次下采样 + 逐级上采样跳连，参数量约 0.2M。
 
-    def __init__(self):
+    cond_dim>0 时启用语言条件分支：把指令 embedding 经 MLP 变成 FiLM 的
+    scale/shift，调制最深层特征 c4。最后一层零初始化 → 条件为 0 时与不带
+    条件的网络完全等价，因此旧权重可以 strict=False 直接加载。
+    """
+
+    def __init__(self, cond_dim=0):
         super().__init__()
+        self.cond_dim = int(cond_dim)
         self.e1 = _cbr(1, 16, 5, 2)     # 120x160
         self.e2 = _cbr(16, 32, 3, 2)    # 60x80
         self.e3 = _cbr(32, 64, 3, 2)    # 30x40
@@ -135,12 +143,32 @@ class GraspNet(nn.Module):
         self.d1 = _cbr(24 + 16, 16)
         self.d0 = _cbr(16 + 1, 8)
         self.head = nn.Conv2d(8, 4, 1)
+        if self.cond_dim > 0:
+            self.cond_fc = nn.Sequential(
+                nn.Linear(self.cond_dim, 32),
+                nn.ReLU(inplace=True),
+                nn.Linear(32, 96 * 2),
+            )
+            # 恒等初始化：未训练时条件分支不改变主网络输出
+            nn.init.zeros_(self.cond_fc[-1].weight)
+            nn.init.zeros_(self.cond_fc[-1].bias)
 
-    def forward(self, x):
+    def forward(self, x, cond=None):
         c1 = self.e1(x)
         c2 = self.e2(c1)
         c3 = self.e3(c2)
         c4 = self.e4(c3)
+        if self.cond_dim > 0:
+            if cond is None:
+                cond = torch.zeros(x.shape[0], self.cond_dim,
+                                   device=x.device, dtype=x.dtype)
+            else:
+                cond = torch.as_tensor(cond, device=x.device, dtype=x.dtype)
+                cond = cond.reshape(-1, self.cond_dim)
+                if cond.shape[0] != x.shape[0]:
+                    cond = cond.expand(x.shape[0], -1)
+            film = self.cond_fc(cond).view(-1, 2, 96, 1, 1)
+            c4 = c4 * (1.0 + film[:, 0]) + film[:, 1]
         u3 = self.d3(torch.cat([_up(c4, c3), c3], 1))
         u2 = self.d2(torch.cat([_up(u3, c2), c2], 1))
         u1 = self.d1(torch.cat([_up(u2, c1), c1], 1))
@@ -177,7 +205,7 @@ def _pixel_yaw(depth_full, uf, vf, phi):
 
 @torch.no_grad()
 def infer_candidates(model, depth_full, mask_full=None, prior_fn=None,
-                     topk=1, min_dist=16):
+                     topk=1, min_dist=16, cond=None):
     """返回按质量从高到低的抓取候选 [(u, v, yaw_world, width, score), ...]。
 
     prior_fn(xx, yy) -> ndarray：可选的像素级先验（网络坐标），用于把物理标定
@@ -186,7 +214,7 @@ def infer_candidates(model, depth_full, mask_full=None, prior_fn=None,
     min_dist 为非极大值抑制半径（网络像素），避免候选点挤在同一处。
     """
     x = torch.from_numpy(preprocess_depth(depth_full))[None]
-    raw = model(x)
+    raw = model(x, cond) if cond is not None else model(x)
     q, c, s, w = split_output(raw)
     qmap = q[0, 0].detach().cpu().numpy().astype(np.float32)
     mask_net = None
@@ -222,10 +250,11 @@ def infer_candidates(model, depth_full, mask_full=None, prior_fn=None,
 
 
 @torch.no_grad()
-def infer(model, depth_full, mask_full=None, prior_fn=None):
+def infer(model, depth_full, mask_full=None, prior_fn=None, cond=None):
     """depth_full: 原图深度（米）；mask_full: 原图 bool 掩码（限定该工具区域）。
     返回 (u, v, yaw_world, width, score)；掩码为空或该点深度无效时返回 None。"""
-    cands = infer_candidates(model, depth_full, mask_full, prior_fn=prior_fn, topk=1)
+    cands = infer_candidates(model, depth_full, mask_full, prior_fn=prior_fn,
+                             topk=1, cond=cond)
     return cands[0] if cands else None
 
 
@@ -235,10 +264,17 @@ def save_model(model, path=MODEL_PATH):
     return path
 
 
-def load_model(path=MODEL_PATH):
+def load_model(path=MODEL_PATH, cond_dim=None):
+    """加载权重。cond_dim=None 时由 GRASP_NET_COND=1 决定是否启用条件分支。
+
+    条件分支恒等初始化，因此旧权重（无 cond_fc.*）用 strict=False 也能加载；
+    未重训时启用条件不会改变输出，只是把 embedding 通路准备好。
+    """
     if not os.path.exists(path):
         raise RuntimeError(f"未找到抓取网络模型: {path}（请先运行 train_grasp_net.py）")
-    model = GraspNet()
-    model.load_state_dict(torch.load(path, map_location="cpu"))
+    if cond_dim is None:
+        cond_dim = COND_DIM if os.environ.get("GRASP_NET_COND") == "1" else 0
+    model = GraspNet(cond_dim=cond_dim)
+    model.load_state_dict(torch.load(path, map_location="cpu"), strict=False)
     model.eval()
     return model

@@ -5,14 +5,18 @@
   python -m unittest discover -s tests -v
 装了 pytest 的环境也可以：pytest tests -q
 """
+import importlib.util
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 import unittest
 import warnings
+from unittest import mock
 
+import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -21,6 +25,15 @@ import pybullet as p
 
 from core import backend
 from core import camera
+from core import calibration_chain as cc
+from core import piper_sim as psim
+from core import sensorless_grasp as sg
+from core import force_control
+from core import force_sensor
+from core import grasp_language
+from core import imitation
+from core import open_vocab
+from core import policy
 import demo_grasp as dg
 from core import grasp_api
 from core import grasp_net as gn
@@ -105,6 +118,31 @@ class TestGraspNetMath(unittest.TestCase):
             self.assertTrue(0 <= u < perception.IMG_W)
             self.assertTrue(0 <= v < perception.IMG_H)
             self.assertTrue(math.isfinite(yaw))
+
+    def test_condition_branch_identity_at_init(self):
+        """条件分支零初始化：旧权重 + 任意 cond 输出应与无条件网络一致。"""
+        import torch
+        m0 = gn.GraspNet()
+        m1 = gn.GraspNet(cond_dim=gn.COND_DIM)
+        m1.load_state_dict(m0.state_dict(), strict=False)
+        m0.eval()
+        m1.eval()
+        x = torch.randn(1, 1, gn.NET_H, gn.NET_W)
+        with torch.no_grad():
+            base = m0(x)
+            cond = m1(x, torch.randn(1, gn.COND_DIM))
+        self.assertEqual(tuple(cond.shape), (1, 4, gn.NET_H, gn.NET_W))
+        self.assertTrue(torch.allclose(base, cond, atol=1e-6))
+
+    def test_infer_candidates_accepts_cond(self):
+        model = gn.GraspNet(cond_dim=gn.COND_DIM)
+        model.eval()
+        depth = np.full((perception.IMG_H, perception.IMG_W), 1.0, np.float32)
+        mask = np.zeros((perception.IMG_H, perception.IMG_W), bool)
+        mask[gn.CROP_Y0:gn.CROP_Y0 + gn.NET_H, gn.CROP_X0:gn.CROP_X0 + gn.NET_W] = True
+        cands = gn.infer_candidates(model, depth, mask, topk=1,
+                                    cond=np.zeros(gn.COND_DIM, np.float32))
+        self.assertEqual(len(cands), 1)
 
 
 class TestCameraConfig(unittest.TestCase):
@@ -305,6 +343,16 @@ class TestRobotControl(unittest.TestCase):
                                     [math.pi, math.pi / 2, 0.0])
         self.assertIsNotNone(result)
 
+    def test_grasp_point_reachability_guard(self):
+        """摆放可达性预检：近处可达、远端超工作空间不可达，且不改关节状态。"""
+        before = [p.getJointState(self.robot.id, j)[0]
+                  for j in self.robot.arm_controllable_joints]
+        self.assertTrue(dg.grasp_point_reachable(self.robot, 0.50, 0.50, 0.0))
+        self.assertFalse(dg.grasp_point_reachable(self.robot, 0.85, 0.65, 0.0))
+        after = [p.getJointState(self.robot.id, j)[0]
+                 for j in self.robot.arm_controllable_joints]
+        np.testing.assert_allclose(after, before, atol=1e-9)
+
     def test_reset_motion_uses_effective_joint_speed(self):
         limits = safety.SafetyLimits()
         limits.enabled = True
@@ -396,7 +444,8 @@ class TestSafety(unittest.TestCase):
     """安全约束层：默认关闭放行，各单项超限可被识别。"""
 
     SAFETY_KEYS = ("SAFETY_ENABLE", "SAFETY_MAX_GRIP_FORCE", "SAFETY_MAX_CONTACT_FORCE",
-                   "SAFETY_MAX_JOINT_SPEED", "SAFETY_Z_MIN")
+                   "SAFETY_MAX_JOINT_SPEED", "SAFETY_Z_MIN",
+                   "SAFETY_MAX_FT_FORCE", "SAFETY_MAX_FT_TORQUE")
 
     def _monitor(self, **env):
         """临时设置环境变量后实例化（阈值在实例化时读取）。"""
@@ -442,6 +491,223 @@ class TestSafety(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("末端高度", reason)
         self.assertTrue(m.check(dict(ee_z=0.2))[0])
+
+    def test_safety_state_keeps_external_contacts(self):
+        """机械臂与桌面的接触必须保留，只排除自身接触和目标器械接触。"""
+        robot = mock.Mock(id=1, eef_id=6, arm_controllable_joints=[0])
+
+        def contact(body_a, body_b, force):
+            row = [0] * 10
+            row[1], row[2], row[9] = body_a, body_b, force
+            return tuple(row)
+
+        contacts = [contact(1, 2, 3.0), contact(7, 1, 4.0), contact(1, 1, 100.0)]
+        old_tool = dg._SAFETY_TOOL_ID
+        dg._SAFETY_TOOL_ID = 7
+        try:
+            with mock.patch.object(dg.p, "getJointState", return_value=(0.0, 0.0)), \
+                    mock.patch.object(dg.p, "getLinkState", return_value=((0, 0, 0.2),)), \
+                    mock.patch.object(dg.p, "getContactPoints", return_value=contacts):
+                state = dg._safety_state(robot, joint_speeds=[0.1])
+        finally:
+            dg._SAFETY_TOOL_ID = old_tool
+        self.assertEqual(state["contact_forces"], [3.0])
+
+    def test_ft_force_limit(self):
+        m = self._monitor(SAFETY_ENABLE=1, SAFETY_MAX_FT_FORCE=60)
+        ok, reason = m.check_wrench(force_sensor.Wrench(fx=30.0, fy=40.0))  # 50N
+        self.assertTrue(ok)
+        ok, reason = m.check_wrench(force_sensor.Wrench(fx=50.0, fy=40.0))  # 64N
+        self.assertFalse(ok)
+        self.assertIn("合力", reason)
+        self.assertIn("60", reason)
+
+    def test_ft_torque_limit(self):
+        m = self._monitor(SAFETY_ENABLE=1, SAFETY_MAX_FT_TORQUE=10)
+        self.assertTrue(m.check_wrench(force_sensor.Wrench(tz=9.0))[0])
+        ok, reason = m.check_wrench(force_sensor.Wrench(tz=12.0))
+        self.assertFalse(ok)
+        self.assertIn("合力矩", reason)
+        self.assertTrue(m.check_wrench(None)[0])       # 传感器不可用直接放行
+
+
+class TestForceSensor(unittest.TestCase):
+    """虚拟 F/T：由接触点合成 wrench、单侧夹持力、真机 reader 注入。"""
+
+    # pybullet 接触点元组：3=linkA 5=位置(A,世界系) 7=法向 9=法向力
+    #                     10/11=切向1力与方向 12/13=切向2力与方向
+    @staticmethod
+    def _contact(link, pos, normal, nf, lat1=0.0, dir1=(0.0, 0.0, 0.0),
+                 lat2=0.0, dir2=(0.0, 0.0, 0.0)):
+        return (0, 0, 0, link, -1, pos, (0.0, 0.0, 0.0), normal, 0.0, nf,
+                lat1, dir1, lat2, dir2)
+
+    @staticmethod
+    def _side_of(link):
+        return {8: "left", 9: "right"}.get(link, "other")
+
+    def test_wrench_magnitudes(self):
+        w = force_sensor.Wrench(fx=3.0, fy=4.0, tz=12.0)
+        self.assertAlmostEqual(w.force_mag, 5.0)
+        self.assertAlmostEqual(w.torque_mag, 12.0)
+
+    def test_wrench_add_sub(self):
+        a = force_sensor.Wrench(fx=1.0, tz=2.0)
+        b = force_sensor.Wrench(fx=0.5, tz=0.5)
+        self.assertAlmostEqual((a + b).fx, 1.5)
+        self.assertAlmostEqual((a - b).tz, 1.5)
+
+    def test_net_force_cancels_torque_remains(self):
+        """左右两指对夹：合力抵消，但对腕部仍形成一对力偶。"""
+        contacts = [
+            self._contact(8, (0.0, 0.0, 0.01), (0.0, 1.0, 0.0), 2.0),
+            self._contact(9, (0.0, 0.0, -0.01), (0.0, -1.0, 0.0), 2.0),
+        ]
+        w = force_sensor.wrench_from_contacts(contacts, (0.0, 0.0, 0.0))
+        self.assertAlmostEqual(w.force_mag, 0.0, places=9)
+        self.assertAlmostEqual(w.tx, -0.04)      # ±0.01m 力臂 × 2N，同向叠加
+        self.assertAlmostEqual(w.torque_mag, 0.04)
+
+    def test_side_filter_excludes_other_links(self):
+        contacts = [self._contact(99, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 100.0)]
+        w = force_sensor.wrench_from_contacts(contacts, (0.0, 0.0, 0.0),
+                                              side_filter=self._side_of)
+        self.assertEqual(w.force_mag, 0.0)
+
+    def test_grip_force_takes_single_side(self):
+        contacts = [
+            self._contact(8, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 1.0),
+            self._contact(8, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 2.0),
+            self._contact(9, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 2.5),
+        ]
+        self.assertAlmostEqual(
+            force_sensor.grip_force_from_contacts(contacts, self._side_of), 3.0)
+
+    def test_null_sensor_is_unavailable(self):
+        s = force_sensor.NullForceSensor()
+        self.assertFalse(s.available)
+        self.assertIsNone(s.read(0))
+        self.assertIsNone(s.grip_force(0))
+
+    def test_real_sensor_injection_and_tare(self):
+        state = {"w": force_sensor.Wrench(fx=5.0, fy=6.0, fz=7.0)}
+        s = force_sensor.RealForceSensor(reader=lambda: state["w"])
+        self.assertTrue(s.available)
+        self.assertAlmostEqual(s.read().fz, 7.0)
+
+        s.tare()
+        self.assertAlmostEqual(s.read().force_mag, 0.0, places=9)
+        state["w"] = force_sensor.Wrench(fx=6.0, fy=6.0, fz=7.0)
+        self.assertAlmostEqual(s.read().fx, 1.0)
+
+
+class TestForceControl(unittest.TestCase):
+    """力控闭环纯数学：夹持力伺服方向/限幅、滑移检测确认计数。"""
+
+    def test_servo_disabled_passthrough(self):
+        s = force_control.GripForceServo(0)
+        self.assertFalse(s.enabled)
+        self.assertEqual(s.update(5.0, 0.03), 0.03)
+        self.assertEqual(s.update(None, 0.03), 0.03)   # 传感器不可用
+
+    def test_servo_closes_when_force_low(self):
+        s = force_control.GripForceServo(10.0)
+        cmd = 0.02
+        new = s.update(5.0, cmd, 0.0, 0.05)
+        self.assertLess(new, cmd)
+        self.assertAlmostEqual(cmd - new, 1e-4)        # gain 2e-5 × 5N
+
+    def test_servo_deadband(self):
+        s = force_control.GripForceServo(10.0)
+        self.assertEqual(s.update(10.1, 0.02), 0.02)
+
+    def test_servo_relieves_over_max(self):
+        s = force_control.GripForceServo(10.0, max_n=15.0)
+        self.assertGreater(s.update(20.0, 0.02, 0.0, 0.05), 0.02)
+
+    def test_servo_clamps_to_min(self):
+        s = force_control.GripForceServo(50.0, gain=1e-3, max_step=1.0)
+        self.assertEqual(s.update(0.0, 0.0002, 0.001, 0.05), 0.001)
+
+    def test_slip_needs_confirmation(self):
+        d = force_control.SlipDetector(confirm=3)
+        self.assertFalse(d.update(drift=0.01))
+        self.assertFalse(d.update(drift=0.0))          # 中断后计数清零
+        self.assertFalse(d.update(drift=0.01))
+        self.assertFalse(d.update(drift=0.01))
+        self.assertTrue(d.update(drift=0.01))
+
+    def test_slip_force_drop(self):
+        d = force_control.SlipDetector(confirm=2)
+        d.update(grip_force=15.0)                      # 建立基准
+        self.assertFalse(d.update(grip_force=5.0))
+        self.assertTrue(d.update(grip_force=5.0))
+
+    def test_slip_reset(self):
+        d = force_control.SlipDetector(confirm=2)
+        d.update(drift=0.01)
+        d.reset()
+        self.assertFalse(d.update(drift=0.01))
+
+
+class TestGraspLanguage(unittest.TestCase):
+    """语言条件：解析"怎么抓" + 沿长轴重定位 + 质量图先验。"""
+
+    def test_parse_middle(self):
+        c = grasp_language.parse("抓取手术刀的中部")
+        self.assertIsNotNone(c)
+        self.assertAlmostEqual(c.along_target, 0.5)
+        self.assertIsNone(c.force_n)
+
+    def test_parse_avoid_tip(self):
+        c = grasp_language.parse("抓起止血钳，避开刀尖")
+        self.assertTrue(c.avoid_tip)
+        self.assertAlmostEqual(c.along_target, 0.5)
+
+    def test_parse_force(self):
+        light = grasp_language.parse("轻轻夹住镊子")
+        self.assertEqual(light.force_n, grasp_language.LIGHT_FORCE_N)
+        strong = grasp_language.parse("夹紧手术刀别掉")
+        self.assertEqual(strong.force_n, grasp_language.STRONG_FORCE_N)
+
+    def test_plain_grasp_has_no_condition(self):
+        self.assertIsNone(grasp_language.parse("抓取手术刀"))
+
+    def test_vector(self):
+        v0 = grasp_language.GraspConditioning().to_vector()
+        self.assertEqual(v0.shape, (grasp_language.COND_DIM,))
+        self.assertEqual(float(abs(v0).sum()), 0.0)
+        v1 = grasp_language.parse("抓止血钳中部并轻轻夹").to_vector()
+        self.assertEqual(v1[4], 1.0)          # has_region
+        self.assertEqual(v1[5], 1.0)          # has_force
+        self.assertGreater(v1[1], 0.0)        # span
+        self.assertGreater(v1[3], 0.0)        # force/30
+
+    def test_shift_toward_middle(self):
+        cond = grasp_language.parse("抓中部")
+        new = grasp_language.shift_toward(cond, (0.54, 0.5, 0.1), (0.5, 0.5),
+                                          0.0, 0.12, 0.04)
+        self.assertAlmostEqual(new[0], 0.5)
+        self.assertAlmostEqual(new[1], 0.5)
+        self.assertAlmostEqual(new[2], 0.1)
+
+    def test_shift_clamped_by_half_safe(self):
+        cond = grasp_language.parse("抓尾部")          # 目标 -0.0264m
+        new = grasp_language.shift_toward(cond, (0.5, 0.5, 0.0), (0.5, 0.5),
+                                          0.0, 0.12, 0.01)
+        self.assertAlmostEqual(new[0], 0.49)           # 被 half_safe 截到 -0.01m
+
+    def test_build_prior_centered(self):
+        mask = np.zeros((perception.IMG_H, perception.IMG_W), bool)
+        mask[200, 300:341] = True                      # 图像里沿 x 的一条器械
+        pr = {"mask": mask}
+        cond = grasp_language.parse("抓中部")
+        prior = grasp_language.build_prior(cond, pr, gn.CROP_X0, gn.CROP_Y0)
+        self.assertIsNotNone(prior)
+        mid = float(prior(np.array([128.0]), np.array([88.0]))[0])
+        end = float(prior(np.array([108.0]), np.array([88.0]))[0])
+        self.assertGreater(mid, end)
+        self.assertAlmostEqual(mid, 1.0, places=2)
 
 
 class TestPerceptionShaft(unittest.TestCase):
@@ -537,6 +803,232 @@ class TestPerceptionShaft(unittest.TestCase):
         da_best = dg._best_shaft_da(scan, nom_width=0.008)
         self.assertIsNotNone(da_best)
         self.assertAlmostEqual(da_best, 0.035, delta=0.002)
+
+
+class TestTruncationRecover(unittest.TestCase):
+    """掩码单侧截断恢复纯函数 _truncation_recover_xy：方向=远离 netpick，
+    幅度=缺失长×增益并 cap，PCA yaw 180° 翻转时世界位移不变。"""
+
+    @staticmethod
+    def _pr(cx, cy, yaw, length):
+        return {"pos": np.array([cx, cy, 0.17]), "yaw": yaw, "length": length}
+
+    def test_direction_away_from_netpick(self):
+        # yaw=0 轴沿 +x；netpick 在质心 +x 侧（d>0）→ 向 -x 回补。
+        pr = self._pr(0.500, 0.400, 0.0, 0.100)
+        res = dg._truncation_recover_xy(pr, 0.140, (0.520, 0.400))
+        self.assertIsNotNone(res)
+        gx, gy, shift = res
+        self.assertLess(shift, 0.0)
+        self.assertAlmostEqual(gx, 0.500 + shift, places=6)
+        expected = min(0.040 * dg.PERCEPTION_TRUNC_GAIN,
+                       dg.PERCEPTION_TRUNC_MAX_SHIFT)
+        self.assertAlmostEqual(abs(shift), expected, places=6)
+
+    def test_yaw_flip_world_shift_invariant(self):
+        # yaw 翻转 180° 后轴向量变号，d 与 sign 同时变号 → 世界位移相同。
+        pr0 = self._pr(0.500, 0.400, 0.0, 0.100)
+        pr1 = self._pr(0.500, 0.400, math.pi, 0.100)
+        r0 = dg._truncation_recover_xy(pr0, 0.140, (0.520, 0.400))
+        r1 = dg._truncation_recover_xy(pr1, 0.140, (0.520, 0.400))
+        self.assertIsNotNone(r0)
+        self.assertIsNotNone(r1)
+        self.assertAlmostEqual(r0[0], r1[0], places=6)
+        self.assertAlmostEqual(r0[1], r1[1], places=6)
+        # signed_shift 是轴坐标系量，yaw 翻转时符号变号，但幅度（=世界位移
+        # 长度）不变；调用方只用 gx/gy，_sh 仅用于日志。
+        self.assertAlmostEqual(abs(r0[2]), abs(r1[2]), places=6)
+
+    def test_netpick_inside_deadband_returns_none(self):
+        # 偏距 < 死区（默认 5mm）→ 方向不可信，不猜。
+        pr = self._pr(0.500, 0.400, 0.0, 0.100)
+        off = dg.PERCEPTION_TRUNC_NETPICK_DEADBAND - 0.001
+        self.assertIsNone(
+            dg._truncation_recover_xy(pr, 0.140, (0.500 + off, 0.400)))
+        # 偏距 > 死区 → 触发。
+        off2 = dg.PERCEPTION_TRUNC_NETPICK_DEADBAND + 0.010
+        self.assertIsNotNone(
+            dg._truncation_recover_xy(pr, 0.140, (0.500 + off2, 0.400)))
+
+    def test_small_missing_returns_none(self):
+        # 缺失 < MIN_MISS（默认 15mm）→ 即使 netpick 偏也不动。
+        miss = dg.PERCEPTION_TRUNC_MIN_MISS - 0.002
+        pr = self._pr(0.500, 0.400, 0.0, 0.140 - miss)
+        self.assertIsNone(dg._truncation_recover_xy(pr, 0.140, (0.530, 0.400)))
+
+    def test_shift_capped_at_max(self):
+        # 缺失很大 → 幅度被 cap 在上限。
+        pr = self._pr(0.500, 0.400, 0.0, 0.050)
+        res = dg._truncation_recover_xy(pr, 0.140, (0.530, 0.400))
+        self.assertIsNotNone(res)
+        self.assertAlmostEqual(abs(res[2]), dg.PERCEPTION_TRUNC_MAX_SHIFT,
+                               places=6)
+
+    def test_netpick_none_returns_none(self):
+        pr = self._pr(0.500, 0.400, 0.0, 0.100)
+        self.assertIsNone(dg._truncation_recover_xy(pr, 0.140, None))
+
+
+class TestCalibrationChain(unittest.TestCase):
+    """识别点→机械臂基座坐标 的端到端标定链（core.calibration_chain）。"""
+
+    @staticmethod
+    def _rt():
+        R_wc = np.diag([1.0, -1.0, 1.0])         # 相机系左手约定 det=-1
+        t_wc = np.array([0.68, 0.50, 1.08])
+        R_wb = np.eye(3)
+        t_wb = np.array([0.42, 0.51, 0.08])
+        return R_wc, t_wc, R_wb, t_wb
+
+    def _chain(self):
+        R_wc, t_wc, R_wb, t_wb = self._rt()
+        return cc.CalibrationChain(R_wc, t_wc, R_wb, t_wb,
+                                   (600.0, 600.0, 320.0, 240.0))
+
+    def test_roundtrip_base_recovery(self):
+        # 链式 pixel_depth_to_base 应与手算"相机->世界->基座"两步一致。
+        chain = self._chain()
+        R_wc, t_wc, R_wb, t_wb = self._rt()
+        cam = np.array([[0.10, 0.05, 1.20], [-0.20, 0.10, 0.90],
+                        [0.00, -0.05, 1.50]])           # 均在相机前方 z>0
+        fx, fy, cx, cy = 600.0, 600.0, 320.0, 240.0
+        pixels = np.column_stack([fx * cam[:, 0] / cam[:, 2] + cx,
+                                  -fy * cam[:, 1] / cam[:, 2] + cy])
+        depth = cam[:, 2]
+        base_est = chain.pixel_depth_to_base(pixels, depth)
+        world = cc.apply_rigid(R_wc, t_wc, cam)
+        R_bw, t_bw = cc.invert_rigid(R_wb, t_wb)
+        base_ref = cc.apply_rigid(R_bw, t_bw, world)
+        err = float(np.linalg.norm(base_est - base_ref, axis=1).max())
+        self.assertLess(err, 1e-9)
+
+    def test_camera_points_y_sign(self):
+        intr = (100.0, 100.0, 50.0, 50.0)
+        pt = cc.camera_points_from_pixels([[50, 50]], [2.0], intr)[0]
+        self.assertAlmostEqual(pt[0], 0.0)
+        self.assertAlmostEqual(pt[1], 0.0)
+        self.assertAlmostEqual(pt[2], 2.0)
+        # 像素向下(v 增大) → 相机系 y(上) 应为负
+        pt2 = cc.camera_points_from_pixels([[60, 60]], [2.0], intr)[0]
+        self.assertAlmostEqual(pt2[0], 0.2)
+        self.assertAlmostEqual(pt2[1], -0.2)
+
+    def test_unfilled_template_raises(self):
+        import json
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "config", "calibration.json"),
+                  encoding="utf-8") as f:
+            template = json.load(f)
+        with self.assertRaises(ValueError):
+            cc.CalibrationChain.from_dict(template)
+
+    def test_base_from_world_path_equivalent(self):
+        # 只给 base_from_world（反变换）时，应与给 world_from_base 等价。
+        R_wc, t_wc, R_wb, t_wb = self._rt()
+        R_bw, t_bw = cc.invert_rigid(R_wb, t_wb)
+        cal = {
+            "camera_extrinsics": {
+                "rotation": R_wc.tolist(), "translation": t_wc.tolist(),
+                "intrinsics": {"fx": 600, "fy": 600, "cx": 320, "cy": 240},
+            },
+            "base_alignment": {
+                "rotation_base_from_world": R_bw.tolist(),
+                "translation_base_from_world": t_bw.tolist(),
+            },
+        }
+        chain = cc.CalibrationChain.from_dict(cal)
+        pixels = [[320.0, 240.0]]
+        depth = [1.0]
+        ref = self._chain().pixel_depth_to_base(pixels, depth)
+        got = chain.pixel_depth_to_base(pixels, depth)
+        self.assertLess(float(np.linalg.norm(ref - got)), 1e-9)
+
+    def test_depth_nonpositive_raises(self):
+        with self.assertRaises(ValueError):
+            cc.camera_points_from_pixels([[50, 50]], [0.0],
+                                         (100.0, 100.0, 50.0, 50.0))
+
+
+class TestPiperSim(unittest.TestCase):
+    """PiPER 迁移仿真验证（core.piper_sim，PyBullet DIRECT，不连真机）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sim = psim.PiperSim()
+
+    def test_fk_physical_zero(self):
+        zero = self.sim.ee_pos_at_physical_zero()
+        expect = np.array([0.056128, 0.0, 0.213266])
+        self.assertLess(float(np.linalg.norm(zero - expect)) * 1000.0, 0.01)
+
+    def test_workspace_point_reachable(self):
+        home = self.sim.base_pos + np.array([0.30, 0.0, 0.25])
+        self.assertTrue(self.sim.retarget_reachable(
+            home, [math.pi, math.pi / 2, 0.0]))
+
+    def test_far_point_unreachable(self):
+        far = self.sim.base_pos + np.array([2.0, 0.0, 0.25])
+        self.assertFalse(self.sim.reachable(far, [math.pi, 0.0, 0.0]))
+
+    def test_retarget_orn(self):
+        orn = self.sim.retarget_grasp_orn([math.pi, math.pi / 2, 0.3])
+        self.assertAlmostEqual(orn[0], math.pi)
+        self.assertAlmostEqual(orn[1], 0.0)
+        self.assertAlmostEqual(orn[2], 0.3)
+
+    def test_ik_solution_within_physical_limits(self):
+        # 带硬限位 IK 的输出必须落在手册物理限位内（PyBullet 原生 IK 不保证）。
+        home = self.sim.base_pos + np.array([0.30, 0.0, 0.25])
+        q, err, ok = self.sim.ik(home, [math.pi, 0.0, 0.0])
+        self.assertTrue(ok)
+        phys = self.sim.robot.urdf_q_to_physical(q)
+        ok2, violated = self.sim.robot.check_physical_limits(phys)
+        self.assertTrue(ok2, f"物理限位被违反: {violated}")
+
+
+class TestSensorlessGrasp(unittest.TestCase):
+    """无六维力传感器的抓取判定（core.sensorless_grasp）。"""
+
+    def test_contact_not_established_when_free(self):
+        c = sg.ContactFromOpening(tool_width=0.010, confirm=3)
+        # 未接触：实际开度跟随命令
+        for _ in range(5):
+            self.assertFalse(c.update(0.020, 0.020))
+
+    def test_contact_established_when_stalled_on_tool(self):
+        c = sg.ContactFromOpening(tool_width=0.010, confirm=3)
+        # 命令继续关小，实际被器械撑在 10mm
+        results = [c.update(0.002, 0.010) for _ in range(3)]
+        self.assertTrue(results[-1])
+        self.assertTrue(c.contact)
+
+    def test_no_contact_when_grip_empty(self):
+        c = sg.ContactFromOpening(tool_width=0.010, confirm=3)
+        # 抓空：能一直关到远小于器械宽度
+        for _ in range(5):
+            self.assertFalse(c.update(0.001, 0.001))
+
+    def test_contact_single_frame_noise_rejected(self):
+        c = sg.ContactFromOpening(tool_width=0.010, confirm=3)
+        c.update(0.002, 0.010)              # 1 拍像接触
+        self.assertFalse(c.update(0.020, 0.020))  # 随后恢复正常 -> 不确认
+
+    def test_slip_by_drift(self):
+        d = sg.SensorlessSlipDetector(drift_tol=0.006, confirm=3)
+        self.assertFalse(d.update(drift=0.002))
+        results = [d.update(drift=0.020) for _ in range(3)]
+        self.assertTrue(results[-1])
+
+    def test_slip_by_opening_drop(self):
+        d = sg.SensorlessSlipDetector(drop_opening_ratio=0.6, confirm=3)
+        d.update(opening=0.010)             # 建立夹持基准
+        results = [d.update(opening=0.004) for _ in range(3)]  # 脱落闭拢
+        self.assertTrue(results[-1])
+
+    def test_slip_single_frame_noise_rejected(self):
+        d = sg.SensorlessSlipDetector(drift_tol=0.006, confirm=3)
+        d.update(drift=0.020)               # 1 拍大漂移
+        self.assertFalse(d.update(drift=0.001))   # 随后恢复 -> 不确认
 
 
 class ReleaseGripperTest(unittest.TestCase):
@@ -988,6 +1480,329 @@ class TestRealExtrinsics(unittest.TestCase):
         data = camera.load_calibration()
         self.assertIsNotNone(data)
         self.assertNotEqual(str(data.get("_status", "")).strip().lower(), "done")
+
+
+class TestOpenVocab(unittest.TestCase):
+    """开放词汇定位：指代解析、属性打分、后端回退与感知接入。"""
+
+    def test_rule_backend_always_available(self):
+        self.assertTrue(open_vocab.RuleVocabBackend().available())
+
+    def test_resolve_query_named_with_ring(self):
+        key, attrs = open_vocab.resolve_query("那个带环的钳子")
+        self.assertEqual(key, "hemostat")
+        self.assertIn("ring", attrs)
+
+    def test_resolve_query_attribute_only(self):
+        key, attrs = open_vocab.resolve_query("左边那个细长的蓝色器械")
+        self.assertIsNone(key)
+        self.assertIn("long", attrs)
+        self.assertIn("blue", attrs)
+
+    def test_english_prompt_maps_chinese_reference(self):
+        prompt = open_vocab.english_prompt("那个带环的钳子")
+        self.assertIn("hemostat", prompt)
+        self.assertIn("ring", prompt)
+        self.assertIn("scalpel", open_vocab.english_prompt("抓手术刀"))
+
+    def test_count_holes_detects_ring(self):
+        mask = np.zeros((80, 80), np.uint8)
+        cv2.rectangle(mask, (10, 10), (70, 30), 255, -1)   # 钳杆
+        cv2.circle(mask, (25, 55), 14, 255, -1)            # 指环
+        cv2.circle(mask, (25, 55), 6, 0, -1)               # 环孔
+        self.assertGreaterEqual(open_vocab.count_holes(mask > 0), 1)
+        solid = np.zeros((80, 80), np.uint8)
+        cv2.rectangle(solid, (10, 10), (70, 70), 255, -1)
+        self.assertEqual(open_vocab.count_holes(solid > 0), 0)
+
+    def test_ring_attribute_prefers_ringed_mask(self):
+        hsv = np.zeros((80, 80, 3), np.float32)
+        ring = np.zeros((80, 80), bool)
+        ring[10:30, 10:70] = True
+        ring[40:70, 10:40] = True
+        ring[50:60, 20:30] = False                          # 孔洞
+        solid = np.zeros((80, 80), bool)
+        solid[10:30, 10:70] = True
+        s_ring = open_vocab._score_candidate("hemostat", ring, None, {"ring"}, hsv, None)
+        s_solid = open_vocab._score_candidate("hemostat", solid, None, {"ring"}, hsv, None)
+        self.assertGreater(s_ring, s_solid)
+
+    def test_named_tool_filters_other_classes(self):
+        mask = np.ones((20, 20), bool)
+        hsv = np.zeros((20, 20, 3), np.float32)
+        self.assertEqual(
+            open_vocab._score_candidate("scalpel", mask, "hemostat", set(), hsv, None),
+            0.0)
+
+    def test_rule_detect_uses_attributes(self):
+        ring = np.zeros((60, 60), bool)
+        ring[5:20, 5:55] = True
+        ring[30:55, 5:30] = True
+        ring[40:50, 12:22] = False
+        solid = np.zeros((60, 60), bool)
+        solid[5:20, 5:55] = True
+        rgb = np.full((60, 60, 3), 120, np.uint8)
+        depth = np.full((60, 60), 0.3, np.float32)
+        with mock.patch.object(open_vocab, "_class_candidates",
+                               return_value=[("hemostat", solid), ("forceps", ring)]):
+            out = open_vocab.RuleVocabBackend().detect(rgb, depth, "那个带环的")
+        self.assertEqual(out[0]["label"], "forceps")
+
+    def test_unavailable_backend_returns_none(self):
+        class _Dead(open_vocab.OpenVocabBackend):
+            def available(self):
+                return False
+
+            def detect(self, *a, **kw):
+                raise AssertionError("不可用后端不应被调用")
+
+        with mock.patch.dict(open_vocab._BACKENDS, {"dead": _Dead}):
+            open_vocab._INSTANCES.pop("dead", None)
+            try:
+                out = open_vocab.detect(
+                    np.zeros((4, 4, 3), np.uint8),
+                    np.zeros((4, 4), np.float32), "x", backend="dead")
+            finally:
+                open_vocab._INSTANCES.pop("dead", None)
+        self.assertIsNone(out)
+
+    def test_detect_tools_falls_back_when_backend_unavailable(self):
+        rgb = np.zeros((perception.IMG_H, perception.IMG_W, 3), np.uint8)
+        depth = np.zeros((perception.IMG_H, perception.IMG_W), np.float32)
+        original = perception.SEG_SOURCE
+        try:
+            perception.SEG_SOURCE = "open-vocab"
+            with mock.patch.object(perception, "capture", return_value=(rgb, depth)), \
+                    mock.patch.object(open_vocab, "detect", return_value=None):
+                out = perception.detect_tools()
+        finally:
+            perception.SEG_SOURCE = original
+        self.assertEqual(out, {})
+
+    def test_detect_tools_query_returns_open_vocab_label(self):
+        rgb = np.zeros((perception.IMG_H, perception.IMG_W, 3), np.uint8)
+        depth = np.full((perception.IMG_H, perception.IMG_W), 0.3, np.float32)
+        mask = np.zeros((perception.IMG_H, perception.IMG_W), bool)
+        mask[100:160, 100:160] = True
+        pose = {"pos": np.array([0.5, 0.5, 0.2]), "yaw": 0.0,
+                "length": 0.12, "width": 0.01, "pixels": 3600,
+                "depth_ratio": 1.0}
+        with mock.patch.object(perception, "capture", return_value=(rgb, depth)), \
+                mock.patch.object(open_vocab, "detect",
+                                  return_value=[{"label": "hemostat", "mask": mask,
+                                                 "score": 1.4}]), \
+                mock.patch.object(perception, "_pose_from_mask", return_value=dict(pose)):
+            out = perception.detect_tools(query="那个带环的钳子")
+        self.assertIn("hemostat", out)
+        self.assertAlmostEqual(out["hemostat"]["score"], 1.4)
+
+
+class TestImitation(unittest.TestCase):
+    """示教学习：观测/动作接口、演示录制、数据集与 BC 策略。"""
+
+    @staticmethod
+    def _obs(q=None, grip=0.0):
+        return policy.Observation(
+            q=[0.0] * 6 if q is None else q,
+            ee_pos=[0.5, 0.5, 0.2], ee_quat=[0.0, 0.0, 0.0, 1.0],
+            gripper=grip, lang_vec=np.zeros(policy.LANG_DIM, np.float32))
+
+    def test_observation_vector_dims_and_quat_canonical(self):
+        o = policy.Observation(q=[0.1] * 6, ee_pos=[1, 2, 3],
+                               ee_quat=[0, 0, 0, -1], gripper=0.5,
+                               target_pos=[0.4, 0.6, 0.2])
+        v = o.to_vector()
+        self.assertEqual(v.shape, (policy.STATE_DIM,))
+        self.assertEqual(v.dtype, np.float32)
+        self.assertGreater(v[12], 0)          # w 已翻到正半球
+        np.testing.assert_allclose(v[14:17], [0.4, 0.6, 0.2], atol=1e-6)
+
+    def test_action_vector_roundtrip(self):
+        q = np.array([0.1, -0.2, 0.3, -0.4, 0.5, -0.6], np.float32)
+        a = policy.Action(target_q=q + 0.05, gripper=0.02)
+        a2 = policy.Action.from_vector(a.to_vector(q), q)
+        np.testing.assert_allclose(a2.target_q, a.target_q, atol=1e-6)
+        self.assertAlmostEqual(a2.gripper, a.gripper)
+
+    def test_action_chunk_roundtrip(self):
+        q = np.zeros(6, np.float32)
+        arr = np.zeros((4, policy.ACTION_DIM), np.float32)
+        arr[:, 0] = [0.01, 0.02, 0.03, 0.04]
+        chunk = policy.ActionChunk.from_array(arr, q)
+        self.assertEqual(len(chunk), 4)
+        self.assertEqual(chunk.horizon, 4)
+        np.testing.assert_allclose(chunk.to_array(q), arr, atol=1e-6)
+
+    def test_recorder_episode_roundtrip(self):
+        rec = imitation.EpisodeRecorder(task="scalpel", text="抓中部")
+        o = self._obs()
+        rec.add(o, [0.1] * 6, 0.03)
+        rec.add(o, [0.2] * 6, 0.01)
+        ep = rec.finish(success=True, tag="PURE_PHYSICAL")
+        self.assertEqual(len(ep), 2)
+        with tempfile.TemporaryDirectory() as d:
+            path = ep.save(d)
+            loaded = imitation.load_episode(path)
+        self.assertEqual(len(loaded), 2)
+        np.testing.assert_allclose(loaded.obs, ep.obs, atol=1e-6)
+        np.testing.assert_allclose(loaded.act, ep.act, atol=1e-6)
+        self.assertTrue(loaded.meta["success"])
+        self.assertEqual(loaded.meta["schema"], imitation.SCHEMA_VERSION)
+
+    def test_episode_rejects_bad_schema(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "bad.npz")
+            np.savez_compressed(
+                path, obs=np.zeros((2, policy.STATE_DIM), np.float32),
+                act=np.zeros((2, policy.ACTION_DIM), np.float32),
+                q=np.zeros((2, 6), np.float32),
+                meta=json.dumps({"schema": 999}))
+            with self.assertRaises(ValueError):
+                imitation.load_episode(path)
+
+    def test_build_dataset_windows(self):
+        rec = imitation.EpisodeRecorder()
+        for i in range(5):
+            rec.add(self._obs(), [0.01 * i] * 6, 0.0)
+        ep = rec.finish(success=True)
+        with tempfile.TemporaryDirectory() as d:
+            path = ep.save(d)
+            X, Y = imitation.build_dataset([path], horizon=3)
+        self.assertEqual(X.shape, (5, policy.STATE_DIM + policy.ACTION_DIM))
+        self.assertEqual(Y.shape, (5, 3 * policy.ACTION_DIM))
+        # absolute=True: 第一行是绝对关节目标
+        np.testing.assert_allclose(Y[0, :6], 0.0, atol=1e-6)
+        np.testing.assert_allclose(Y[1, :6], 0.01, atol=1e-6)
+
+    def test_recording_backend_delegates_and_records(self):
+        class _FakeBackend(object):
+            robot = object()
+            is_real = False
+            calls = []
+
+            def joint_states(self):
+                return [0.0] * 6
+
+            def ee_pose(self):
+                return [0.5, 0.5, 0.2], [0, 0, 0, 1]
+
+            def snap_joints(self, target, grip):
+                _FakeBackend.calls.append(("snap", list(target), grip))
+
+            def hold_step(self, target, grip, force=3000, max_velocity=1.0):
+                _FakeBackend.calls.append(("hold", list(target), grip))
+
+            def set_gripper(self, grip, reset=True):
+                _FakeBackend.calls.append(("grip", grip, reset))
+
+        rec = imitation.EpisodeRecorder()
+        proxy = imitation.RecordingBackend(_FakeBackend(), rec,
+                                           target_fn=lambda: [0.3, 0.4, 0.2])
+        proxy.snap_joints([0.1] * 6, 0.02)
+        proxy.hold_step([0.2] * 6, 0.01)
+        proxy.set_gripper(0.0, reset=False)
+        self.assertEqual(len(rec), 3)
+        self.assertEqual([c[0] for c in _FakeBackend.calls], ["snap", "hold", "grip"])
+        self.assertAlmostEqual(rec.last_grip, 0.0)
+        ep = rec.finish(success=True)
+        np.testing.assert_allclose(ep.obs[0, 14:17], [0.3, 0.4, 0.2], atol=1e-6)
+
+    def test_bc_train_save_load_predict(self):
+        rng = np.random.RandomState(0)
+        X = rng.randn(64, policy.STATE_DIM + policy.ACTION_DIM).astype(np.float32) * 0.2
+        X[:, 9:13] = [0, 0, 0, 1]                    # 四元数合法
+        Y = (X[:, :policy.ACTION_DIM] * 0.5).astype(np.float32)
+        pol = imitation.train_bc(X, Y, horizon=1, hidden=32, epochs=30,
+                                 batch_size=32, verbose=False)
+        obs = self._obs(q=X[0, :6])
+        chunk = pol.predict_chunk(obs)
+        self.assertEqual(len(chunk), 1)
+        self.assertEqual(chunk.first.target_q.shape, (6,))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "bc.pt")
+            pol.save(path)
+            pol2 = imitation.BCPolicy(path)
+            self.assertTrue(pol2.available())
+            chunk2 = pol2.predict_chunk(obs)
+        self.assertEqual(len(chunk2), 1)
+
+    def test_bc_missing_weights_unavailable(self):
+        pol = imitation.BCPolicy("/no/such/policy.pt")
+        self.assertFalse(pol.available())
+        with self.assertRaises(RuntimeError):
+            pol.predict(self._obs())
+
+    def test_rule_policy_adapter(self):
+        rp = policy.RulePolicy(lambda obs: policy.Action(obs.q + 0.01, 0.0))
+        chunk = rp.predict_chunk(self._obs(), 3)
+        self.assertEqual(len(chunk), 3)
+        np.testing.assert_allclose(chunk.first.target_q, 0.01, atol=1e-6)
+
+
+class TestRepositoryLayout(unittest.TestCase):
+    """保守目录整理的路径与硬件安全契约。"""
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def _path(self, relative):
+        return os.path.join(self.ROOT, *relative.split("/"))
+
+    def _read(self, relative):
+        with open(self._path(relative), encoding="utf-8") as f:
+            return f.read()
+
+    def _load(self, name, relative):
+        spec = importlib.util.spec_from_file_location(name, self._path(relative))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_approved_layout_paths(self):
+        for relative in (
+                "scripts/real/rs_viewer.py", "scripts/real/validate_piper_setup.py",
+                "scripts/real/piper_home.py", "docs/forceps_fix/spec.md",
+                "docs/forceps_fix/tasks.md",
+                "docs/incidents/2026-11-25_piper_runtime_fault.md",
+                "docs/handoffs/2026-11-25_piper_snapshot.md"):
+            self.assertTrue(os.path.isfile(self._path(relative)), relative)
+        for relative in ("real_data/rs_viewer.py", "real_data/validate_piper_setup.py",
+                         "real_data/piper_home.py", "spec.md", "tasks.md",
+                         "debug-piper-runtime-fault.md"):
+            self.assertFalse(os.path.exists(self._path(relative)), relative)
+
+    def test_launchers_use_current_paths_and_disable_gripper(self):
+        setup = self._read("launch/start_setup_check.bat")
+        self.assertIn('set "VALIDATE_GRIPPER=0"', setup)
+        self.assertIn(r"scripts\real\validate_piper_setup.py", setup)
+        self.assertIn(r"scripts\real\rs_viewer.py", self._read("launch/start_viewer.bat"))
+        self.assertIn('cd /d "%~dp0"', self._read("run_demo.bat"))
+
+    def test_launcher_hub_targets_exist(self):
+        hub = self._load("launcher_hub_layout", "scripts/launcher_hub.py")
+        for _group, apps in hub.APPS:
+            for app in apps:
+                self.assertTrue(os.path.isfile(self._path("launch/" + app["bat"])), app)
+
+    def test_rs_viewer_import_does_not_load_realsense(self):
+        with mock.patch.dict(sys.modules, {"pyrealsense2": None}):
+            viewer = self._load("rs_viewer_layout", "scripts/real/rs_viewer.py")
+        self.assertFalse(hasattr(viewer, "rs"))
+        self.assertEqual(os.path.normpath(viewer.DATA_DIR),
+                         os.path.normpath(self._path("real_data/camera")))
+
+    def test_validate_import_does_not_construct_driver(self):
+        with mock.patch.object(PiperDriver, "__init__",
+                               side_effect=AssertionError("不得实例化真机驱动")) as ctor:
+            self._load("validate_piper_layout", "scripts/real/validate_piper_setup.py")
+        ctor.assert_not_called()
+
+    def test_handoff_local_links_exist(self):
+        text = self._read("HANDOFF.md")
+        for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", text):
+            if "://" in target or target.startswith(("#", "mailto:")):
+                continue
+            target = target.split("#", 1)[0]
+            self.assertTrue(os.path.exists(self._path(target)), target)
 
 
 if __name__ == "__main__":

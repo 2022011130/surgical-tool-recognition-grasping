@@ -1,0 +1,78 @@
+{
+  "version": 2,
+  "_note": "类别注册表：一切从这里读。新增器械只改这个文件，不动业务代码。默认3类与原有硬编码一一对应。",
+  "classes": [
+    {
+      "id": 1,
+      "key": "scalpel",
+      "name_cn": "手术刀",
+      "enabled": true,
+      "geometry": {
+        "length": 0.170,
+        "width": 0.010,
+        "height": 0.005,
+        "mass": 0.025
+      },
+      "grasp": {
+        "segments": [{"t0": 0.50, "t1": 0.82, "width": 0.010}],
+        "avoid": "blade_end",
+        "close_scale": 1.0
+      },
+      "color_hint": {
+        "hsv_lo": [0, 0, 55],
+        "hsv_hi": [180, 45, 255],
+        "_note": "低饱和灰，仅作回退/辅助；真实不锈钢可保留此字段但不作为主路径"
+      },
+      "weights": "data/seg_net/seg_net_b.pt"
+    },
+    {
+      "id": 2,
+      "key": "hemostat",
+      "name_cn": "止血钳",
+      "enabled": true,
+      "geometry": {
+        "length": 0.179,
+        "width": 0.008,
+        "height": 0.007,
+        "mass": 0.035
+      },
+      "grasp": {
+        "segments": [
+          {"t0": 0.12, "t1": 0.40, "width": 0.008},
+          {"t0": 0.55, "t1": 0.75, "width": 0.008}
+        ],
+        "avoid": "ring_handles",
+        "close_scale": 1.0
+      },
+      "color_hint": {
+        "hsv_lo": [100, 60, 40],
+        "hsv_hi": [130, 255, 255],
+        "_note": "原仿真蓝柄色标；真实不锈钢建议设 enabled=false 让颜色路径跳过此类"
+      },
+      "weights": "data/seg_net/seg_net_b.pt"
+    },
+    {
+      "id": 3,
+      "key": "forceps",
+      "name_cn": "镊子",
+      "enabled": true,
+      "geometry": {
+        "length": 0.176,
+        "width": 0.011,
+        "height": 0.004,
+        "mass": 0.025
+      },
+      "grasp": {
+        "segments": [{"t0": 0.30, "t1": 0.70, "width": 0.011}],
+        "avoid": "tip",
+        "close_scale": 1.0
+      },
+      "color_hint": {
+        "hsv_lo": [18, 45, 70],
+        "hsv_hi": [50, 225, 255],
+        "_note": "原仿真金色色标；真实不锈钢建议设 enabled=false 让颜色路径跳过此类"
+      },
+      "weights": "data/seg_net/seg_net_b.pt"
+    }
+  ]
+}
