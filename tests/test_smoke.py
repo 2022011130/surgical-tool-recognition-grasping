@@ -6,7 +6,9 @@
 装了 pytest 的环境也可以：pytest tests -q
 """
 import ast
+import contextlib
 import importlib.util
+import io
 import json
 import math
 import os
@@ -1744,6 +1746,44 @@ class TestImitation(unittest.TestCase):
         np.testing.assert_allclose(chunk.first.target_q, 0.01, atol=1e-6)
 
 
+class TestContractAndSettings(unittest.TestCase):
+    """机读输出契约与统一环境变量读取（core.contract / core.settings）。"""
+
+    def test_contract_output_byte_identical(self):
+        # eval_policy / diag_e2e / grasp_seed_sweep 按这些标签正则解析，
+        # 收敛到 contract 后必须逐字节不变。
+        from core import contract
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            contract.early_fail("视觉未识别/无抓取点")
+            contract.safety_stop("关节速度")
+            contract.aborted()
+            contract.acceptance("PURE_PHYSICAL", "纯物理", True, False, False)
+            contract.policy_result(True, 0.1234, True, "scalpel")
+        self.assertEqual(
+            buf.getvalue(),
+            "[验收结果] FAIL (提前中止: 视觉未识别/无抓取点)\n"
+            "  [验收结果] FAIL (安全停机: 关节速度)\n"
+            "  [验收结果] ABORTED（用户中止，不计入抓取结果）\n"
+            "  [验收结果] PURE_PHYSICAL (纯物理)  力闭合=True 打滑=False 约束=否\n"
+            "  [策略验收] SUCCESS  lift=123mm 力闭合=True target=scalpel\n")
+
+    def test_settings_env_helpers_and_validation(self):
+        from core import settings
+        with mock.patch.dict(os.environ, {
+                "X_B": "0", "X_F": "2.5", "X_I": "7", "X_L": "a, b,,c"}):
+            self.assertFalse(settings.env_bool("X_B", True))
+            self.assertTrue(settings.env_bool("X_MISSING", True))
+            self.assertEqual(settings.env_float("X_F", 0), 2.5)
+            self.assertEqual(settings.env_int("X_I", 0), 7)
+            self.assertEqual(settings.env_list("X_L"), ["a", "b", "c"])
+        with mock.patch.dict(os.environ, {"X_BAD": "abc"}):
+            with self.assertRaises(settings.ConfigError):
+                settings.env_float("X_BAD", 0)
+            with self.assertRaises(settings.ConfigError):
+                settings.env_int("X_BAD", 0)
+
+
 class TestRepositoryLayout(unittest.TestCase):
     """保守目录整理的路径与硬件安全契约。"""
 
@@ -1870,6 +1910,20 @@ class TestRepoConsistency(unittest.TestCase):
                 text = f.read()
             self.assertNotIn("C:\\Users\\", text, path)
             self.assertIn("PYTHON_EXE", text, path)
+
+    def test_python_sources_have_no_personal_path(self):
+        """除 tests/ 自身外，所有 .py 不得写死 C:\\Users\\ 个人路径。
+
+        2026-11-29 修：monitor_app.py 曾默认写死 Desktop 下的 ArmRobotUA.exe，
+        启动器测试只扫 .bat 漏掉了它；现改为 ARM_UA_EXE / ~/Desktop 默认。
+        """
+        files = [self._root("demo_grasp.py")]
+        for sub in ("core", "scripts"):
+            for dirpath, _dirs, names in os.walk(self._root(sub)):
+                files += [os.path.join(dirpath, n) for n in names if n.endswith(".py")]
+        for path in files:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                self.assertNotIn("C:\\Users\\", f.read(), path)
 
     def test_config_doc_covers_all_env_vars(self):
         with open(self._root("docs", "CONFIG.md"), "r", encoding="utf-8") as f:

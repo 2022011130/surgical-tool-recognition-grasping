@@ -270,16 +270,16 @@ def main():
                                   export_dir=args.export_failures,
                                   min_iou=args.min_iou)
 
-    print(f"\n========== 评测结果 ==========")
+    print("\n========== 评测结果 ==========")
     m = results["metrics"]
     print(f"  总帧数:     {results['total_frames']}")
     print(f"  全局 IoU:   {m['global_iou']:.4f}")
     print(f"  前景 IoU:   {m['fg_iou']:.4f}")
     print(f"  宏平均 IoU: {m['macro_iou_no_bg']:.4f}")
-    print(f"\n  每类 IoU:")
+    print("\n  每类 IoU:")
     for name, v in results["per_class_iou"].items():
         print(f"    {name:12s}  {v:.4f}" if v is not None else f"    {name:12s}  N/A")
-    print(f"\n  每类 Recall:")
+    print("\n  每类 Recall:")
     for name, v in results["per_class_recall"].items():
         print(f"    {name:12s}  {v:.4f}" if v is not None else f"    {name:12s}  N/A")
 

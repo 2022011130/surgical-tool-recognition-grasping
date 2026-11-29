@@ -245,6 +245,7 @@ $env:SAFETY_ENABLE="1"; $env:SAFETY_Z_MIN="2.0"; $env:AUTO_GRASP="1"; python dem
 | `ROBOT_MODEL` | `ur5` | `piper` 加载 PiPER 模型、夹爪与相应运动参数 |
 | `REAL_GRASP_ENABLE` | 未设 | 必须为 `1` 才允许构造真机后端；只是代码守卫，不代表现场动作已获授权 |
 | `REAL_CAMERA_SERIAL` | 未设 | 按 RealSense SN 选择相机；未设时使用驱动默认设备 |
+| `ARM_UA_EXE` | `~/Desktop/ArmRobotUA_V1.6.3.260828_release.exe` | `monitor_app.py --arm-app` 嵌入的 ArmRobotUA 官方软件路径；换机器或版本时用它覆盖，不再写死个人路径 |
 | `PIPER_TOUCH_TORQUE_NM` | `0.30` | 真机力闭合的接触扭矩阈值，来源于空载标定 |
 | `PIPER_TORQUE_LIMIT_NM` | `0.65` | 真机夹爪扭矩上限 |
 | `PIPER_GRASP_EFFORT_NM` | `0.50` | 真机抓取下压力矩/努力值；现场未做真实器械抓取验收 |

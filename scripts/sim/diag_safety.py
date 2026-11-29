@@ -46,7 +46,7 @@ def _case_default_disabled(out):
 
 def _case_hard_stop(out, keyword):
     """Case 2-4: 硬停机 — 期望 FAIL (安全停机: keyword ...)。"""
-    tag = f"FAIL (安全停机"
+    tag = "FAIL (安全停机"
     if tag not in out:
         return False, f"未出现硬停机标签 '{tag}'"
     # 进一步验证停机原因包含预期关键词

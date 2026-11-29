@@ -29,6 +29,8 @@ if _ROOT not in sys.path:
 import cv2
 import numpy as np
 
+from core import hud
+
 # 覆盖层配色（BGR），按类别号取模
 _PALETTE = [(0, 0, 0), (0, 200, 0), (0, 120, 255), (255, 180, 0),
             (200, 0, 200), (0, 200, 200), (255, 90, 0), (120, 120, 255)]
@@ -105,7 +107,6 @@ def main():
     from core import camera
     from core import perception
     from core import tool_registry
-    from core import hud
 
     reg = tool_registry.REGISTRY
     class_names = list(reg.class_names(enabled_only=True))
@@ -113,7 +114,7 @@ def main():
 
     # 1) 相机
     try:
-        import pyrealsense2  # noqa: F401
+        __import__("pyrealsense2")
     except ImportError:
         print("[错误] 缺少 pyrealsense2：pip install pyrealsense2")
         return 1

@@ -93,7 +93,7 @@ def main():
 
         span = max(abs(goal[i] - start[i]) for i in range(6))
         duration = span / speed
-        print(f"\n=== 计划 ===")
+        print("\n=== 计划 ===")
         if args.zero:
             print("  六轴回零:")
             for i in range(6):

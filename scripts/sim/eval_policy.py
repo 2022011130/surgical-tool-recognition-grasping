@@ -11,6 +11,8 @@
   python scripts/sim/eval_policy.py --tools scalpel,hemostat --seeds 5 --steps 1800
 """
 import argparse
+import json
+import math
 import os
 import re
 import subprocess
@@ -36,9 +38,12 @@ def _run(env_extra, timeout):
     if "[策略验收]" in out:
         ok = "[策略验收] SUCCESS" in out
         m = _LIFT_RE.search(out)
-        return {"ok": ok, "lift": float(m.group(1)) if m else float("nan"), "out": out}
+        return {"ok": ok, "lift": float(m.group(1)) if m else float("nan"),
+                "tag": "SUCCESS" if ok else "FAIL_POLICY", "out": out}
     ok = "[验收结果] PURE_PHYSICAL" in out
-    return {"ok": ok, "lift": float("nan"), "out": out}
+    m = re.search(r"\[验收结果\]\s*([A-Za-z_]+)", out)
+    tag = m.group(1) if m else "NO_RESULT"
+    return {"ok": ok, "lift": float("nan"), "tag": tag, "out": out}
 
 
 def main():
@@ -51,6 +56,8 @@ def main():
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--rule-only", action="store_true")
     ap.add_argument("--bc-only", action="store_true")
+    ap.add_argument("--json", default=None,
+                    help="把逐 seed 结果写成 JSON（供 aggregate_sweeps.py 统计）")
     args = ap.parse_args()
 
     if not (args.rule_only or args.bc_only) and not os.path.exists(args.policy):
@@ -59,6 +66,7 @@ def main():
 
     tools = [t.strip() for t in args.tools.split(",") if t.strip()]
     rows = []
+    detail = []
     for tool in tools:
         for k in range(args.seeds):
             seed = args.seed_base + k
@@ -77,6 +85,15 @@ def main():
                     "POLICY_ROLLOUT_STEPS": str(args.steps),
                 }, args.timeout)
             rows.append((tool, seed, rule, bc))
+            for arm, res in (("rule", rule), ("bc", bc)):
+                if res is None:
+                    continue
+                lift = res.get("lift", float("nan"))
+                detail.append({
+                    "tool": tool, "seed": seed, "arm": arm,
+                    "ok": bool(res.get("ok")), "tag": res.get("tag", "NO_RESULT"),
+                    "lift": None if math.isnan(lift) else lift,
+                })
             print(f"[{tool} seed={seed}] "
                   f"rule={'OK' if rule and rule['ok'] else 'FAIL'} "
                   f"bc={'OK' if bc and bc['ok'] else 'FAIL'}", flush=True)
@@ -93,6 +110,17 @@ def main():
         if lifts:
             print(f"BC 平均抬升   : {sum(lifts) / len(lifts):.0f}mm（仅统计成功幕）")
     print("=" * 60)
+    if args.json:
+        payload = {
+            "policy": os.path.abspath(args.policy),
+            "tools": tools,
+            "seeds": [args.seed_base + k for k in range(args.seeds)],
+            "rows": detail,
+        }
+        os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        print(f"[json] 逐 seed 结果已写入 {args.json}", flush=True)
     return 0
 
 

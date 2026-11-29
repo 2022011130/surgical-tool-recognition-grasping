@@ -50,7 +50,7 @@ def main():
     t0 = fk_pos([0.0]*6)
     x0, y0, z0 = t0[0]*1000, t0[1]*1000, t0[2]*1000
     print(f"FK zero pos:  X={x0:.3f} Y={y0:.3f} Z={z0:.3f} mm")
-    print(f"Manual ref:   X=56.128   Y=0       Z=213.266 mm")
+    print("Manual ref:   X=56.128   Y=0       Z=213.266 mm")
     print(f"Error:        {math.hypot(x0-56.128, y0-0, z0-213.266):.4f} mm")
 
     # 几个典型姿态测试

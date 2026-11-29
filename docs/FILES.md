@@ -11,6 +11,7 @@
 | `demo_grasp.py` | 共用抓取主流程：场景/器械、RGB-D 感知、抓取点、IK、闭合、抬升、验收、示教与策略 rollout；由后端选择仿真或 PiPER 真机。 |
 | `run_demo.bat` | Windows 仿真演示入口。 |
 | `requirements.txt` | Python 依赖清单。 |
+| `requirements-lock.txt` | 2026-11-29 `pybullet310` 环境的 pip freeze 锁定版本，用于复现成绩。 |
 | `urdf/`、`meshes/` | UR5 + Robotiq 85/140、PiPER 及夹爪的模型和网格资源。 |
 | `config/camera.json` | 相机内外参、分辨率与畸变配置；当前记录高杆 D435 `263322070776` 的实测彩色内参，外参不能据此视为已标定。 |
 | `config/calibration.json` | 相机外参、桌面和基座对齐结果模板；当前 `_status=unfilled`。 |
@@ -45,6 +46,8 @@
 | `hud.py` | `real_detect`、`rs_viewer` 共用的 OpenCV HUD。 |
 | `ui_theme.py` | `monitor_app`、`launcher_hub` 共用的 Tk 主题与控件样式。 |
 | `__init__.py` | `core` 包标记。 |
+| `contract.py` | `[验收结果]` / `[策略验收]` 的唯一输出出口，保持机读格式逐字节不变。 |
+| `settings.py` | 抓取/BC 环境变量的统一读取与取值校验（`env_bool/float/int/list`）。 |
 
 ### 1.3 `scripts/sim/` 仿真入口
 
@@ -65,6 +68,7 @@
 | `diag_deploy.py` | 部署视角下的感知缺检诊断。 |
 | `grasp_seed_sweep.py` | 多种子/多器械并行回归，写出逐例日志与 `summary.json`，可与基线比较。 |
 | `record_grasps.py` | DIRECT 模式批量录制仿真抓取视频。 |
+| `aggregate_sweeps.py` | 汇总多轮 rule/perception/BC 结果：分器械成功率、Wilson 95% 区间与失败标签矩阵。 |
 
 ### 1.4 `scripts/real/` 真实数据、相机与 PiPER 工具
 
@@ -97,6 +101,13 @@
 | `test_piper_grasp.py` | PyBullet DIRECT 下运行 PiPER 仿真抓取测试；虽位于 `real/`，不是硬件脚本。 |
 
 `scripts/launcher_hub.py` 见下一节；`scripts/__init__.py` 为包标记。`sim/`、`real/` 入口均注入项目根，可从仓库根直接运行对应 Python 路径。脚本存在不等于已在当前硬件验收；使能、运动、夹爪、零点/固件写入及实时相机操作均需单独现场确认。
+
+### 1.5 `scripts/ci/` 本地守门
+
+| 文件 | 职责 |
+|---|---|
+| `check.py` | 本地 CI：语法编译 + 单测 + pyflakes + 1 条 seed 纯物理 e2e；远程为 GitCode 镜像，不依赖 GitHub Actions。 |
+| `clean_logs.py` | 按 `--keep-days` 清理 `logs/` 旧产物，默认支持 `--dry-run` 先看清单。 |
 
 ## 2. 启动器
 

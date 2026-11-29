@@ -5,7 +5,8 @@
 ## 环境
 
 - Python 3.10（实测 3.10.22，conda 环境 `pybullet310`）
-- 依赖见 `requirements.txt`：`pip install -r requirements.txt`
+- 依赖见 `requirements.txt`：`pip install -r requirements.txt`；
+  复现本文成绩请用锁定版本 `pip install -r requirements-lock.txt`（来源环境与说明见文件头）
 - **必须使用项目环境的解释器**：本文所有 `python` 命令均指
   `C:\Users\<你>\Miniconda3\envs\pybullet310\python.exe`。系统 PATH 里的
   `python` 通常缺 `cv2`/`torch`/`pybullet`，直接跑会报 `No module named 'cv2'`。
@@ -73,7 +74,7 @@ pybullet_ur5_robotiq/
 │       ├── piper_home.py              真机归位工具（需单独授权，不在仿真测试中运行）
 │       └── piper_*.py                 PiPER CAN / 关节 / 夹爪调试工具
 ├── scripts/launcher_hub.py    统一启动枢纽（只负责启动，不替代安全确认）
-├── tests/test_smoke.py        冒烟与布局契约测试（当前 160 项）
+├── tests/test_smoke.py        冒烟与布局契约测试（当前 165 项）
 ├── config/camera.json         相机参数配置
 ├── data/                      数据集、权重、标定表
 ├── urdf/  meshes/             机器人模型
@@ -89,9 +90,11 @@ pybullet_ur5_robotiq/
 全部环境变量与相机配置字段见 [docs/CONFIG.md](docs/CONFIG.md)。
 
 体积说明：`data/`（约 760MB：数据集、权重、示教）、`logs/`、`videos/`、`archive/`
-与 `real_data/camera|logs/` 均被 `.gitignore` 排除，不随仓库分发。克隆后要跑抓取，
-至少需要 `data/grasp_net/*.pt`、`data/seg_net/*.pt`、`data/policies/*.pt` 与
-`data/grasp_quality_calib_b.json`（按上文训练/标定命令重建，或从归档恢复）；其余日志与视频可随时清理。
+与 `real_data/camera|logs/` 均被 `.gitignore` 排除，不随仓库分发；**唯一例外**是
+BC 基线权重 `data/policies/bc_grasp.pt` 及其 `data/manifest.json`（sha256 / 训练命令 /
+示教 aggregate hash），保证换机器能复现 BC 53/60。克隆后要跑抓取，还需按上文
+训练/标定命令重建（或从归档恢复）`data/grasp_net/*.pt`、`data/seg_net/*.pt`、
+其余 `data/policies/*.pt` 与 `data/grasp_quality_calib_b.json`；日志与视频可随时清理。
 
 文档导航：[当前交接索引](HANDOFF.md) · [PiPER 真机总账](docs/piper_real_robot_handoff.md) ·
 [结果口径](docs/results.md) · [架构](docs/code_structure.md) · [整理与回归实时进度](docs/repo_audit_progress.md)。
@@ -113,7 +116,7 @@ Windows 下也可直接双击 `run_demo.bat`。
 ## 验收与测试
 
 ```powershell
-# 冒烟测试：160 项数学 / 接口 / 目录与硬件安全契约
+# 冒烟测试：165 项数学 / 接口 / 目录与硬件安全契约
 python -m unittest discover -s tests -v
 
 # 端到端验收：三类器械各 6 次，只认纯物理抓取（禁用兜底约束）
@@ -132,6 +135,18 @@ python scripts/sim/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,for
 （默认 `min(4, CPU核数)`，`1` 为串行）；`--compare` 指定基线 `summary.json` 后
 会打印总体/分工具差异与逐项回退，**出现回退（基线 OK -> 本次失败）时退出码为 1**，
 可直接用于 CI 守门。
+
+本地 CI（远程是 GitCode 镜像，GitHub Actions 不会实际执行，以本脚本为准）：
+
+```powershell
+# 语法编译 + 165 单测 + pyflakes + 1 条纯物理端到端冒烟
+python scripts/ci/check.py
+python scripts/ci/check.py --skip-e2e      # --skip-e2e：不跑仿真抓取，约十余秒
+
+# 清理旧日志（logs/ 已忽略，可随时重建）；先 dry-run 看清单
+python scripts/ci/clean_logs.py --keep-days 14 --dry-run
+python scripts/ci/clean_logs.py --keep-days 14
+```
 
 `diag_e2e.py` 输出九态：
 
@@ -153,9 +168,9 @@ python scripts/sim/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,for
 
 | 检查 | 结果 |
 |---|---|
-| 冒烟与布局契约测试 | **160/160 通过** |
-| 静态语法 / 快速端到端 / 安全 / 标定自检 | **73 文件通过；3/3 PURE_PHYSICAL；5/5；3/3** |
-| 多种子回归（perception，seeds 1-20 × 3 器械，并行 4 路） | **本次 52/60**；scalpel 20/20、hemostat 13/20、forceps 19/20 |
+| 冒烟与布局契约测试 | **165/165 通过** |
+| 静态语法 / pyflakes / 快速端到端 / 安全 / 标定自检 | **85 文件通过；3/3 PURE_PHYSICAL；5/5；3/3** |
+| 多种子回归（perception，seeds 1-20 × 3 器械，并行 4 路） | **59/60**；scalpel 20/20、hemostat 19/20、forceps 20/20（失败 hemostat seed14） |
 | perception 新旧算法差异 | 相对 2026-11-27 旧算法基线 60/60，有 **8 项 OK→FAIL**；不是同算法版本的“全部通过”，详见[整理进度](docs/repo_audit_progress.md) |
 | 既有真实 RGB-D 离线链路 | 分割与离线推理执行成功；样例无器械，`tools=[]` 与历史一致，不证明真实识别准确率 |
 | 端到端（B 档默认彩色路径，历史） | 历史 18/18 纯物理；本次快速复测 3/3 |
@@ -166,6 +181,11 @@ python scripts/sim/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,for
 2026-11-28 Forceps 专项修复的参考结果为 rule **59/60**、BC **53/60**：
 forceps 20/20 与 19/20，scalpel 20/20 与 18/20，hemostat 19/20 与 16/20。
 本次逐 seed 复测结果单独记录在进度页，已知失败不会被不同矩阵的成功数掩盖。
+**2026-11-29 三轮重复统计**：rule / perception 各 **177/180（98.3%，Wilson 95.2–99.4%）**、
+BC **159/180（88.3%，82.8–92.2%）**；每轮逐 seed 完全相同，失败标签矩阵与复现命令见
+[结果口径 · 多轮重复统计](docs/results.md#多轮重复统计2026-11-29)。
+复现材料：BC 权重 `data/policies/bc_grasp.pt` 已入库，sha256 / 训练命令 / 示教
+aggregate hash 见 `data/manifest.json`；依赖版本见 `requirements-lock.txt`。
 
 > 结果口径：forceps 控制侧实验开关 `BC_FORCE_CLOSE_STOP` / `BC_MISS_RETRY` /
 > `BC_REACTIVE_T2` **默认关闭**（同开只是把失败点从 seed1 移到 seed14，未通过

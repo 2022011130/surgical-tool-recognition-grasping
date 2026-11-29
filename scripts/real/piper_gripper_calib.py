@@ -237,7 +237,7 @@ def main():
     stage_name = "空载闭合" if args.stage == "empty" else "夹 8mm 杆"
 
     print(f"=== 阶段: {stage_name} ===")
-    print(f"  只发夹爪指令（0x159），不动关节；机械臂保持当前位置")
+    print("  只发夹爪指令（0x159），不动关节；机械臂保持当前位置")
     print(f"  effort 列表: {efforts} N·m（上限 {args.max_effort}）")
     print(f"  每次试验：打开到 {OPEN_BEFORE_MM:.0f}mm -> 每级 {args.step}mm 下探 -> "
           f"停住即止 -> 静态/轻夹各保持一次 -> 打开释放")
@@ -319,7 +319,7 @@ def main():
                     print(f"[停位] effort={rec['effort']:.2f} 停在 "
                           f"{rec['stop_mm']:.2f}mm（杆径参考）")
 
-        print(f"\n[机械臂] 关节未下发指令，位置应保持不变：")
+        print("\n[机械臂] 关节未下发指令，位置应保持不变：")
         print(f"  前: {' '.join(_fmt(v, 3) for v in before.joints)}")
         print(f"  后: {' '.join(_fmt(v, 3) for v in after.joints)}")
         drift_pairs = [(a, b) for a, b in zip(after.joints, before.joints)

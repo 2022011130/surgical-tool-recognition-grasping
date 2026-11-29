@@ -13,6 +13,7 @@ import os
 import numpy as np
 import pybullet as p
 
+from core import contract
 from core import grasp_language
 
 
@@ -588,8 +589,7 @@ def run(host, robot, tools, init_pose):
                   f"|dq|max={dmax:.3f}  ee_dist={_dist * 1000:.0f}mm{_extra}")
     else:
         lift = best_z - z0
-    print(f"  [策略验收] {'SUCCESS' if lifted else 'FAIL'}  lift={lift * 1000:.0f}mm "
-          f"力闭合={force_closure} target={target}")
+    contract.policy_result(lifted, lift, force_closure, target)
     host._record_stop(success=lifted, tag="policy_rollout")
     return {"ok": lifted, "lift": lift, "target": target,
             "force_closure": force_closure}

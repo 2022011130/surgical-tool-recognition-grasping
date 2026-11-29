@@ -96,8 +96,7 @@ class RealWorker(threading.Thread):
         put_latest(self.out_q, ("real_log", text))
 
     def run(self):
-        from core import piper_can
-        from core.piper_driver import PiperDriver, PiperError
+        from core.piper_driver import PiperDriver
 
         while True:
             # ---- 连接（失败则周期重试）----
@@ -107,7 +106,7 @@ class RealWorker(threading.Thread):
                 self.driver.open()
                 put_latest(self.out_q, ("real_status", "已连接"))
                 self._log("真机已连接（只读监控，未使能）")
-            except Exception as exc:
+            except Exception:
                 put_latest(self.out_q, ("real_status", "未连接"))
                 self.driver = None
                 time.sleep(3.0)
@@ -841,8 +840,11 @@ def main():
     ap.add_argument("--no-cam", action="store_true")
     ap.add_argument("--sn", default="", help="逗号分隔的相机序列号过滤")
     ap.add_argument("--arm-exe",
-                    default=r"C:\Users\HP\Desktop\ArmRobotUA_V1.6.3.260828_release.exe",
-                    help="ArmRobotUA 官方软件路径")
+                    default=os.environ.get("ARM_UA_EXE", os.path.join(
+                        os.path.expanduser("~"), "Desktop",
+                        "ArmRobotUA_V1.6.3.260828_release.exe")),
+                    help="ArmRobotUA 官方软件路径（可用 ARM_UA_EXE 覆盖，"
+                         "默认 ~/Desktop/ArmRobotUA_V1.6.3.260828_release.exe）")
     ap.add_argument("--arm-app", action="store_true", help="启动监控台时自动嵌入 ArmRobotUA")
     args = ap.parse_args()
     MonitorApp(args).run()

@@ -27,6 +27,7 @@ from types import SimpleNamespace
 
 from core.robot import UR5Robotiq85, UR5Robotiq140, _make_gripper
 from core import backend as backend_mod
+from core import contract
 from core import force_sensor
 from core import grasp_language
 from core import imitation
@@ -34,6 +35,7 @@ from core.grasp_api import GraspParam
 from core.safety import SafetyMonitor
 from core.config import CFG
 from core import perception
+from core import settings
 from core import tool_model
 
 # ===================== 仿真空间参数（config.py 统一管理） =====================
@@ -51,28 +53,28 @@ REST_IDS = []
 
 # ===================== 全局参数 =====================
 # 抓取参数来源：network（深度图 -> 抓取网络）/ perception（颜色分割+PCA）/ geometry-rule（仿真真值+规则）
-GRASP_SOURCE = os.environ.get("GRASP_SOURCE", "network")
+GRASP_SOURCE = settings.env_str("GRASP_SOURCE", "network")
 # 验收口径：GRASP_ALLOW_CONSTRAINT=0 时禁止夹爪兜底约束（只认纯物理抓取）。
 # 演示默认允许兜底，正式验收必须显式关闭，否则"成功"会把约束救回算进去。
-ALLOW_CONSTRAINT = os.environ.get("GRASP_ALLOW_CONSTRAINT", "1") != "0"
+ALLOW_CONSTRAINT = settings.env_bool("GRASP_ALLOW_CONSTRAINT", True)
 
 # 器械模型档位：a=旧粗模（对照/回退），b=中保真重建（默认）
-TOOL_MODEL = os.environ.get("TOOL_MODEL", "b").lower()
+TOOL_MODEL = settings.env_str("TOOL_MODEL", "b").lower()
 TOOL_SPECS = tool_model.TOOL_SPECS_A if TOOL_MODEL == "a" else tool_model.TOOL_SPECS_B
 # 真机器械为统一金属色：SIM_METAL_TOOLS=1 时器械表面用金属灰系（默认关闭）
-METAL_TOOLS = os.environ.get("SIM_METAL_TOOLS") == "1"
+METAL_TOOLS = settings.env_str("SIM_METAL_TOOLS", "") == "1"
 
 # 力闭合法向力阈值（N）。正常 0.5N；调大可用于强制触发换点重试路径做验证。
-FORCE_CLOSE_MIN = float(os.environ.get("FORCE_CLOSE_MIN", "0.5"))
+FORCE_CLOSE_MIN = settings.env_float("FORCE_CLOSE_MIN", 0.5)
 # 最终闭合开度系数。正常 1.0；调大（如 5）可让夹爪合不拢，用于验证掉落重抓。
-CLOSE_SCALE = float(os.environ.get("GRASP_CLOSE_SCALE", "1.0"))
+CLOSE_SCALE = settings.env_float("GRASP_CLOSE_SCALE", 1.0)
 # 力控闭合目标夹持力（N）。默认 6N：按几何轨迹过度闭合会把轻质扁平器械
 # （手术刀 25g、10×5mm 刀柄）挤得轴向滑移并翻倒，闭合退化成单侧接触后打滑
 # （seed201 实测：几何闭合挤压到 195N、器械位移 16.8mm；6N 力控闭合仅 2.9mm）。
 # 0=关闭力控，退回按原几何轨迹闭合。
-FORCE_TARGET_N = float(os.environ.get("FORCE_TARGET_N", "6"))
+FORCE_TARGET_N = settings.env_float("FORCE_TARGET_N", 6)
 # 力控维持上限（N）。0=自动取 目标×1.5 与 目标+5N 的较大值。
-FORCE_TARGET_MAX_N = float(os.environ.get("FORCE_TARGET_MAX_N", "0"))
+FORCE_TARGET_MAX_N = settings.env_float("FORCE_TARGET_MAX_N", 0)
 # 按器械的力控目标覆盖（N）。forceps 比手术刀重/粗，默认 6N 在部分布局下探针一抬就
 # 脱出（seed8 实测：6N 滑移 85mm，12N 起稳定到 0.4mm）；但力过大（15N）又会因过夹
 # 薄臂在抬升时翻转打滑（seed18 实测：15N 漂移 18.9mm/姿态 132°，12N 稳持 4.4mm）。
@@ -82,7 +84,7 @@ FORCE_TARGET_MAX_N = float(os.environ.get("FORCE_TARGET_MAX_N", "0"))
 # seeds 0–19 均 20/20；开 12N 会在 forceps seed14 提前停止闭合、单侧接触后打滑
 # 变成 19/20）。需复现旧实验可设 FORCE_TARGET_FORCEPS_N=12。
 FORCE_TARGET_PER_TOOL = {
-    "forceps": float(os.environ.get("FORCE_TARGET_FORCEPS_N", "0")),
+    "forceps": settings.env_float("FORCE_TARGET_FORCEPS_N", 0),
 }
 # 当前正在抓取的器械/参数来源（供 _active_force_target 与仿真真值启发式开关）。
 _CURRENT_GRASP_TOOL = None
@@ -92,31 +94,30 @@ _CURRENT_GRASP_SOURCE = None
 # 桌面远端（相对基座平面半径 >0.70m）在 APPROACH_HEIGHT 下对抓取朝向无解，
 # 属于机械臂工作空间限制而非抓取算法问题；守卫会在该器械上重采样摆放位置，
 # 避免把不可达场景计成抓取失败。SPAWN_REACH_GUARD=0 可恢复旧的纯随机摆放。
-SPAWN_REACH_GUARD = os.environ.get("SPAWN_REACH_GUARD", "1") != "0"
+SPAWN_REACH_GUARD = settings.env_bool("SPAWN_REACH_GUARD", True)
 # 单个器械的重采样次数上限（含间距检查与可达性预检都失败的抽样）。
-SPAWN_REACH_MAX_TRIES = int(os.environ.get("SPAWN_REACH_MAX_TRIES", "80"))
+SPAWN_REACH_MAX_TRIES = settings.env_int("SPAWN_REACH_MAX_TRIES", 80)
 
 # 夹持点沿轴守卫（forceps 等细长件）：感知掩码被截断时抓取点会偏出杆身中线，
 # 夹在手柄/尖端端，续抬时重力矩使器械翻滚脱出（seed8 实测沿轴偏 22.7mm → 打滑）。
 # 仿真下降前用真值估计指令抓取点相对器械中心的沿轴偏差，超过阈值则把目标沿长轴
 # 拉回器械中线（仅修正沿轴分量，保留网络学到的横向对位）。真机无真值，由 T1 感知
 # 补正 + 抬升打滑重抓兜底。ALONG_AXIS_GUARD=0 可关闭。
-ALONG_AXIS_GUARD_ON = os.environ.get("ALONG_AXIS_GUARD", "1") != "0"
-ALONG_AXIS_GUARD_MM = float(os.environ.get("ALONG_AXIS_GUARD_MM", "15")) / 1000.0
+ALONG_AXIS_GUARD_ON = settings.env_bool("ALONG_AXIS_GUARD", True)
+ALONG_AXIS_GUARD_MM = settings.env_float("ALONG_AXIS_GUARD_MM", 15) / 1000.0
 # BC 专用死区：BC 策略对位精度低，10mm 量级的沿轴偏就会夹空，故比规则更敏感
 # （规则 15N 能容忍 10~15mm 偏，强制回中反而会夹到 forceps 薄筋打滑）。
-ALONG_AXIS_GUARD_MM_BC = float(os.environ.get("ALONG_AXIS_GUARD_MM_BC", "10")) / 1000.0
+ALONG_AXIS_GUARD_MM_BC = settings.env_float("ALONG_AXIS_GUARD_MM_BC", 10) / 1000.0
 # 仅修正中等幅度沿轴偏差（感知截断导致的质心漂移，典型 10~40mm）。偏差过大
 # （>此值）多半是网络有意的端部抓取或感知严重截断，硬拽到几何中心反而打滑
 # （forceps seed6 实测：88.9mm 偏移被拽到中心 → 抬升倾角 44° 滑脱）。
-ALONG_AXIS_GUARD_MAX = float(os.environ.get("ALONG_AXIS_GUARD_MAX_MM", "50")) / 1000.0
+ALONG_AXIS_GUARD_MAX = settings.env_float("ALONG_AXIS_GUARD_MAX_MM", 50) / 1000.0
 # BC 沿轴补正仅对这些器械生效。forceps/scalpel 的 AABB 长轴中心落在杆身，拉回中线
 # 能修正感知截断且抓得稳（forceps seed14 +47mm、scalpel seed6/15 因此救回）；
 # hemostat 某些朝向中心落在环/枢轴处，拉回反而失稳（hemostat seed9/15/19 实测
 # 拉了夹空），故排除。规则管线同样不能对 hemostat 回中（见 PERCEPTION_LEGACY_TOOLS）。
 ALONG_AXIS_GUARD_BC_TOOLS = set(
-    t.strip() for t in os.environ.get("ALONG_AXIS_GUARD_BC_TOOLS", "forceps,scalpel").split(",")
-    if t.strip())
+    settings.env_list("ALONG_AXIS_GUARD_BC_TOOLS", "forceps,scalpel"))
 
 # perception 源下不套用仿真真值启发式（沿轴守卫 / 闭环高度对齐 / 力控闭合）的器械。
 # perception 的抓取点来自掩码质心，本身已是可见、可夹持的实体位置；对 hemostat
@@ -126,13 +127,12 @@ ALONG_AXIS_GUARD_BC_TOOLS = set(
 # 注意：network/规则源必须保留力控与守卫（同一批种子关掉力控会掉到 16/20），故按源
 # 而非按器械全局关闭。PERCEPTION_LEGACY_TOOLS="" 可关闭此特例做对照。
 PERCEPTION_LEGACY_TOOLS = set(
-    t.strip() for t in os.environ.get("PERCEPTION_LEGACY_TOOLS", "hemostat").split(",")
-    if t.strip())
+    settings.env_list("PERCEPTION_LEGACY_TOOLS", "hemostat"))
 
 # 下降末端闭环高度对齐（默认开）：低位 IK 的位置残差会让垫中心比目标高数 mm，
 # 垫片偏高时轻器械落在垫片上缘/指节处，闭合会把器械顶走（seed201 手术刀顶滑）。
 # 用实测垫中心把 z 残差补回。HEIGHT_ALIGN=0 可关闭（对照组）。
-HEIGHT_ALIGN_ON = os.environ.get("HEIGHT_ALIGN", "1") != "0"
+HEIGHT_ALIGN_ON = settings.env_bool("HEIGHT_ALIGN", True)
 
 # 感知掩码单侧截断恢复（补全 spec 改动1：此前 T1 只标 FAIL_LENGTH_ABNORMAL、打印
 # [感知补正]，不做位移）。forceps 金色细尖端在颜色分割 + 连通域面积过滤后常被切断，
@@ -149,19 +149,18 @@ HEIGHT_ALIGN_ON = os.environ.get("HEIGHT_ALIGN", "1") != "0"
 # 不是定位问题；而 30~45mm 的回补会把原本靠 T2/T3 收敛成功的截断样本（seed3/14）
 # 顶滑。净收益为负，故不默认开启。保留代码作实验基线，设 PERCEPTION_TRUNC_RECOVER=1
 # 可复现，详见 docs/forceps_fix/spec.md 第 7 节。
-PERCEPTION_TRUNC_RECOVER_ON = os.environ.get("PERCEPTION_TRUNC_RECOVER", "0") != "0"
+PERCEPTION_TRUNC_RECOVER_ON = settings.env_bool("PERCEPTION_TRUNC_RECOVER", False)
 PERCEPTION_TRUNC_RECOVER_TOOLS = set(
-    t.strip() for t in os.environ.get("PERCEPTION_TRUNC_RECOVER_TOOLS", "forceps").split(",")
-    if t.strip())
-PERCEPTION_TRUNC_MIN_MISS = float(os.environ.get("PERCEPTION_TRUNC_MIN_MISS_MM", "15")) / 1000.0
-PERCEPTION_TRUNC_MAX_SHIFT = float(os.environ.get("PERCEPTION_TRUNC_MAX_SHIFT_MM", "45")) / 1000.0
+    settings.env_list("PERCEPTION_TRUNC_RECOVER_TOOLS", "forceps"))
+PERCEPTION_TRUNC_MIN_MISS = settings.env_float("PERCEPTION_TRUNC_MIN_MISS_MM", 15) / 1000.0
+PERCEPTION_TRUNC_MAX_SHIFT = settings.env_float("PERCEPTION_TRUNC_MAX_SHIFT_MM", 45) / 1000.0
 # 原始 netpick 沿感知长轴的偏距小于此值（≈居中）→ 方向信号不可信，不触发恢复，
 # 避免在通过的截断样本上误移。
-PERCEPTION_TRUNC_NETPICK_DEADBAND = float(
-    os.environ.get("PERCEPTION_TRUNC_NETPICK_DEADBAND_MM", "5")) / 1000.0
+PERCEPTION_TRUNC_NETPICK_DEADBAND = settings.env_float(
+    "PERCEPTION_TRUNC_NETPICK_DEADBAND_MM", 5) / 1000.0
 # 回补幅度 = 缺失长度 × 增益。forceps 手柄（环柄+粗臂）密度远大于被切的细尖端，
 # 质心漂移大于"缺失/2"；实测 seed1 缺失 36mm→漂移 47mm，增益≈1.3。
-PERCEPTION_TRUNC_GAIN = float(os.environ.get("PERCEPTION_TRUNC_GAIN", "1.3"))
+PERCEPTION_TRUNC_GAIN = settings.env_float("PERCEPTION_TRUNC_GAIN", 1.3)
 
 
 def _along_axis_correct_xy(tool_id, cls, xy, yaw, deadband=None):
@@ -192,24 +191,23 @@ def _along_axis_correct_xy(tool_id, cls, xy, yaw, deadband=None):
 #   (2) 连续 STALL_STEPS 步 |dq|≈0 且 xy 仍远 → 把策略路点强制指向目标（换算垫偏移）
 #       驱动 IK 下降到位；垫悬在目标上方（BC 常停在目标上方 ~8mm）则立即兜底下降到目标 z；
 #   (3) xy 与 z 都到位后仍不触发闭合超过 CLOSE_GRACE_STEPS → 强制闭合。
-POLICY_STALL_GUARD_ON = os.environ.get("POLICY_STALL_GUARD", "1") != "0"
+POLICY_STALL_GUARD_ON = settings.env_bool("POLICY_STALL_GUARD", True)
 # T3（闭合距离门 + 停滞兜底）仅对这些器械的 BC rollout 生效。forceps/scalpel 策略
 # 常停在目标上方/残差大，兜底能救回；hemostat 策略本身能收敛到位，兜底反而把已在
 # 正确轨迹上的抓取拽偏（hemostat seed15 实测：T3 开→抬升失败，关→lift 105mm 成功），
 # 故排除。与 T2 的 ALONG_AXIS_GUARD_BC_TOOLS 一致：hemostat 的 BC 守卫整体关闭。
 POLICY_STALL_GUARD_BC_TOOLS = set(
-    t.strip() for t in os.environ.get("POLICY_STALL_GUARD_BC_TOOLS", "forceps,scalpel").split(",")
-    if t.strip())
-POLICY_CLOSE_MAX_DIST = float(os.environ.get("POLICY_CLOSE_MAX_DIST_MM", "30")) / 1000.0
+    settings.env_list("POLICY_STALL_GUARD_BC_TOOLS", "forceps,scalpel"))
+POLICY_CLOSE_MAX_DIST = settings.env_float("POLICY_CLOSE_MAX_DIST_MM", 30) / 1000.0
 # 闭合的 z 容限：垫中心须落到目标 z（器械厚度中心）上方此值以内才允许闭合。
 # forceps 厚仅 4mm，BC 策略常停在目标上方 7~9mm → 不满足 → 继续下降，避免夹空。
-POLICY_CLOSE_Z_TOL = float(os.environ.get("POLICY_CLOSE_Z_TOL_MM", "6")) / 1000.0
+POLICY_CLOSE_Z_TOL = settings.env_float("POLICY_CLOSE_Z_TOL_MM", 6) / 1000.0
 # 闭合的 xy 精度容限：垫中心须落到目标 xy 此值以内才允许闭合。BC 策略收敛精度
 # 约 ±6mm，forceps 两臂仅 ±3.2mm，6mm 偏就夹空；进入 4~30mm 环带后由兜底把垫
 # 精确定位到目标 xy（复用下降管线），到位才允许闭合。
-POLICY_FINE_XY_TOL = float(os.environ.get("POLICY_FINE_XY_TOL_MM", "4")) / 1000.0
-POLICY_STALL_STEPS = int(os.environ.get("POLICY_STALL_STEPS", "150"))
-POLICY_CLOSE_GRACE_STEPS = int(os.environ.get("POLICY_CLOSE_GRACE_STEPS", "80"))
+POLICY_FINE_XY_TOL = settings.env_float("POLICY_FINE_XY_TOL_MM", 4) / 1000.0
+POLICY_STALL_STEPS = settings.env_int("POLICY_STALL_STEPS", 150)
+POLICY_CLOSE_GRACE_STEPS = settings.env_int("POLICY_CLOSE_GRACE_STEPS", 80)
 
 # BC 抓取控制侧修复（forceps BC seed1 顶滑/抓空专项，2026-11-29）：
 #   Fix1 闭合力控停止：BC 闭合 ramp 原是盲闭到 L_final，对 forceps 会过夹到
@@ -226,36 +224,35 @@ POLICY_CLOSE_GRACE_STEPS = int(os.environ.get("POLICY_CLOSE_GRACE_STEPS", "80"))
 # 打开后只是把失败点从 seed1 换成 seed14，不满足"其余 19 粒零回退"硬约束，
 # 属未验收的实验改动，故默认 OFF；设对应 env=1 可复现实验。仅仿真路径生效
 # （真机无 body id/接触真值，未验证）。详见 docs/forceps_fix/spec.md 第 8 节。
-BC_FORCE_CLOSE_STOP = os.environ.get("BC_FORCE_CLOSE_STOP", "0") != "0"
-BC_MISS_RETRY = os.environ.get("BC_MISS_RETRY", "0") != "0"
-BC_RETRY_LIFT_M = float(os.environ.get("BC_RETRY_LIFT_MM", "30")) / 1000.0
-BC_RETRY_LIFT_STEPS = int(os.environ.get("BC_RETRY_LIFT_STEPS", "40"))
+BC_FORCE_CLOSE_STOP = settings.env_bool("BC_FORCE_CLOSE_STOP", False)
+BC_MISS_RETRY = settings.env_bool("BC_MISS_RETRY", False)
+BC_RETRY_LIFT_M = settings.env_float("BC_RETRY_LIFT_MM", 30) / 1000.0
+BC_RETRY_LIFT_STEPS = settings.env_int("BC_RETRY_LIFT_STEPS", 40)
 # Fix3 延迟 T2：T2 沿轴拉回默认预先执行，但对 forceps BC seed1 会把可抓的手柄
 # 拽到托架内细杆身（夹爪下降碰托架卡闭抓空）。改为只在策略停滞（不下
 # 降）时才拉回：seed1 策略能直接下降到网络抓取点（手柄）→ 不拉回 → 干净
 # 抓取；seed13/14 停滞 → 拉回 → 兜底下降，行为不变。仅影响沿轴偏置 >10mm 的
 # 种子，对感知良好（偏置<10mm）的种子无影响。
 # ⚠️ 默认关闭：与 Fix1/Fix2 一起 A/B 时导致 seed14 回退，详见上方说明。
-BC_REACTIVE_T2 = os.environ.get("BC_REACTIVE_T2", "0") != "0"
+BC_REACTIVE_T2 = settings.env_bool("BC_REACTIVE_T2", False)
 # 专项变更范围白名单：Fix1/Fix3/Fix2 默认仅对 forceps 生效，把本次 seed1 顶滑
 # 修复的影响严格限制在 forceps BC，保证 scalpel/hemostat BC 由构造零回退。
 # scalpel/hemostat 的等价修复留作后续独立专项（spec 推荐按器械分开验证）。
 BC_FORCEPS_FIX_TOOLS = set(
-    t.strip() for t in os.environ.get("BC_FORCEPS_FIX_TOOLS", "forceps").split(",")
-    if t.strip())
+    settings.env_list("BC_FORCEPS_FIX_TOOLS", "forceps"))
 # Fix1 力控停止后，策略观测的 gripper≠L_final（示教分布），策略会冻结不抬升
 # （|dq|=0、z 不动，见 logs/forceps_s1_v2.log）。故力控停止后走一段确定性闭环
 # 垂直抬升（对齐规则阶段4 思路，绕开策略），把工具送过验收 100mm 阈值，现有
 # 验收的保持 30 步接管最终判定。
-BC_FORCE_LIFT_M = float(os.environ.get("BC_FORCE_LIFT_MM", "120")) / 1000.0
-BC_FORCE_LIFT_STEPS = int(os.environ.get("BC_FORCE_LIFT_STEPS", "120"))
+BC_FORCE_LIFT_M = settings.env_float("BC_FORCE_LIFT_MM", 120) / 1000.0
+BC_FORCE_LIFT_STEPS = settings.env_int("BC_FORCE_LIFT_STEPS", 120)
 
 # 打滑验收阈值（纯物理口径）。实测：器械被稳定抬起并保持（双侧 23N、
 # 峰值角速度 9.4°/s）时仍可能有 3~6mm 相对滑移、5~17° 姿态自适应，
 # 原先 3mm/5° 会把这类成功误判为失败。负面对照 GRASP_CLOSE_SCALE=5
 # （夹不住）滑移 19.5mm、抬升 0，仍会被下面的阈值正确判负。
-SLIP_DRIFT_TOL = float(os.environ.get("SLIP_DRIFT_TOL", "0.010"))   # 10mm
-SLIP_ANGLE_TOL_DEG = float(os.environ.get("SLIP_ANGLE_TOL_DEG", "15.0"))
+SLIP_DRIFT_TOL = settings.env_float("SLIP_DRIFT_TOL", 0.010)   # 10mm
+SLIP_ANGLE_TOL_DEG = settings.env_float("SLIP_ANGLE_TOL_DEG", 15.0)
 SLIP_MIN_RISE = 0.008    # 探检阶段至少跟着抬起 8mm，否则视为没被夹住
 
 _CALIB = None
@@ -2292,7 +2289,7 @@ def main():
 
     except SafetyStop as err:
         # 安全限幅：本次抓取按失败处理并停机，不静默继续（自动模式下进程正常退出）
-        print(f"  [验收结果] FAIL (安全停机: {err})")
+        contract.safety_stop(err)
     except KeyboardInterrupt:
         print("\n[退出] 用户中断")
     except p.error:

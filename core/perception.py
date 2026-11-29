@@ -546,8 +546,6 @@ def detect_tools(source=None, query=None):
     if query is not None and source is None:
         source = "open-vocab"
     source = source or SEG_SOURCE
-    # 动态类别数：注册表启用数 + 背景(0)
-    _n_cls = _REG.n_class(enabled_only=True)
 
     rgb, depth = capture()
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)

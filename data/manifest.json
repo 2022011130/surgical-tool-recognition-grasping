@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "generated": "2026-11-29",
+  "note": "仅 bc_grasp.pt 与训练示教（data/demos）入库；其余 data/ 仍由 .gitignore 排除。训练命令按 checkpoint meta 重建（原始命令行未留存），关键超参与 meta 一致。",
+  "policies": [
+    {
+      "path": "data/policies/bc_grasp.pt",
+      "sha256": "9877000562797750E5BDB8B12054D9E694817958037E3D938188320E635C61C6",
+      "size_bytes": 595985,
+      "role": "BC 基线策略（混合方案：规则接近 + 策略抓取相位）",
+      "trained": "2026-11-28",
+      "train_command": "python scripts/sim/train_bc.py --data data/demos --out data/policies/bc_grasp.pt --action-space grasp --epochs 500 --lr 0.001 --seed 0 --horizon 1 --action-stride 10 --noise 0.02",
+      "train_seed": 0,
+      "eval_command": "python scripts/sim/eval_policy.py --bc-only --policy data/policies/bc_grasp.pt --tools scalpel,hemostat,forceps --seeds 20 --seed-base 0 --timeout 400",
+      "expected_result": "53/60（失败 forceps seed1；scalpel seed4/8；hemostat seed1/4/7/13），平均抬升约 96mm",
+      "checkpoint_meta": {
+        "schema": 3,
+        "action_space": "grasp",
+        "out_row": 4,
+        "state_dim": 28,
+        "action_dim": 7,
+        "hidden": 256,
+        "horizon": 1,
+        "action_stride": 10,
+        "epochs": 500,
+        "lr": 0.001,
+        "seed": 0,
+        "noise": 0.02,
+        "pose_frame": "target",
+        "episodes": 58,
+        "n_pose": 3036,
+        "n_cls": 2866,
+        "train_mse": 0.0038516043878322683,
+        "cls_acc": 0.9914695618456766,
+        "close_ratio": 0.36427076064200975,
+        "pose_p95": 0.023833018261939287
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "path": "data/demos",
+      "kind": "规则专家示教轨迹（collect_demos.py 生成）",
+      "file_count": 58,
+      "size_bytes": 4366486,
+      "aggregate": "sha256(sorted(name) + bytes), 文件名升序逐个 update 文件名与文件内容",
+      "aggregate_sha256": "df5110bcefb14710e8d501805e84e0a058d76f8a031d158ac092e82272676c86"
+    }
+  ]
+}

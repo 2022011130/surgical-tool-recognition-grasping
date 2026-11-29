@@ -16,6 +16,7 @@ import time
 import numpy as np
 import pybullet as p
 
+from core import contract
 from core import force_control
 
 
@@ -73,7 +74,7 @@ def run(host, st, ui, robot, init_pose, cmd):
             cmd = None
             if st.auto_mode:
                 # 自动验收模式不重试，直接以失败结束，避免空转死循环
-                print("[验收结果] FAIL (提前中止: 视觉未识别/无抓取点)")
+                contract.early_fail("视觉未识别/无抓取点")
                 raise KeyboardInterrupt
             return "continue"
         # 记录本次参数来源：perception 源下部分器械跳过仿真真值启发式
@@ -160,7 +161,7 @@ def run(host, st, ui, robot, init_pose, cmd):
             print("  [错误] IK求解失败！")
             st.grasp_triggered = False
             if st.auto_mode:
-                print("[验收结果] FAIL (提前中止: 趋近 IK 无解)")
+                contract.early_fail("趋近 IK 无解")
                 raise KeyboardInterrupt
             return "continue"
         host.move_to_joints(robot, j_approach, robot.gripper_range[1], settle_steps=40, interp_steps=80)
@@ -778,10 +779,10 @@ def run(host, st, ui, robot, init_pose, cmd):
                 ui.update_status_text(f"❌ 失败: {tool_spec['name_cn']}", [0.8, 0, 0])
                 host._record_failure(gp, tool_type, "打滑" if final_slipped else "未抬起")
         if backend_now.is_stopped():
-            print("  [验收结果] ABORTED（用户中止，不计入抓取结果）")
+            contract.aborted()
         else:
-            print(f"  [验收结果] {tag} ({outcome})  力闭合={force_closure} 打滑={final_slipped} "
-                  f"约束={'是' if used_constraint else '否'}")
+            contract.acceptance(tag, outcome, force_closure, final_slipped,
+                                used_constraint)
         print(f"  [汇总] 力闭合={force_closure} 打滑={final_slipped} 最终滑移={final_drift*1000:.2f}mm "
               f"抬起后接触=左{l_cnt2}/右{r_cnt2} "
               f"法向力=左{l_force2:.2f}N/右{r_force2:.2f}N "

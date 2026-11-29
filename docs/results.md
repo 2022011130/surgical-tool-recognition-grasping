@@ -20,7 +20,7 @@
 
 | 检查 | 当前结果 | 证据 |
 |---|---|---|
-| 冒烟 / 契约测试 | **161/161** | [unittest 日志](../logs/unittest_perception_fix.log) |
+| 冒烟 / 契约测试 | **165/165** | `python scripts/ci/check.py --skip-e2e` |
 | 快速端到端（scalpel seed1，无头） | **PURE_PHYSICAL** | `logs/verify_after_fix.log` |
 | 安全层验收 | **5/5**（2026-11-29 历史复测） | `logs/repo_audit_20261129_004113/` |
 | 标定链自检 | **3/3** | 同上 |
@@ -61,6 +61,62 @@ forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}，与基线**逐 seed 完全一�
 `logs/sweep_rule_after_grasp_split/summary.json`、
 `logs/regression_bc_after_grasp_split.log`；单测 161/161
 （`logs/unittest_split_grasp.log`）。
+
+## 多轮重复统计（2026-11-29）
+
+在收尾重构（`core.contract` / `core.settings`）之后，将三条链路各重复 **3 轮**，
+每轮种子集合固定（rule 0–19、perception 1–20、BC 0–19），每轮都是独立进程重跑。
+三轮结果**逐 seed 完全相同**，说明当前配置下结果稳定、重构零漂移。
+
+| 链路 | 器械 | R1 | R2 | R3 | 合计 | 成功率 | Wilson 95% |
+|---|---|---|---|---|---|---|---|
+| 规则(network) | 镊子 | 20/20 | 20/20 | 20/20 | **60/60** | 100.0% | [94.0%, 100.0%] |
+| 规则(network) | 止血钳 | 19/20 | 19/20 | 19/20 | **57/60** | 95.0% | [86.3%, 98.3%] |
+| 规则(network) | 手术刀 | 20/20 | 20/20 | 20/20 | **60/60** | 100.0% | [94.0%, 100.0%] |
+| 规则(network) | **合计** | 59/60 | 59/60 | 59/60 | **177/180** | 98.3% | [95.2%, 99.4%] |
+| 感知(perception) | 镊子 | 20/20 | 20/20 | 20/20 | **60/60** | 100.0% | [94.0%, 100.0%] |
+| 感知(perception) | 止血钳 | 19/20 | 19/20 | 19/20 | **57/60** | 95.0% | [86.3%, 98.3%] |
+| 感知(perception) | 手术刀 | 20/20 | 20/20 | 20/20 | **60/60** | 100.0% | [94.0%, 100.0%] |
+| 感知(perception) | **合计** | 59/60 | 59/60 | 59/60 | **177/180** | 98.3% | [95.2%, 99.4%] |
+| BC 策略 | 镊子 | 19/20 | 19/20 | 19/20 | **57/60** | 95.0% | [86.3%, 98.3%] |
+| BC 策略 | 止血钳 | 16/20 | 16/20 | 16/20 | **48/60** | 80.0% | [68.2%, 88.2%] |
+| BC 策略 | 手术刀 | 18/20 | 18/20 | 18/20 | **54/60** | 90.0% | [79.9%, 95.3%] |
+| BC 策略 | **合计** | 53/60 | 53/60 | 53/60 | **159/180** | 88.3% | [82.8%, 92.2%] |
+
+失败标签矩阵（每轮完全相同，次数为 3 轮合计）：
+
+| 链路 | 器械 | 失败标签 | 次数 |
+|---|---|---|---|
+| 规则(network) | 止血钳 | `FAIL`（早期中止，视觉未识别） | 3 |
+| 感知(perception) | 止血钳 | `FAIL_SLIP` | 3 |
+| BC 策略 | 镊子 | `FAIL_POLICY` | 3 |
+| BC 策略 | 止血钳 | `FAIL_POLICY` | 12 |
+| BC 策略 | 手术刀 | `FAIL_POLICY` | 6 |
+
+口径与解读：
+
+- 上表是**每轮试验合并**的 k/n；Wilson 区间按合并后的 k/n 估计，**未做配对检验**。
+  同一批种子跨轮重复，三轮并非独立样本，区间只作描述性参考，不宜直接当作显著性结论。
+- 总体看规则/感知 98.3% 与 BC 88.3% 的 Wilson 区间不重叠（95.2% vs 92.2%），
+  差距主要体现在 BC 的 hemostat（80.0%，失败固定为 seed 1/4/7/13）与 scalpel；
+  但按器械拆分后区间有重叠，样本量不足以对单器械差距下强结论。
+- BC 的 `FAIL_POLICY` 是 `[策略验收] FAIL` 的统一标签；细分根因需要策略内部日志，
+  当前未纳入自动分类。单轮历史数字（59/60、53/60）保留在下方各节，不被本表覆盖。
+
+复现命令（`logs/` 不随仓库分发，需本地重跑）：
+
+```powershell
+# 每轮：
+python scripts/sim/grasp_seed_sweep.py --seeds 0-19 --tools scalpel,hemostat,forceps `
+    --jobs 4 --source network --out logs/stats/rule_r1
+python scripts/sim/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,forceps `
+    --jobs 4 --source perception --out logs/stats/perception_r1
+python scripts/sim/eval_policy.py --bc-only --policy data/policies/bc_grasp.pt `
+    --tools scalpel --seeds 20 --seed-base 0 --timeout 400 --json logs/stats/bc_r1_scalpel.json
+# （hemostat / forceps 各跑一次，同一轮用 + 连接汇总）
+python scripts/sim/aggregate_sweeps.py --rule logs/stats/rule_r1/summary.json `
+    ... --bc "logs/stats/bc_r1_scalpel.json+logs/stats/bc_r1_hemostat.json+logs/stats/bc_r1_forceps.json"
+```
 
 ## 感知回归（perception 管线）
 

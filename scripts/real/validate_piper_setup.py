@@ -48,7 +48,7 @@ def main():
 
     _section("PiPER 真机开自检")
     print(f"  时间: {time.strftime('%Y-%m-%d %H:%M:%S')}")
-    print(f"  环境变量:")
+    print("  环境变量:")
     for v in ("REAL_GRASP_ENABLE", "ARM_BACKEND", "ROBOT_MODEL",
               "PIPER_TOUCH_TORQUE_NM", "SAFETY_ENABLE", "GRASP_JSON_LOG"):
         val = os.environ.get(v, "(未设置)")

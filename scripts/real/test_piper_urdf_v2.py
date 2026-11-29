@@ -31,7 +31,7 @@ for j in range(6):
 
 ee = p.getLinkState(arm, 6, computeForwardKinematics=True)[4]  # ee_link
 print(f"FK (phys zero → URDF q) = ({ee[0]*1000:.3f}, {ee[1]*1000:.3f}, {ee[2]*1000:.3f}) mm")
-print(f"Manual ref               = (56.128, 0, 213.266) mm")
+print("Manual ref               = (56.128, 0, 213.266) mm")
 print(f"Error: {math.hypot(ee[0]*1000-56.128, ee[2]*1000-213.266):.4f} mm")
 
 # 验证 IK 能不能解出：先把 target = FK zero，看 IK 能不能找到 urdf_q_zero_phys

@@ -316,9 +316,9 @@ class ClipRerankBackend(OpenVocabBackend):
             return self._ready
         self._tried = True
         try:
-            import torch                      # noqa: F401
+            __import__("torch")
             import open_clip
-            from PIL import Image             # noqa: F401
+            __import__("PIL.Image")
         except Exception as exc:
             self._error = (f"CLIP 不可用：未安装 open_clip/Pillow（{exc}）；"
                            "回退 color/net")
@@ -404,8 +404,8 @@ class GroundingDinoBackend(OpenVocabBackend):
             return self._ready
         self._tried = True
         try:
-            import torch                      # noqa: F401
-            from PIL import Image             # noqa: F401
+            __import__("torch")
+            __import__("PIL.Image")
             from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
         except Exception as exc:
             self._error = (f"Grounding DINO 不可用：未安装 transformers/Pillow（{exc}）；"

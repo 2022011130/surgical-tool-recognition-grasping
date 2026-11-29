@@ -30,7 +30,7 @@ p.stepSimulation()
 ee_pos, ee_orn = p.getLinkState(arm, ee_link, computeForwardKinematics=True)[4:6]
 ee_mm = [ee_pos[0]*1000, ee_pos[1]*1000, ee_pos[2]*1000]
 print(f"\nPyBullet FK zero pos:  X={ee_mm[0]:.3f} Y={ee_mm[1]:.3f} Z={ee_mm[2]:.3f} mm")
-print(f"Manual reference:      X=56.128          Y=0            Z=213.266 mm")
+print("Manual reference:      X=56.128          Y=0            Z=213.266 mm")
 err = math.hypot(ee_mm[0]-56.128, ee_mm[1]-0, ee_mm[2]-213.266)
 print(f"Error: {err:.4f} mm")
 

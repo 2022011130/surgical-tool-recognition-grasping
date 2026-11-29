@@ -142,7 +142,12 @@ cython_debug/
 .idea/*
 
 # 抓取网络的数据集与权重（由 collect_grasp_data.py / train_grasp_net.py 生成）
-data/
+# 整体忽略，但放行 BC 基线权重及其数据 manifest，保证换机器能复现 BC 基线。
+data/*
+!data/manifest.json
+!data/policies/
+data/policies/*
+!data/policies/bc_grasp.pt
 
 # 运行产物 / 归档，不纳入版本库（体积大或可复现）
 logs/

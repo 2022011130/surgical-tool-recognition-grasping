@@ -446,7 +446,7 @@ class BCPolicy(policy_mod.Policy):
         if not self.path or not os.path.exists(self.path):
             return False
         try:
-            import torch  # noqa: F401
+            __import__("torch")
         except Exception:
             return False
         return True

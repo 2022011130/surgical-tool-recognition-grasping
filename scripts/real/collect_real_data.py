@@ -57,7 +57,7 @@ def parse_args():
 def check_environment():
     """检查 RealSense 可用；不可用直接报错退出。"""
     try:
-        import pyrealsense2  # noqa
+        __import__("pyrealsense2")
     except ImportError:
         print("❌ 缺少 pyrealsense2 SDK：pip install pyrealsense2")
         return False
@@ -179,7 +179,7 @@ def interactive_loop(src, session_dir, args):
             print("\n[退出] 保存 session.json 并退出...")
             break
         elif key in (ord('s'), 32):  # s 或 空格
-            path = save_frame(session_dir, frame_idx, rgb, depth, src, args)
+            save_frame(session_dir, frame_idx, rgb, depth, src, args)
             print(f"  ✓ 存 frame_{frame_idx:04d}")
             frame_idx += 1
         elif key == ord('c'):
@@ -196,7 +196,7 @@ def interactive_loop(src, session_dir, args):
             print(f"  帧率 → {args.fps:.1f} Hz")
 
         if continuous and (now - last_capture) >= interval:
-            path = save_frame(session_dir, frame_idx, rgb, depth, src, args)
+            save_frame(session_dir, frame_idx, rgb, depth, src, args)
             print(f"  ✓ [连续] frame_{frame_idx:04d}")
             frame_idx += 1
             last_capture = now

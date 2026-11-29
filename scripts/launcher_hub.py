@@ -208,7 +208,7 @@ class LauncherHub(object):
         try:
             os.startfile(path)   # Windows: 如同双击，在新可见窗口打开
             self._set_status(f"已启动：{app['name']}（{app['bat']}）", T.GREEN)
-        except Exception as exc:
+        except Exception:
             try:
                 import subprocess
                 subprocess.Popen(["cmd", "/c", "start", "", path],

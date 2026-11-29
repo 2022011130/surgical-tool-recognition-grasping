@@ -75,7 +75,7 @@ def fk_physical(q_phys):
 
 t0 = fk_physical([0.0]*6)
 print(f"Physical zero FK: ({t0[0]*1000:.3f}, {t0[1]*1000:.3f}, {t0[2]*1000:.3f}) mm")
-print(f"Manual ref:       (56.128, 0, 213.266) mm")
+print("Manual ref:       (56.128, 0, 213.266) mm")
 print(f"Error: {math.hypot(t0[0]*1000-56.128, t0[2]*1000-213.266):.4f} mm")
 
 print("\n=== URDF should use these limits (physical directly) ===")
