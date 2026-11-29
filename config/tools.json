@@ -1,11 +1,12 @@
 {
   "version": 2,
-  "_note": "类别注册表：一切从这里读。新增器械只改这个文件，不动业务代码。默认3类与原有硬编码一一对应。",
+  "_note": "类别注册表：类别/名称/颜色/抓取段/权重都从这里读。新增器械时：本文件 + core/tool_model.py 的 TOOL_SPECS_B（仿真几何与物理），二者由 tests/test_smoke.py 的一致性用例校验。",
   "classes": [
     {
       "id": 1,
       "key": "scalpel",
       "name_cn": "手术刀",
+      "prompt_en": "a surgical scalpel with a long handle",
       "enabled": true,
       "geometry": {
         "length": 0.170,
@@ -29,6 +30,7 @@
       "id": 2,
       "key": "hemostat",
       "name_cn": "止血钳",
+      "prompt_en": "a surgical hemostat clamp with ring handles",
       "enabled": true,
       "geometry": {
         "length": 0.179,
@@ -55,6 +57,7 @@
       "id": 3,
       "key": "forceps",
       "name_cn": "镊子",
+      "prompt_en": "surgical forceps tweezers",
       "enabled": true,
       "geometry": {
         "length": 0.176,

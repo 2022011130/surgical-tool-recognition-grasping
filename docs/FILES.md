@@ -117,8 +117,8 @@
 | 路径 | 当前职责/结果 |
 |---|---|
 | `tests/test_smoke.py` | 标准库 `unittest`：数学、感知、网络、机器人、安全、真实后端、开放词汇、模仿学习、标定及仓库布局/启动器/交接链接契约。 |
-| `logs/repo_audit_20261129_004113/final_unittest.log` | 当前实测 **153/153 通过**，包含新增安全、布局与截断恢复纯函数测试。 |
-| `logs/repo_audit_20261129_004113/final_static_compile.log` | 当前静态语法检查覆盖 **73 个 Python 文件**，未生成 pyc。 |
+| `logs/repo_audit_20261129_final/unittest.log` | 当前实测 **160/160 通过**（新增 `TestRepoConsistency` 7 项：默认开关、启动器路径、CONFIG 覆盖、裁剪居中、限位/镜像几何、注册表一致性）。 |
+| `logs/repo_audit_20261129_004113/final_static_compile.log` | 历史静态语法检查覆盖 **73 个 Python 文件**。当前全仓口径为 **161 个 .py**（见 `docs/code_structure.md`）。 |
 | `logs/repo_audit_20261129_004113/final_diag_e2e.log` | 快速端到端 **3/3 PURE_PHYSICAL**。 |
 | `logs/repo_audit_20261129_004113/final_diag_safety.log` | 安全验收 **5/5 通过**。 |
 | `logs/repo_audit_20261129_004113/final_calibration_selftests.log` | 三个标定合成自检 **3/3 通过**。 |

@@ -17,6 +17,9 @@
 | `GRASP_SOURCE` | `network` | `network` / `perception` / `geometry-rule` | 抓取参数来源 |
 | `SEG_SOURCE` | 仿真 `color`；`ARM_BACKEND=real` 时 `net` | `color` / `net` / `net-color` / `open-vocab` | 器械识别来源；`open-vocab` 用自然语言指代定位，后端不可用时按运行模式回退 `net`/`color` |
 | `GRASP_SEED` | 未设 | 整数 | 固定器械摆放随机种子，复现单次结果 |
+| `DEMO_GUI` | 未设 | `1` | `AUTO_GRASP=1` 时仍保留 GUI 渲染；默认自动模式走 DIRECT 无头 |
+| `REAL_CAMERA` | 未设 | `1` | 真机视觉改读 RealSense（`ARM_BACKEND=real` 时使用）；不设则真机路径仍用仿真渲染，结果不可用于真机 |
+| `RECORD_EVERY` | `6` | 整数 | `scripts/sim/record_grasps.py` 每 N 次抓取录制一幕示教数据 |
 | `SPAWN_REACH_GUARD` | `1` | `0` / `1` | 摆放可达性守卫：随机摆放时预检抓取点正上方趋近位（`APPROACH_HEIGHT` + 抓取朝向，含翻转）能否解 IK，不可达则重采样。关掉会退回旧行为，远端摆放可能因工作空间限制直接失败 |
 | `SPAWN_REACH_MAX_TRIES` | `80` | 整数 | 单个器械的可达性重采样次数上限；用尽仍不可达时打印警告并沿用最后候选 |
 | `GRASP_ALLOW_CONSTRAINT` | `1` | `0` / `1` | 是否允许兜底约束救回；验收应为 `0` |
@@ -78,6 +81,19 @@
 | `POLICY_DEBUG` | 未设 | `0` / `1` | 打印任务空间 rollout 的 dpos/EE 调试信息，以及混合模式闭合触发/闭合后的垫片-器械对位（默认关闭） |
 | `POLICY_DEBUG_EVERY` | `100` | 整数 | `POLICY_DEBUG=1` 时的打印间隔（步） |
 | `PERCEPTION_QUERY` | 未设 | 文本 | 感知时附带自然语言查询（走开放词汇），如 `那个带环的钳子` |
+| `PERCEPTION_Z_RANGE` | 自动 | `最小,最大`（m） | 工具上表面有效高度区间；未设时优先取标定结果里的桌面高度，再回退 `0.160,0.300` |
+| `PERCEPTION_NO_SHAFT_SHIFT` | 未设 | `1` | 关闭"掩码质心→均匀钳杆中点"的沿轴补正，抓取点直接用质心 |
+| `PERCEPTION_CENTROID_DIAG` | 未设 | `1` | 打印质心偏差分解与沿长轴局部宽度扫描（只诊断、不参与决策） |
+| `BC_FORCEPS_FIX_TOOLS` | `forceps` | 逗号分隔器械 key | `BC_FORCE_CLOSE_STOP` / `BC_MISS_RETRY` 生效的器械白名单 |
+| `BC_FORCE_CLOSE_STOP` | `0` | `0` / `1` | BC 闭合改为"检测到接触即停"（残差 + 位移双条件）。**实验，默认关闭**：与 `BC_REACTIVE_T2` / `BC_MISS_RETRY` 同开时 seed1 修好但 seed14 回退，详见 `docs/forceps_fix/spec.md` 第 8 节 |
+| `BC_REACTIVE_T2` | `0` | `0` / `1` | BC 下降段改为响应式 T2（先尝试下降，策略停滞再沿轴拉回）。**实验，默认关闭**，原因同上 |
+| `BC_MISS_RETRY` | `0` | `0` / `1` | BC 抓空（指垫越过目标仍未接触）时拉回重闭合。**实验，默认关闭**，原因同上 |
+| `BC_FORCE_LIFT_MM` | `120` | 浮点（mm） | 力控闭合成立后，绕开策略的确定性垂直抬升高度 |
+| `BC_FORCE_LIFT_STEPS` | `120` | 整数 | 上述确定性抬升的步数 |
+| `BC_RETRY_LIFT_MM` | `30` | 浮点（mm） | 抓空重试前拉回的高度 |
+| `BC_RETRY_LIFT_STEPS` | `40` | 整数 | 抓空重试拉回阶段的步数 |
+| `SLIP_DRIFT_TOL` | `0.010` | 浮点（m） | 抬升判定滑移的水平位移阈值 |
+| `SLIP_ANGLE_TOL_DEG` | `15` | 浮点（度） | 抬升判定滑移的姿态变化阈值 |
 
 ## 二、模型与数据路径
 
@@ -85,6 +101,7 @@
 |---|---|---|
 | `GRASP_MODEL_PATH` | `data/grasp_net/grasp_net_b.pt`（A 档为 `grasp_net.pt`） | 覆盖抓取网络权重 |
 | `SEG_MODEL_PATH` | `data/seg_net/seg_net_b.pt`（A 档为 `seg_net.pt`） | 覆盖分割网络权重 |
+| `SEG_MODEL_PATH_METAL` | `data/seg_net/seg_net_b_metal.pt` | 金属域分割权重（ensemble 第二路，只参与加权融合） |
 | `CAMERA_CONFIG` | `config/camera.json`（不存在则内置默认） | 相机参数 JSON 路径 |
 | `GRASP_NET_COND` | `0` | 设为 `1` 时抓取网络启用语言 embedding 条件分支；旧权重用 `strict=False` 加载，零初始化下输出不变，需用条件数据重训后才生效 |
 | `OPEN_VOCAB_CLIP_MODEL` | `ViT-B-32` | CLIP 模型名（`OPEN_VOCAB_BACKEND=clip`） |
@@ -231,9 +248,21 @@ $env:SAFETY_ENABLE="1"; $env:SAFETY_Z_MIN="2.0"; $env:AUTO_GRASP="1"; python dem
 | `PIPER_GRASP_EFFORT_NM` | `0.50` | 真机抓取下压力矩/努力值；现场未做真实器械抓取验收 |
 | `VALIDATE_GRIPPER` | 非 `1` 即跳过 | 自检中设为 `1` 会执行夹爪全开全闭；`launch/start_setup_check.bat` 显式固定为 `0` |
 | `PIPER_HOME_GRIPPER_MM` | 未设 | `piper_home.py` 默认不动夹爪；设置后会发送对应开度，归位工具本身需单独授权 |
+| `PIPER_HOME_YES` | 未设 | 设为 `1` 时归位脚本跳过交互确认（等价 `--yes`）；无人值守使用前须确认现场安全 |
+| `PIPER_FEEDBACK_JUMP_DEG` | `5.0` | 反馈关节角单步跳变告警阈值（度），超过视为通信/反馈异常 |
+| `PIPER_FEEDBACK_JUMP_MM` | `10.0` | 反馈夹爪开度单步跳变告警阈值（mm） |
 | `GRASP_JSON_LOG` | 未设 | 设为 `1` 记录阶段级 JSONL 日志，不改变控制逻辑 |
 
 依赖边界：`python-can` 是 PiPER CAN 依赖；`pyrealsense2` 仅实时 RealSense 功能需要，
 `rs_viewer.py --help` 与离线导入不加载它。CLIP / Grounding DINO 为可选开放词汇后端，
 GUI 需要桌面 Tkinter / PyBullet GUI 和显示环境。本文中的真机变量说明不等于默认可执行
 运动；使能、归位、夹爪、固件、零点与限位写入均需另行现场确认。
+
+## 十、VLA 指令解析（可选，默认规则解析）
+
+| 变量 | 默认 | 作用与边界 |
+|---|---|---|
+| `VLA_API_KEY` | 未设 | LLM 接口密钥；未设时只走本地规则解析，不发网络请求 |
+| `VLA_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容接口地址 |
+| `VLA_MODEL` | `deepseek-chat` | 模型名 |
+| `VLA_PARSER` | `rule` | `rule` / `llm`；`llm` 解析失败会自动回退规则解析。模型只解析语言指令，不直接产生或执行运动 |

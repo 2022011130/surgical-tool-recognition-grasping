@@ -5,6 +5,7 @@
   python -m unittest discover -s tests -v
 装了 pytest 的环境也可以：pytest tests -q
 """
+import ast
 import importlib.util
 import json
 import math
@@ -16,7 +17,10 @@ import unittest
 import warnings
 from unittest import mock
 
-import cv2
+try:
+    import cv2
+except ImportError:      # 允许无 OpenCV 环境跑纯数学/接口用例
+    cv2 = None
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1505,6 +1509,7 @@ class TestOpenVocab(unittest.TestCase):
         self.assertIn("ring", prompt)
         self.assertIn("scalpel", open_vocab.english_prompt("抓手术刀"))
 
+    @unittest.skipUnless(cv2 is not None, "需要 opencv-python")
     def test_count_holes_detects_ring(self):
         mask = np.zeros((80, 80), np.uint8)
         cv2.rectangle(mask, (10, 10), (70, 30), 255, -1)   # 钳杆
@@ -1803,6 +1808,103 @@ class TestRepositoryLayout(unittest.TestCase):
                 continue
             target = target.split("#", 1)[0]
             self.assertTrue(os.path.exists(self._path(target)), target)
+
+
+class TestRepoConsistency(unittest.TestCase):
+    """防止"改动只改一半"的回归：默认开关、启动器、配置文档、注册表一致性。"""
+
+    def _root(self, *parts):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        return os.path.join(root, *parts)
+
+    def test_forceps_fix_experiments_default_off(self):
+        # 2026-11-29 A/B：三项同开会让 forceps BC 失败点从 seed1 变成 seed14，
+        # 未通过"其余 19 粒零回退"约束，必须保持默认关闭。
+        self.assertFalse(dg.BC_FORCE_CLOSE_STOP)
+        self.assertFalse(dg.BC_MISS_RETRY)
+        self.assertFalse(dg.BC_REACTIVE_T2)
+
+    def test_launchers_have_no_personal_path(self):
+        bats = [self._root("run_demo.bat")]
+        launch_dir = self._root("launch")
+        bats += [os.path.join(launch_dir, n) for n in sorted(os.listdir(launch_dir))
+                 if n.endswith(".bat")]
+        self.assertEqual(len(bats), 9)
+        for path in bats:
+            with open(path, "r", encoding="utf-8") as f:
+                text = f.read()
+            self.assertNotIn("C:\\Users\\", text, path)
+            self.assertIn("PYTHON_EXE", text, path)
+
+    def test_config_doc_covers_all_env_vars(self):
+        with open(self._root("docs", "CONFIG.md"), "r", encoding="utf-8") as f:
+            documented = set(re.findall(r"\b([A-Z][A-Z0-9_]{2,})\b", f.read()))
+        files = [self._root("demo_grasp.py")]
+        for sub in ("core", "scripts"):
+            for dirpath, _dirs, names in os.walk(self._root(sub)):
+                files += [os.path.join(dirpath, n) for n in names if n.endswith(".py")]
+        used = set()
+        for path in files:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                tree = ast.parse(f.read())
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call) and
+                        isinstance(node.func, ast.Attribute) and
+                        node.func.attr == "get" and
+                        isinstance(node.func.value, ast.Attribute) and
+                        node.func.value.attr == "environ" and
+                        node.args and isinstance(node.args[0], ast.Constant) and
+                        isinstance(node.args[0].value, str)):
+                    used.add(node.args[0].value)
+        self.assertEqual(sorted(used - documented), [])
+
+    def test_grasp_crop_is_centered(self):
+        self.assertEqual(gn.CROP_X0, (perception.IMG_W - gn.NET_W) // 2)
+        self.assertEqual(gn.CROP_Y0, (perception.IMG_H - gn.NET_H) // 2)
+
+    def test_safe_zone_adjust_matches_refine(self):
+        depth = np.full((perception.IMG_H, perception.IMG_W), 1.0, np.float32)
+        pr = {"mask": np.ones(depth.shape, bool), "pos": (0.50, 0.50, 0.15),
+              "yaw": 0.0, "length": 0.170}
+        spec = dg.TOOL_SPECS["scalpel"]
+        u, v = perception.IMG_W / 2.0, perception.IMG_H / 2.0
+        with mock.patch.object(dg, "_calib_samples", return_value=[]):
+            refined = dg._refine_network_candidate(u, v, 0.0, 0.01, depth, pr,
+                                                   "scalpel", spec)
+            raw = perception.backproject(np.array([u]), np.array([v]),
+                                         np.array([1.0]))[0]
+            expected, info = dg._safe_zone_adjust(
+                raw, pr, spec, "scalpel", depth, 0.5 * 0.170 - 0.020)
+        self.assertIsNotNone(refined)
+        np.testing.assert_allclose(refined["pos"], expected)
+        self.assertLessEqual(abs(expected[0] - 0.50), 0.5 * 0.170 - 0.020 + 1e-6)
+
+    def test_safe_zone_adjust_mirror_picks_narrow_side(self):
+        depth = np.ones((12, 12), np.float32)
+        pr = {"mask": np.ones((12, 12), bool), "pos": (0.50, 0.50, 0.15),
+              "yaw": 0.0, "length": 0.179}
+        spec = dg.TOOL_SPECS["hemostat"]
+        samples = [(0.2, 1.0), (0.5, 0.2), (0.8, 1.0)]
+        with mock.patch.object(dg, "_calib_samples", return_value=samples), \
+                mock.patch.object(dg, "_mask_local_width", side_effect=[0.020, 0.005]):
+            pos, info = dg._safe_zone_adjust(
+                np.array([0.50, 0.50, 0.15]), pr, spec, "hemostat", depth, 0.0695)
+        self.assertTrue(info["mirror"])
+        self.assertLess(info["calib_mm"], 0)
+        self.assertLess(pos[0], 0.50)
+
+    def test_registry_prompts_and_geometry_match(self):
+        from core import tool_registry
+        reg = tool_registry.REGISTRY
+        for c in reg.classes(True):
+            key = c["key"]
+            self.assertEqual(open_vocab._EN_PROMPTS[key],
+                             c.get("prompt_en") or f"a surgical {key}")
+            if key not in dg.TOOL_SPECS:
+                continue
+            for field in ("width", "height", "mass"):
+                self.assertAlmostEqual(c["geometry"][field],
+                                       dg.TOOL_SPECS[key][field], places=9)
 
 
 if __name__ == "__main__":

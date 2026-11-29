@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """抓取参数网络（GG-CNN 风格，CPU 可训练）
 
-输入：单通道归一化深度图 1x256x256（从 640x480 原图里裁剪工作区，不降采样）
+# 输入：单通道归一化深度图 1x256x256（从原图中心裁剪工作区，不降采样）
+#       原图分辨率由 config/camera.json 决定，裁剪窗口按中心自动推导。
 输出：4 通道
       q      抓取质量热图（0~1，峰值即推荐抓取点）
       cos2φ   工具长轴在"图像平面"里的方向（双角编码，避免 π 歧义）
@@ -27,9 +28,16 @@ from core import perception
 # 语言条件 embedding 维度（与 core.grasp_language.COND_DIM 一致）
 COND_DIM = 8
 # 网络输入 = 原图里的固定工作区裁剪（工具始终落在这块区域内），保持 1:1 分辨率，
-# 因为工具宽度只有 3mm~12mm，降采样后只剩 1~3 像素，定位会崩
-CROP_X0, CROP_Y0 = 192, 112
+# 因为工具宽度只有 3mm~12mm，降采样后只剩 1~3 像素，定位会崩。
+# 裁剪窗口按相机分辨率居中推导：640x480 -> (192,112)，与训练数据一致；
+# 换 848x480 / 1280x720 时自动居中，不再写死导致错位（精度需重训验证）。
 NET_W, NET_H = 256, 256
+if perception.IMG_W < NET_W or perception.IMG_H < NET_H:
+    raise RuntimeError(
+        f"相机分辨率 {perception.IMG_W}x{perception.IMG_H} 小于抓取网络输入 "
+        f"{NET_W}x{NET_H}，请修改 config/camera.json")
+CROP_X0 = max(0, (int(perception.IMG_W) - NET_W) // 2)
+CROP_Y0 = max(0, (int(perception.IMG_H) - NET_H) // 2)
 SCALE = 1                           # 网络像素 -> 原图像素的放大倍数
 DEPTH_MIN, DEPTH_MAX = 0.85, 1.20   # 深度归一化裁剪区间（米，覆盖桌面 0.90~1.15）
 WIDTH_MAX = 0.040                   # 宽度通道量纲上限（米）

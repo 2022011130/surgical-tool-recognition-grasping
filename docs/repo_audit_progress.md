@@ -103,3 +103,16 @@
 - **scalpel/hemostat 无回退实测**（出厂默认配置，`eval_policy.py --bc-only --seeds 20 --seed-base 0`，`GRASP_ALLOW_CONSTRAINT=0`）：scalpel **18/20**（败 4/8）、hemostat **16/20**（败 1/4/7/13），合计 34/40、平均抬升 93mm，**逐 seed 与 2026-11-28 参考完全一致，零回退**（日志 `ab_scalpel_hemostat_bc_0_19_shipped.log`）。此前"白名单仅 forceps + ratio 还原 → 不影响这两类"的推断已被实测证实。
 - **残留定性**：seed1 = 感知截断 + 物理顶滑双重残留，spec ≥19/20 目标仍达标；后续正解是物理/控制（减速下降、接触前预闭合、力伺服接近），而非感知回补。
 - **验证**：`python -m unittest discover -s tests` **136/136**；全仓 161 个 .py 文件 ast.parse 全过。文档同步 `forceps_fix/spec.md` 第 7 节、`CONFIG.md`、`code_structure.md`。perception **52/60 红色事实保留**，未因本次改动伪报为通过。
+
+### 2026-11-29 收尾：默认配置归位、健壮性与工程化修复
+
+> 本轮不追新成功率，只消除"代码与文档不一致 / 未验收默认值 / 可复现性"三类遗留。
+
+- **默认配置归位**：`BC_FORCE_CLOSE_STOP` / `BC_MISS_RETRY` / `BC_REACTIVE_T2` 由默认开改为 **默认关**。
+  依据：同口径 A/B 三项全开 19/20（败 seed14），全关 19/20（败 seed1），只是转移失败点，违反零回退约束（`logs/ab_forceps_bc.log`、`logs/ab_forceps_bc_revert.log`）。详见 `forceps_fix/spec.md` 第 8 节。
+- **健壮性**：补下降段高位/中间点 IK 无解退化（原先直接索引 None 会抛 TypeError 崩主流程）；抓取参数推断改用与掩码同帧的 `perception.last_depth()`，避免真机跨帧错位；抓取网络裁剪窗口由相机分辨率居中推导，不再写死 640×480。
+- **可维护性**：抽出 `_safe_zone_adjust` 统一"端部限位 + 标定重排 + 止血钳镜像选边"，主候选/次优候选不再各写一份；开放词汇英文提示词改由 `tools.json` 的 `prompt_en` 驱动。
+- **可复现性**：9 个 `.bat` 去掉 `C:\Users\HP\...` 硬编码，改为 `PYTHON_EXE` → 常见 conda 路径 → PATH 顺序探测；`requirements` 解释器要求写入 README；`docs/CONFIG.md` 补齐全部 24 个此前遗漏的环境变量（含本轮开关）。
+- **回归护栏**：新增 `TestRepoConsistency`（默认开关、启动器路径、CONFIG 覆盖、裁剪居中、限位/镜像几何、注册表提示词与几何一致性），单测 136 → **160**。
+- **验证**：`python -m unittest discover -s tests` **160/160**；无头端到端 scalpel seed1 `PURE_PHYSICAL`；forceps BC seed1 FAIL / seed14 SUCCESS（与出厂参考一致）。
+- **仍未解决（如实保留）**：forceps BC seed1 的物理顶滑残留；perception 52/60（8 项回退）；真机无 F/T 与真值，验收只能输出 UNVERIFIED；`config/calibration.json` 仍为 unfilled，真机链路待现场标定。

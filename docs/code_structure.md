@@ -114,7 +114,7 @@ core/perception.py
 
 | 检查 | 当前实测 | 证据 |
 |---|---|---|
-| `python -m unittest discover -s tests` | **153/153 通过**（含安全、布局、截断恢复、标定链 `TestCalibrationChain`、PiPER 迁移 `TestPiperSim`、无传感器判定 `TestSensorlessGrasp` 等） | [unittest 日志](../logs/repo_audit_20261129_004113/final_unittest.log) |
+| `python -m unittest discover -s tests` | **160/160 通过**（含安全、布局、截断恢复、标定链 `TestCalibrationChain`、PiPER 迁移 `TestPiperSim`、无传感器判定 `TestSensorlessGrasp`、仓库一致性 `TestRepoConsistency` 等） | [unittest 日志](../logs/repo_audit_20261129_final/unittest.log) |
 | 全仓 Python 静态语法检查 | **161 个 .py 文件 ast.parse 全过**（全仓遍历，含 core/scripts/tests；范围较此前 73 文件更全），未生成 pyc | [静态检查日志](../logs/repo_audit_20261129_004113/final_static_compile.log) |
 | 快速端到端 / 安全 / 标定自检 | **3/3 PURE_PHYSICAL；5/5；3/3** | [端到端](../logs/repo_audit_20261129_004113/final_diag_e2e.log)、[安全](../logs/repo_audit_20261129_004113/final_diag_safety.log)、[标定](../logs/repo_audit_20261129_004113/final_calibration_selftests.log) |
 | 无硬件监控台 / RealSense 离线入口 | **自检通过；`--help` 通过且未打开相机** | [监控台](../logs/repo_audit_20261129_004113/final_monitor_selftest.log)、[查看器](../logs/repo_audit_20261129_004113/final_rs_viewer_help.log) |
@@ -180,3 +180,13 @@ core/perception.py
 | 真实数据 | `real_data/camera/<SN>/` 保存现有快照；采集器输出可写 `real_data/dataset/`。 |
 | 运行与验证日志 | `real_data/logs/` 为真机日志；`logs/` 保存仿真回归、诊断、离线检查与仓库审计证据。 |
 | 非活跃归档 | `archive/`、`trial_run/`、`videos/`、`汇报材料/`；不作为当前 import 或启动路径。 |
+
+## 7. 已知技术债（有意保留，避免无回归验证的大重构）
+
+| 项 | 现状 | 拆分前置条件 |
+|---|---|---|
+| `demo_grasp.py::main()` | 约 1250 行 / 169 个分支；`_run_policy_rollout()` 约 580 行，含 30+ 环境开关。 | stdout 是机读契约（`eval_policy.py`、`diag_e2e.py`、回归脚本按 `[验收结果]` 正则解析），迁到 logging 前必须先统一结构化输出；拆分后需跑 perception 60 例 + rule/BC 各 60 例逐 seed 比对，才能确认零行为变化。 |
+| 环境变量 | 117 个，集中在 `demo_grasp.py` 与 `core/`；已由 `TestRepoConsistency` 强制与 `docs/CONFIG.md` 同步。 | 收敛为 dataclass 配置对象需同步改全部脚本入口，收益在可读性、不改变行为，留待独立重构。 |
+| 器械新增入口 | 类别/颜色/抓取段在 `config/tools.json`，仿真几何与物理在 `core/tool_model.py::TOOL_SPECS_B`；一致性由单测锁定。 | 将 `parts` 也移入注册表需要重训/重标定验证，属模型专项。 |
+
+> 以上三项不影响当前正确性；在缺少逐 seed 全量回归窗口时，优先保持行为冻结，而不是做无法验证的结构调整。

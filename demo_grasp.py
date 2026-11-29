@@ -199,9 +199,15 @@ POLICY_CLOSE_GRACE_STEPS = int(os.environ.get("POLICY_CLOSE_GRACE_STEPS", "80"))
 #        托架内的细杆身，夹爪下降时碰托架卡闭（gap≈18mm、零接触）→ 抓空。
 #        闭合后若双侧零接触，重开→抬升→把目标改回网络原始抓取点（手柄，规则
 #        成功落点）→ 重降重闭。仅在失败样本触发，对成功样本零影响（Pareto 安全）。
-# 两者均带环境开关，默认开；仅仿真路径生效（真机无 body id/接触真值，未验证）。
-BC_FORCE_CLOSE_STOP = os.environ.get("BC_FORCE_CLOSE_STOP", "1") != "0"
-BC_MISS_RETRY = os.environ.get("BC_MISS_RETRY", "1") != "0"
+# ⚠️ 默认关闭（BC_FORCE_CLOSE_STOP / BC_MISS_RETRY / BC_REACTIVE_T2 缺省 = "0"）。
+# 2026-11-29 同口径 A/B（forceps BC seeds 0–19，GRASP_ALLOW_CONSTRAINT=0）：
+#   Fix1+2+3 全开 → 19/20，败 seed14（seed1 修好，但 seed14 由 PASS→FAIL）
+#   全关（= 2026-11-28 参考）→ 19/20，败 seed1
+# 打开后只是把失败点从 seed1 换成 seed14，不满足"其余 19 粒零回退"硬约束，
+# 属未验收的实验改动，故默认 OFF；设对应 env=1 可复现实验。仅仿真路径生效
+# （真机无 body id/接触真值，未验证）。详见 docs/forceps_fix/spec.md 第 8 节。
+BC_FORCE_CLOSE_STOP = os.environ.get("BC_FORCE_CLOSE_STOP", "0") != "0"
+BC_MISS_RETRY = os.environ.get("BC_MISS_RETRY", "0") != "0"
 BC_RETRY_LIFT_M = float(os.environ.get("BC_RETRY_LIFT_MM", "30")) / 1000.0
 BC_RETRY_LIFT_STEPS = int(os.environ.get("BC_RETRY_LIFT_STEPS", "40"))
 # Fix3 延迟 T2：T2 沿轴拉回默认预先执行，但对 forceps BC seed1 会把可抓的手柄
@@ -209,7 +215,8 @@ BC_RETRY_LIFT_STEPS = int(os.environ.get("BC_RETRY_LIFT_STEPS", "40"))
 # 降）时才拉回：seed1 策略能直接下降到网络抓取点（手柄）→ 不拉回 → 干净
 # 抓取；seed13/14 停滞 → 拉回 → 兜底下降，行为不变。仅影响沿轴偏置 >10mm 的
 # 种子，对感知良好（偏置<10mm）的种子无影响。
-BC_REACTIVE_T2 = os.environ.get("BC_REACTIVE_T2", "1") != "0"
+# ⚠️ 默认关闭：与 Fix1/Fix2 一起 A/B 时导致 seed14 回退，详见上方说明。
+BC_REACTIVE_T2 = os.environ.get("BC_REACTIVE_T2", "0") != "0"
 # 专项变更范围白名单：Fix1/Fix3/Fix2 默认仅对 forceps 生效，把本次 seed1 顶滑
 # 修复的影响严格限制在 forceps BC，保证 scalpel/hemostat BC 由构造零回退。
 # scalpel/hemostat 的等价修复留作后续独立专项（spec 推荐按器械分开验证）。
@@ -291,6 +298,18 @@ def _mask_local_width(depth, pr, pos, half_along=0.004):
     cross = -dx[near] * ay + dy[near] * ax
     lo, hi = np.percentile(cross, [2, 98])
     return float(hi - lo)
+
+
+def _frame_depth():
+    """返回与最近一次检测（掩码）同帧的深度图，缺失时才重新采集。
+
+    掩码与深度必须同源：真机上若先检测、再等待/移动后重新 capture，
+    图像内容已变化，掩码会错位到背景或另一件器械。
+    """
+    depth = perception.last_depth()
+    if depth is None:
+        _, depth = perception.capture()
+    return depth
 
 
 def _centroid_diag(cls, pr, tool_id, spec):
@@ -1166,6 +1185,50 @@ def _make_calib_prior(pr, samples):
     return prior
 
 
+def _safe_zone_adjust(pos, pr, spec, tool_type, depth, half_safe):
+    """端部限位 + 物理标定重排 + 止血钳镜像选边。
+
+    network 主候选与次优候选共用同一套几何修正，避免两处各写一份后改漏。
+    只做位移、不打印；返回 (pos, info)，info 含
+    limit_mm / calib_mm / mirror / width_before / width_after，供调用方决定日志。
+    """
+    pos = np.array(pos, float, copy=True)
+    ax, ay = math.cos(pr["yaw"]), math.sin(pr["yaw"])
+    info = {"limit_mm": 0.0, "calib_mm": 0.0, "mirror": False,
+            "width_before": None, "width_after": None}
+    along = ((float(pos[0]) - float(pr["pos"][0])) * ax +
+             (float(pos[1]) - float(pr["pos"][1])) * ay)
+    if abs(along) > half_safe:
+        shift = math.copysign(half_safe - abs(along), along)
+        pos = np.array([pos[0] + shift * ax, pos[1] + shift * ay, pos[2]])
+        info["limit_mm"] = shift * 1000.0
+    samples = _calib_samples(tool_type)
+    if not samples:
+        return pos, info
+    along2 = ((float(pos[0]) - float(pr["pos"][0])) * ax +
+              (float(pos[1]) - float(pr["pos"][1])) * ay)
+    along3 = _calib_safe_shift(along2, float(pr["length"]), samples, half_safe)
+    delta = along3 - along2
+    if abs(delta) <= 0.001:
+        return pos, info
+    candidate = np.array([pos[0] + delta * ax, pos[1] + delta * ay, pos[2]])
+    if TOOL_MODEL == "b" and tool_type == "hemostat":
+        mirrored = np.array([pos[0] + (-along3 - along2) * ax,
+                             pos[1] + (-along3 - along2) * ay, pos[2]])
+        new_width = _mask_local_width(depth, pr, candidate)
+        mirror_width = _mask_local_width(depth, pr, mirrored)
+        info["width_before"], info["width_after"] = new_width, mirror_width
+        # 标定质量对 s 与 1-s 取镜像最小值，两个方向本应是等价候选；
+        # 用实际掩码宽度解决 PCA 反向 + 环柄偏置中位数造成的错误选边。
+        if (new_width is not None and mirror_width is not None and
+                new_width > mirror_width + float(spec["width"]) / 2):
+            candidate = mirrored
+            delta = -along3 - along2
+            info["mirror"] = True
+    info["calib_mm"] = delta * 1000.0
+    return candidate, info
+
+
 def _refine_network_candidate(u, v, yaw, w_net, depth, pr, tool_type, spec):
     """把网络原始候选（原图像素 + 世界 yaw）修正成可执行的抓取点：
     反投影取高度、端部限位、物理标定重排、厚度中心换算。"""
@@ -1176,34 +1239,8 @@ def _refine_network_candidate(u, v, yaw, w_net, depth, pr, tool_type, spec):
         return None
     zc = float(np.median(valid))
     pos = perception.backproject(np.array([u]), np.array([v]), np.array([zc]))[0]
-    # 端部安全限位：夹爪垫沿器械长轴约 20mm 宽，抓取点离端部太近时
-    # 下降会把器械端角顶飞（实测手术刀/止血钳各被推飞 15cm 以上）。
     half_safe = max(0.0, 0.5 * float(pr["length"]) - 0.020)
-    ax, ay = math.cos(pr["yaw"]), math.sin(pr["yaw"])
-    along = ((float(pos[0]) - float(pr["pos"][0])) * ax +
-             (float(pos[1]) - float(pr["pos"][1])) * ay)
-    if abs(along) > half_safe:
-        shift = math.copysign(half_safe - abs(along), along)
-        pos = np.array([pos[0] + shift * ax, pos[1] + shift * ay, pos[2]])
-    samples = _calib_samples(tool_type)
-    if samples:
-        along2 = ((float(pos[0]) - float(pr["pos"][0])) * ax +
-                  (float(pos[1]) - float(pr["pos"][1])) * ay)
-        along3 = _calib_safe_shift(along2, float(pr["length"]), samples, half_safe)
-        if abs(along3 - along2) > 0.001:
-            candidate = np.array([pos[0] + (along3 - along2) * ax,
-                                  pos[1] + (along3 - along2) * ay, pos[2]])
-            if TOOL_MODEL == "b" and tool_type == "hemostat":
-                mirrored = np.array([pos[0] + (-along3 - along2) * ax,
-                                     pos[1] + (-along3 - along2) * ay, pos[2]])
-                new_width = _mask_local_width(depth, pr, candidate)
-                mirror_width = _mask_local_width(depth, pr, mirrored)
-                # 标定质量对 s 与 1-s 取镜像最小值，两个方向本应是等价候选；
-                # 用实际掩码宽度解决 PCA 反向 + 环柄偏置中位数造成的错误选边。
-                if (new_width is not None and mirror_width is not None and
-                        new_width > mirror_width + float(spec["width"]) / 2):
-                    candidate = mirrored
-            pos = candidate
+    pos, _ = _safe_zone_adjust(pos, pr, spec, tool_type, depth, half_safe)
     return dict(u=u, v=v, yaw=float(yaw), w=float(w_net),
                 pos=pos, z_center=float(pos[2]) - spec["height"] / 2.0)
 
@@ -1228,7 +1265,7 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
         # 取最接近标称钳杆宽的最长连续段中点作为抓取点（手术刀/镊子宽度
         # 均匀，中点即质心，不会移动；不读真值，真机同样适用）。
         if pr.get("mask") is not None and os.environ.get("PERCEPTION_NO_SHAFT_SHIFT") != "1":
-            _, depth = perception.capture()
+            depth = _frame_depth()
             tgt = _perception_shaft_target(pr, depth, spec)
             if tgt is not None and abs(tgt[2]) > 0.005:
                 gx, gy = float(tgt[0]), float(tgt[1])
@@ -1247,7 +1284,7 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
         if pr is None or pr.get("mask") is None:
             raise RuntimeError(f"视觉未识别到 {spec['name_cn']}")
         from core import grasp_net
-        _, depth = perception.capture()
+        depth = _frame_depth()
         # 标定质量表直接乘进质量热图：坏区在 argmax 阶段就被压掉，
         # 而不是先选出坏点再事后沿长轴位移。
         prior = _make_calib_prior(pr, _calib_samples(tool_type))
@@ -1270,43 +1307,22 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
         # 限位/标定前的原始候选位置：截断恢复用它判向（后续位移会把点拉回质心附近，
         # 丢失方向信号）。
         _raw_netpick_xy = (float(pos[0]), float(pos[1]))
-        # 端部安全限位：夹爪垫沿器械长轴约 20mm 宽，抓取点离端部太近时
-        # 下降会把器械端角顶飞（实测手术刀/止血钳各被推飞 15cm 以上）。
-        # 用视觉掩码的质心/长轴/长度把点沿长轴收回中段，横向偏移保持不变。
+        # 端部安全限位 + 物理标定重排 + 止血钳镜像选边（与次优候选用同一套实现）：
+        # 夹爪垫沿器械长轴约 20mm 宽，抓取点离端部太近时下降会把器械端角顶飞；
+        # 环柄区（质量 0.1~0.4）宽度达 36mm，比夹爪开口还宽，网络峰值落进去会把
+        # 器械顶飞，改用标定表里两个方向都安全的区间。横向偏移保持不变。
         half_safe = max(0.0, 0.5 * float(pr["length"]) - 0.020)
-        ax, ay = math.cos(pr["yaw"]), math.sin(pr["yaw"])
-        dx = float(pos[0]) - float(pr["pos"][0])
-        dy = float(pos[1]) - float(pr["pos"][1])
-        along = dx * ax + dy * ay
-        if abs(along) > half_safe:
-            shift = math.copysign(half_safe - abs(along), along)
-            pos = np.array([pos[0] + shift * ax, pos[1] + shift * ay, pos[2]])
-            print(f"  [限位] 抓取点距端部过近，沿长轴回移 {abs(shift) * 1000:.0f}mm")
-        # 物理标定重排：环柄区（质量 0.1~0.4）宽度达 36mm，比夹爪开口还宽，
-        # 网络峰值落进去会把器械顶飞；改用标定表里两个方向都安全的区间
-        samples = _calib_samples(tool_type)
-        if samples:
-            along2 = ((float(pos[0]) - float(pr["pos"][0])) * ax +
-                      (float(pos[1]) - float(pr["pos"][1])) * ay)
-            along3 = _calib_safe_shift(along2, float(pr["length"]), samples, half_safe)
-            if abs(along3 - along2) > 0.001:
-                candidate = np.array([pos[0] + (along3 - along2) * ax,
-                                      pos[1] + (along3 - along2) * ay, pos[2]])
-                if TOOL_MODEL == "b" and tool_type == "hemostat":
-                    mirrored = np.array([pos[0] + (-along3 - along2) * ax,
-                                         pos[1] + (-along3 - along2) * ay, pos[2]])
-                    new_width = _mask_local_width(depth, pr, candidate)
-                    mirror_width = _mask_local_width(depth, pr, mirrored)
-                    # 标定质量对 s 与 1-s 取镜像最小值，两个方向本应是等价候选；
-                    # 用实际掩码宽度解决 PCA 反向 + 环柄偏置中位数造成的错误选边。
-                    if (new_width is not None and mirror_width is not None and
-                            new_width > mirror_width + float(spec["width"]) / 2):
-                        candidate = mirrored
-                        along3 = -along3
-                        print(f"  [标定] 正向落到宽部件，改用镜像 "
-                              f"(局部宽度 {new_width*1000:.1f} -> {mirror_width*1000:.1f}mm)")
-                pos = candidate
-                print(f"  [标定] 该处物理质量偏低，沿长轴重选 {1000 * (along3 - along2):+.0f}mm")
+        pos, _zone = _safe_zone_adjust(pos, pr, spec, tool_type, depth, half_safe)
+        if abs(_zone["limit_mm"]) > 1e-6:
+            print(f"  [限位] 抓取点距端部过近，沿长轴回移 "
+                  f"{abs(_zone['limit_mm']):.0f}mm")
+        if _zone["mirror"]:
+            print(f"  [标定] 正向落到宽部件，改用镜像 "
+                  f"(局部宽度 {_zone['width_before']*1000:.1f} -> "
+                  f"{_zone['width_after']*1000:.1f}mm)")
+        if abs(_zone["calib_mm"]) > 1e-6:
+            print(f"  [标定] 该处物理质量偏低，沿长轴重选 "
+                  f"{_zone['calib_mm']:+.0f}mm")
         # 语言条件：沿长轴把最终抓取点对齐到指令要求的位置
         if conditioning is not None and conditioning.along_target is not None:
             pos = np.array(grasp_language.shift_toward(
@@ -2980,6 +2996,15 @@ def main():
                 ee_mid = [tc_now[0] - pad_offset[0], tc_now[1] - pad_offset[1], mid_pad_z - pad_offset[2]]
                 j_high = ik_solve_simple(robot, ee_high, grasp_orn)
                 j_mid = ik_solve_simple(robot, ee_mid, grasp_orn)
+                # IK 在远端工作空间边界可能无解；此处不能直接索引 None（会抛
+                # TypeError 逃出 RuntimeError 兜底，导致进程崩溃）。退化为：
+                # 高位无解→沿用已成功的趋近关节；中间点无解→跳过中间段。
+                if j_high is None:
+                    j_high = list(j_approach)
+                    print("  [警告] 高位下降 IK 无解，沿用趋近关节继续")
+                if j_mid is None:
+                    j_mid = list(j_high)
+                    print("  [警告] 中间点 IK 无解，跳过中间段")
                 descent_debug_state = {"seen": set(), "contacted": False}
                 half_steps = GRASP_STEPS // 2
                 for step in range(half_steps + 1):

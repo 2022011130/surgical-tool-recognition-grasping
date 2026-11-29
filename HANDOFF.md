@@ -12,6 +12,7 @@
 | [docs/FILES.md](docs/FILES.md) | 文件职责和脚本分类 |
 | [docs/code_structure.md](docs/code_structure.md) | 代码架构与主链路 |
 | [仓库整理进度](docs/repo_audit_progress.md) | 本次整理的实际时间、移动/清理记录与回归结果 |
+| [结果口径](docs/results.md) | 当前出厂配置与全部实测数字的单一事实源（历史数字以此为准） |
 
 ## 历史证据
 

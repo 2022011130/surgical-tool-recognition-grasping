@@ -6,6 +6,11 @@
 
 - Python 3.10（实测 3.10.22，conda 环境 `pybullet310`）
 - 依赖见 `requirements.txt`：`pip install -r requirements.txt`
+- **必须使用项目环境的解释器**：本文所有 `python` 命令均指
+  `C:\Users\<你>\Miniconda3\envs\pybullet310\python.exe`。系统 PATH 里的
+  `python` 通常缺 `cv2`/`torch`/`pybullet`，直接跑会报 `No module named 'cv2'`。
+  可用 `conda activate pybullet310`，或设置 `PYTHON_EXE` 指向该解释器
+  （`launch/*.bat` 会按 `PYTHON_EXE` → 常见 conda 路径 → PATH 顺序自动探测）。
 - 训练与推理都在 CPU 上完成，无需 GPU
 - `python-can` 用于 PiPER CAN 通信；`pyrealsense2` 仅实时 RealSense 功能需要，未包含在主依赖中；CLIP / Grounding DINO 是开放词汇可选后端，默认规则后端无额外依赖
 - GUI 功能需要桌面 Tkinter / PyBullet GUI 与显示环境；`AUTO_GRASP=1` 或 `DEMO_DIRECT=1` 时用 `DIRECT` 模式，无显示器也可跑；
@@ -68,7 +73,7 @@ pybullet_ur5_robotiq/
 │       ├── piper_home.py              真机归位工具（需单独授权，不在仿真测试中运行）
 │       └── piper_*.py                 PiPER CAN / 关节 / 夹爪调试工具
 ├── scripts/launcher_hub.py    统一启动枢纽（只负责启动，不替代安全确认）
-├── tests/test_smoke.py        冒烟与布局契约测试（当前 153 项）
+├── tests/test_smoke.py        冒烟与布局契约测试（当前 160 项）
 ├── config/camera.json         相机参数配置
 ├── data/                      数据集、权重、标定表
 ├── urdf/  meshes/             机器人模型
@@ -83,8 +88,13 @@ pybullet_ur5_robotiq/
 每个文件的详细职责、依赖关系与所读环境变量见 [docs/FILES.md](docs/FILES.md)；
 全部环境变量与相机配置字段见 [docs/CONFIG.md](docs/CONFIG.md)。
 
+体积说明：`data/`（约 760MB：数据集、权重、示教）、`logs/`、`videos/`、`archive/`
+与 `real_data/camera|logs/` 均被 `.gitignore` 排除，不随仓库分发。克隆后要跑抓取，
+至少需要 `data/grasp_net/*.pt`、`data/seg_net/*.pt`、`data/policies/*.pt` 与
+`data/grasp_quality_calib_b.json`（按上文训练/标定命令重建，或从归档恢复）；其余日志与视频可随时清理。
+
 文档导航：[当前交接索引](HANDOFF.md) · [PiPER 真机总账](docs/piper_real_robot_handoff.md) ·
-[架构](docs/code_structure.md) · [整理与回归实时进度](docs/repo_audit_progress.md)。
+[结果口径](docs/results.md) · [架构](docs/code_structure.md) · [整理与回归实时进度](docs/repo_audit_progress.md)。
 历史快照、事故记录和已完成的 Forceps 专项修复均已分类到 `docs/handoffs/`、
 `docs/incidents/`、`docs/forceps_fix/`，正文保留其发生日期，不与当前状态混写。
 
@@ -103,7 +113,7 @@ Windows 下也可直接双击 `run_demo.bat`。
 ## 验收与测试
 
 ```powershell
-# 冒烟测试：153 项数学 / 接口 / 目录与硬件安全契约
+# 冒烟测试：160 项数学 / 接口 / 目录与硬件安全契约
 python -m unittest discover -s tests -v
 
 # 端到端验收：三类器械各 6 次，只认纯物理抓取（禁用兜底约束）
@@ -143,7 +153,7 @@ python scripts/sim/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,for
 
 | 检查 | 结果 |
 |---|---|
-| 冒烟与布局契约测试 | **153/153 通过** |
+| 冒烟与布局契约测试 | **160/160 通过** |
 | 静态语法 / 快速端到端 / 安全 / 标定自检 | **73 文件通过；3/3 PURE_PHYSICAL；5/5；3/3** |
 | 多种子回归（perception，seeds 1-20 × 3 器械，并行 4 路） | **本次 52/60**；scalpel 20/20、hemostat 13/20、forceps 19/20 |
 | perception 新旧算法差异 | 相对 2026-11-27 旧算法基线 60/60，有 **8 项 OK→FAIL**；不是同算法版本的“全部通过”，详见[整理进度](docs/repo_audit_progress.md) |
@@ -156,6 +166,12 @@ python scripts/sim/grasp_seed_sweep.py --seeds 1-20 --tools scalpel,hemostat,for
 2026-11-28 Forceps 专项修复的参考结果为 rule **59/60**、BC **53/60**：
 forceps 20/20 与 19/20，scalpel 20/20 与 18/20，hemostat 19/20 与 16/20。
 本次逐 seed 复测结果单独记录在进度页，已知失败不会被不同矩阵的成功数掩盖。
+
+> 结果口径：forceps 控制侧实验开关 `BC_FORCE_CLOSE_STOP` / `BC_MISS_RETRY` /
+> `BC_REACTIVE_T2` **默认关闭**（同开只是把失败点从 seed1 移到 seed14，未通过
+> 零回退约束），故 forceps BC 出厂为 **19/20（败 seed1）**。A/B 证据见
+> [forceps 专项第 8 节](docs/forceps_fix/spec.md)。真机后端无 F/T 与抓取真值，
+> 验收只会输出 **UNVERIFIED**，不会把"无法确认抬起"计为成功。
 
 > 注：`diag_safety` 的“异常接触力硬停机”依赖抓取时夹爪与桌面发生碰撞，
 > 因此该 case 固定 `GRASP_SEED=3`。夹持软限幅用例会隔离非目标接触阈值，
@@ -298,6 +314,8 @@ python scripts/real/offline_infer.py --rgb frame.png --depth depth.npy --camera 
 - 仿真侧已实现虚拟六维 F/T、力控闭合与力阈值安全层（默认关闭）；真机 F/T 尚未接入，
   夹持反馈只有夹爪扭矩/开度。
 - 抓取为主链开环执行（仅在失败时换点或重抓）。
+- 真机后端 `contact_sides()` 恒为空、无末端真值，抓取结果只能判 UNVERIFIED；
+  真机"成功"需等 F/T 或视觉位姿闭环接入后再定义。
 - 金属色域（无鲜亮色标）下分割网络定位不可靠：金属反光与深度空洞使掩膜碎裂，
   PCA 中心沿轴偏移 35~66mm，暂不可投产。诊断结论：主要误差来自**镊子/止血钳形状混淆**
   （两者在 256×256 下轮廓差异只有环柄，镊子 22% 像素被判成止血钳）和**器械靠得近时

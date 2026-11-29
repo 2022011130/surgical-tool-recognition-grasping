@@ -191,6 +191,18 @@ def _cam_basis():
     return eye, right, up, fwd
 
 
+_LAST_DEPTH = None
+
+
+def last_depth():
+    """最近一次 capture() 返回的深度图（与同帧 RGB/掩码对齐），未采集时为 None。
+
+    只读视图：调用方不得原地修改。抓取参数推断优先用它，避免"掩码来自 A 帧、
+    深度取自 B 帧"的跨帧错位（真机相机/机械臂移动时尤其明显）。
+    """
+    return _LAST_DEPTH
+
+
 def capture():
     """返回 (rgb[H,W,3] uint8, depth_linear[H,W] float 米)。
 
@@ -199,8 +211,11 @@ def capture():
     SIM_DOMAIN_RAND=1 时（默认关闭）再叠加真机成像差异。
     调用 set_source() 后改为读真实相机，此时返回值直接来自相机，不做域随机化。
     """
+    global _LAST_DEPTH
     if _REAL_SOURCE is not None:
-        return _REAL_SOURCE()
+        rgb, depth = _REAL_SOURCE()
+        _LAST_DEPTH = depth
+        return rgb, depth
     view = p.computeViewMatrix(CAM_EYE, CAM_TARGET, CAM_UP)
     proj = p.computeProjectionMatrixFOV(FOV_Y, IMG_W / IMG_H, NEAR, FAR)
     _, _, rgb, dep, _ = p.getCameraImage(IMG_W, IMG_H, view, proj,
@@ -210,6 +225,7 @@ def capture():
     lin = FAR * NEAR / (FAR - (FAR - NEAR) * dep)
     if DOMAIN_RAND:
         rgb, lin = domain_randomize(rgb, lin, _domain_rng())
+    _LAST_DEPTH = lin
     return rgb, lin
 
 

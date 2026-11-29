@@ -103,11 +103,29 @@ def resolve_query(text):
 
 # CLIP / Grounding DINO 的文本编码器以英文为主：把中文指代翻成英文提示词，
 # 既保留类别信息，也保留"带环/细长/颜色"等属性。
-_EN_PROMPTS = {
+# 提示词以 config/tools.json 的 prompt_en 为准（新增器械不必改这里），
+# 缺字段时回退到手术器械类别名。
+_EN_PROMPTS_FALLBACK = {
     "scalpel": "a surgical scalpel with a long handle",
     "hemostat": "a surgical hemostat clamp with ring handles",
     "forceps": "surgical forceps tweezers",
 }
+
+
+def _load_en_prompts():
+    prompts = dict(_EN_PROMPTS_FALLBACK)
+    try:
+        from core.tool_registry import REGISTRY
+        for c in REGISTRY.classes(True):
+            p = c.get("prompt_en")
+            if p:
+                prompts[c["key"]] = p
+    except Exception:
+        pass
+    return prompts
+
+
+_EN_PROMPTS = _load_en_prompts()
 _EN_ATTRS = {
     "ring": "finger ring handles",
     "long": "long and thin",
@@ -124,7 +142,7 @@ _EN_ATTRS = {
 def english_prompt(text):
     """中文/英文指代 -> 英文提示词（给 CLIP / Grounding DINO 用）。"""
     key, attrs = resolve_query(text)
-    parts = [_EN_PROMPTS.get(key, text or "surgical instrument")]
+    parts = [_EN_PROMPTS.get(key) or f"a surgical {key}"]
     extra = [_EN_ATTRS[a] for a in sorted(attrs) if a in _EN_ATTRS]
     if extra:
         parts.append(" ".join(extra))
