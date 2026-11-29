@@ -37,11 +37,21 @@ forceps seed1 为"感知截断 + 下降顶滑"双重残留；三项控制实验�
 不满足"其余 19 粒零回退"，故不作为默认配置。证据与结论见
 [forceps 专项第 7/8 节](forceps_fix/spec.md)。
 
+**2026-11-29 收尾重构后复核（BC，seeds 0–19）**：forceps **19/20**（败 1）、scalpel
+**18/20**（败 4/8）、hemostat **16/20**（败 1/4/7/13），合计 **53/60**，失败 seed 与上表
+逐项一致（`logs/regression_bc_forceps.log` 等）。
+
 ## 感知回归（perception 管线）
 
 `seeds 1–20 × 3 器械` 共 60 例：**52/60**（scalpel 20/20、hemostat 13/20、forceps 19/20）。
 相对 2026-11-27 旧算法基线 60/60 存在 **8 项 OK→FAIL**，是当前保留的红色事实，
 不作为"全部通过"对外表述。详见 [整理进度](repo_audit_progress.md)。
+
+**2026-11-29 收尾重构后全量复核（rule，seeds 1–20 × 3 器械）**：本次 **52/60**
+（scalpel 20/20、hemostat 13/20、forceps 19/20），与 2026-11-29 基线
+`logs/repo_audit_20261129_004113/perception_sweep/summary.json` **逐项完全一致（差 +0，
+无 OK→FAIL / FAIL→OK）**。证据：`logs/sweep_perception_20261129_161902/summary.json`、
+`logs/regression_rule_default.log`。说明本轮 `_safe_zone_adjust` 去重与同帧深度改动零行为漂移。
 
 ## 真机
 

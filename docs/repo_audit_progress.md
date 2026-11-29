@@ -115,4 +115,5 @@
 - **可复现性**：9 个 `.bat` 去掉 `C:\Users\HP\...` 硬编码，改为 `PYTHON_EXE` → 常见 conda 路径 → PATH 顺序探测；`requirements` 解释器要求写入 README；`docs/CONFIG.md` 补齐全部 24 个此前遗漏的环境变量（含本轮开关）。
 - **回归护栏**：新增 `TestRepoConsistency`（默认开关、启动器路径、CONFIG 覆盖、裁剪居中、限位/镜像几何、注册表提示词与几何一致性），单测 136 → **160**。
 - **验证**：`python -m unittest discover -s tests` **160/160**；无头端到端 scalpel seed1 `PURE_PHYSICAL`；forceps BC seed1 FAIL / seed14 SUCCESS（与出厂参考一致）。
+- **重构零漂移复核（2026-11-29 收尾）**：rule 链路 `seeds 1–20 × 3 器械` 本次 **52/60**，与 2026-11-29 perception 基线逐项一致（差 +0，无 OK→FAIL；`logs/sweep_perception_20261129_161902/summary.json`）；BC 链路 `seeds 0–19` 合计 **53/60**，失败集合 forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}，与基线逐 seed 一致（`logs/regression_bc_*.log`）。
 - **仍未解决（如实保留）**：forceps BC seed1 的物理顶滑残留；perception 52/60（8 项回退）；真机无 F/T 与真值，验收只能输出 UNVERIFIED；`config/calibration.json` 仍为 unfilled，真机链路待现场标定。
