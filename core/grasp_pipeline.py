@@ -487,9 +487,6 @@ def run(host, st, ui, robot, init_pose, cmd):
         pad_cur = host.get_gripper_pad_midpoint(robot)
         pad_offset_lift = pad_cur - ee_cur
         # 竖直抬起：直接在当前位置正上方，不需读工具真值
-        lift_ee = [pad_cur[0] - pad_offset_lift[0],
-                   pad_cur[1] - pad_offset_lift[1],
-                   host.LIFT_HEIGHT - pad_offset_lift[2]]
         # 抬升不要求保持抓取朝向（器械已夹住），姿态容差放宽到 20°。
         # 远端器械在高处常超出工作空间（实测 x≈0.70 处 z≥0.30 即无解），
         # 因此按"原地抬升 → 降低高度 → 向基座回收"依次找可达目标，
@@ -777,7 +774,7 @@ def run(host, st, ui, robot, init_pose, cmd):
                 ui.update_status_text(f"已停止: {tool_spec['name_cn']}", [0.8, 0.5, 0])
             else:
                 print(f"  ❌ 抓取失败，工具中心 z={pos_desc}  方式={mode}")
-                ui.dialog.set_status(f"❌ 抓取失败")
+                ui.dialog.set_status("❌ 抓取失败")
                 ui.update_status_text(f"❌ 失败: {tool_spec['name_cn']}", [0.8, 0, 0])
                 host._record_failure(gp, tool_type, "打滑" if final_slipped else "未抬起")
         if backend_now.is_stopped():

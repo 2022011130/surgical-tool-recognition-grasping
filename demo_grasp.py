@@ -27,7 +27,6 @@ from types import SimpleNamespace
 
 from core.robot import UR5Robotiq85, UR5Robotiq140, _make_gripper
 from core import backend as backend_mod
-from core import force_control
 from core import force_sensor
 from core import grasp_language
 from core import imitation
@@ -1967,14 +1966,14 @@ def main():
                    if cur else cur)
         print(f"\n  [真机启动] 当前关节(°) = {cur_txt}")
         print(f"  [真机启动] 夹爪开度 = {state.gripper_mm}mm  扭矩 = {state.gripper_torque}N·m")
-        print(f"  [真机启动] 保持当前姿态，等你发指令才动")
+        print("  [真机启动] 保持当前姿态，等你发指令才动")
         # 真机启动后立刻做一次视觉感知（真实相机 -> PERCEIVED）
         real_cam = start_real_camera()
         tools = perceive_real_scene()
         if tools:
             print(f"  [真机启动] 视觉识别到: {list(tools.keys())}")
         else:
-            print(f"  [真机启动] 视觉暂未识别到器械（相机对准工作台后重试）")
+            print("  [真机启动] 视觉暂未识别到器械（相机对准工作台后重试）")
     else:
         # ---- 仿真模式：原来的自动初始化流程 ----
         # 先收臂再拍照（避免手臂挡相机）
@@ -2008,12 +2007,10 @@ def main():
 
     # 调试文字ID
     coord_text_ids = {}
-    target_text_id = None
     status_text_id = None
 
     def update_coord_display():
         """更新所有工具的实时坐标显示"""
-        nonlocal coord_text_ids, target_text_id, status_text_id
         # 清除旧的坐标文字
         for tid in list(coord_text_ids.values()):
             p.removeUserDebugItem(tid)
@@ -2184,7 +2181,7 @@ def main():
                     elif _action == "grasp":
                         _target = dialog_cmd.get("target")
                         # 白名单：注册表启用的器械 key + 仿真 TOOL_SPECS 里有
-                        _valid_keys = tool_registry.REGISTRY.enabled_keys()
+                        _valid_keys = _tr.REGISTRY.enabled_keys()
                         if _target in _valid_keys and _target in TOOL_SPECS:
                             st.target_tool_type = _target
                             _count = dialog_cmd.get("count", 1)
@@ -2197,7 +2194,7 @@ def main():
                             cmd = _target
                         else:
                             print(f"  [VLA] 目标工具未知：{dialog_cmd}")
-                            dialog.set_status(f"未知工具")
+                            dialog.set_status("未知工具")
                             cmd = None
                     else:
                         # 未知工具 / 属性指代（"那个带环的钳子"）→ 开放词汇定位
@@ -2222,7 +2219,7 @@ def main():
                             cmd = _best
                         else:
                             print(f"  [VLA] 意图未识别：{dialog_cmd}")
-                            dialog.set_status(f"未识别")
+                            dialog.set_status("未识别")
                             cmd = None
                 elif dialog_cmd == "reset":
                     _ACTIVE_CONDITION = _ENV_CONDITION
@@ -2242,7 +2239,7 @@ def main():
                         _intent = vla.parse_command(dialog_cmd)
                         if _intent.get("action") == "grasp":
                             _target = _intent.get("target")
-                            _valid_keys = tool_registry.REGISTRY.enabled_keys()
+                            _valid_keys = _tr.REGISTRY.enabled_keys()
                             if _target and _target in _valid_keys and _target in TOOL_SPECS:
                                 st.target_tool_type = _target
                                 _ACTIVE_CONDITION = grasp_language.parse(dialog_cmd)
@@ -2265,8 +2262,8 @@ def main():
                     if st.tools:
                         print(f"  [真机重置] 视觉识别到: {list(st.tools.keys())}")
                     else:
-                        print(f"  [真机重置] 视觉暂未识别到器械")
-                    print(f"  [真机重置] 机械臂保持当前姿态（不动）")
+                        print("  [真机重置] 视觉暂未识别到器械")
+                    print("  [真机重置] 机械臂保持当前姿态（不动）")
                 else:
                     # ---- 仿真模式 reset：原来的流程 ----
                     # 移除旧工具与托架

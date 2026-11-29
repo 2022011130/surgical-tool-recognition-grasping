@@ -1844,6 +1844,21 @@ class TestRepoConsistency(unittest.TestCase):
             dg._CURRENT_GRASP_TOOL = old_tool
             dg._CURRENT_GRASP_SOURCE = old_src
 
+    def test_main_has_no_undefined_registry_alias(self):
+        """main 的 VLA 白名单必须走已导入的 _tr，不能再裸用 tool_registry。
+
+        2026-11-29 修：循环里导入的是 `from core import tool_registry as _tr`，
+        但两处 `_valid_keys` 写成裸 `tool_registry.REGISTRY...`，一旦走到 VLA 抓取
+        意图就 NameError（headless 自动抓取回归覆盖不到该分支）。
+        """
+        with open(self._root("demo_grasp.py"), "r", encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        main = next(n for n in tree.body
+                    if isinstance(n, ast.FunctionDef) and n.name == "main")
+        bare = [n for n in ast.walk(main)
+                if isinstance(n, ast.Name) and n.id == "tool_registry"]
+        self.assertEqual(bare, [])
+
     def test_launchers_have_no_personal_path(self):
         bats = [self._root("run_demo.bat")]
         launch_dir = self._root("launch")

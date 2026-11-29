@@ -123,7 +123,6 @@ def run(host, robot, tools, init_pose):
     _spa_default = max(1, int(_stride)) if _stride else 8
     task_spa = max(1, int(os.environ.get("POLICY_TASK_STEPS_PER_ACTION",
                                          str(_spa_default))))
-    task_target_ee = None
     task_target_eul = None
     task_base_ee = np.zeros(3, np.float64)
     task_dpos = np.zeros(3, np.float64)
@@ -232,7 +231,6 @@ def run(host, robot, tools, init_pose):
                         dpos = dpos * (task_dpos_max / nrm)
                 task_base_ee = np.asarray(obs.ee_pos, np.float64).copy()
                 task_dpos = np.asarray(dpos, np.float64)
-                task_target_ee = task_base_ee + task_dpos
                 ce = list(p.getEulerFromQuaternion(obs.ee_quat))
                 if not task_fix_orient:
                     ce[2] = ce[2] + dyaw
