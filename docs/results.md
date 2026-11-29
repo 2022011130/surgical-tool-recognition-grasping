@@ -20,7 +20,7 @@
 
 | 检查 | 当前结果 | 证据 |
 |---|---|---|
-| 冒烟 / 契约测试 | **160/160** | [unittest 日志](../logs/repo_audit_20261129_final/unittest.log) |
+| 冒烟 / 契约测试 | **161/161** | [unittest 日志](../logs/unittest_perception_fix.log) |
 | 快速端到端（scalpel seed1，无头） | **PURE_PHYSICAL** | `logs/verify_after_fix.log` |
 | 安全层验收 | **5/5**（2026-11-29 历史复测） | `logs/repo_audit_20261129_004113/` |
 | 标定链自检 | **3/3** | 同上 |
