@@ -81,7 +81,8 @@ RGB-D 采集 → 器械分割（颜色 / 网络）→ 位姿估计（PCA + 深�
 6. **当前学习方式**：抓取/分割网络是仿真监督学习；示教学习（BC / 任务空间 BC / DAgger）
    作为替换规则原语的基线。2026-11-28 固定 seeds 0–19 专项参考为 rule **59/60**、BC **53/60**；
    该矩阵与 perception seeds 1–20 不混算。perception 的 **60/60** 是 2026-11-27 旧算法基线，
-   2026-11-29 本次复测为 **52/60**（8 项 OK→FAIL），详见 `docs/repo_audit_progress.md`。
+   2026-11-29 定位并由"来源+器械"定向关闭三项后加启发式修复至 **59/60**（仅 hemostat
+   seed14 顶滑残留），详见 `docs/results.md` 与 `docs/repo_audit_progress.md`。
 
 ---
 

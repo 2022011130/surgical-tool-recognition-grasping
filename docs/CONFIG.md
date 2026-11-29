@@ -27,12 +27,14 @@
 | `FORCE_CLOSE_MIN` | `0.5` | 浮点（N） | 力闭合法向力阈值；调大用于强制触发换点重试 |
 | `FORCE_TARGET_N` | `6` | 浮点（N） | 力控闭合目标夹持力；达到目标即停止夹紧，并在抬升/保持阶段维持该力。`0`=关闭力控、按原几何轨迹闭合（过度闭合会挤飞轻质扁平器械，如手术刀） |
 | `FORCE_TARGET_MAX_N` | `0` | 浮点（N） | 滑移时允许上调的夹持力上限；`0`=自动取 目标×1.5 与 目标+5N 的较大值 |
-| `FORCE_TARGET_FORCEPS_N` | `12` | 浮点（N） | **forceps 专属**力控目标夹持力（覆盖全局 `FORCE_TARGET_N`，scalpel/hemostat 不受影响）。6N 握不住 seed8、15N 过夹挤翻 seed18，12N 为甜区；env 用于扫力调参 |
-| `ALONG_AXIS_GUARD` | `1` | `0` / `1` | 夹持点沿轴偏差守卫（本轮新增）：闭合后若抓取点沿工具长轴偏离中线超死区，则把抓取点拉回中线再抬升。`0`=关闭对照 |
+| `FORCE_TARGET_FORCEPS_N` | `0` | 浮点（N） | **forceps 专属**力控目标夹持力（覆盖全局 `FORCE_TARGET_N`）。`0`=关闭力控（默认）：2026-11-29 实测 perception seeds 1–20 与 network 规则链路 seeds 0–19 均 20/20；设 `12` 会在 forceps seed14 提前停止闭合、单侧接触后打滑（19/20）。保留 env 用于复现旧实验 |
+| `HEIGHT_ALIGN` | `1` | `0` / `1` | 下降末端闭环高度对齐（本轮新增）：用实测垫中心补回低位 IK 的数 mm 高度残差，避免垫片偏高夹到器械上缘（seed201 手术刀顶滑）。`0`=关闭对照。perception 源 + `PERCEPTION_LEGACY_TOOLS` 器械自动跳过 |
+| `ALONG_AXIS_GUARD` | `1` | `0` / `1` | 夹持点沿轴偏差守卫（本轮新增）：闭合后若抓取点沿工具长轴偏离中线超死区，则把抓取点拉回中线再抬升。`0`=关闭对照。perception 源 + `PERCEPTION_LEGACY_TOOLS` 器械自动跳过 |
 | `ALONG_AXIS_GUARD_MM` | `15` | 浮点（mm） | rule 管线守卫死区；沿轴偏差 > 此值才修正。rule 力控容忍 10–15mm 偏置，留偏置抓薄臂更稳 |
 | `ALONG_AXIS_GUARD_MM_BC` | `10` | 浮点（mm） | BC rollout 守卫死区；BC 对位精度低，取更敏感的 10mm（仅对 `ALONG_AXIS_GUARD_BC_TOOLS` 中的器械生效） |
 | `ALONG_AXIS_GUARD_MAX_MM` | `50` | 浮点（mm） | 守卫修正上限；偏差 > 此值跳过（避免硬拽大偏移到几何中心导致抬升滑脱） |
-| `ALONG_AXIS_GUARD_BC_TOOLS` | `forceps,scalpel` | 逗号分隔器械 key | BC 沿轴补正生效的器械白名单。forceps/scalpel 拉回杆身中线稳；hemostat 中心落环/枢轴、拉回反失稳，故排除（rule 管线守卫不受此限，对全部器械生效） |
+| `ALONG_AXIS_GUARD_BC_TOOLS` | `forceps,scalpel` | 逗号分隔器械 key | BC 沿轴补正生效的器械白名单。forceps/scalpel 拉回杆身中线稳；hemostat 中心落环/枢轴、拉回反失稳，故排除 |
+| `PERCEPTION_LEGACY_TOOLS` | `hemostat` | 逗号分隔器械 key | perception 源下跳过仿真真值启发式（沿轴守卫 / 高度对齐 / 力控闭合）的器械白名单。perception 的掩码质心已是可夹持实体位置，对带环/枢轴的 hemostat 再回拉 AABB 中心会落到环孔；实测 perception hemostat 13/20 → 19/20。network/规则链路不受影响（该链路关力控会掉到 16/20）。设为空串可关闭此特例做对照 |
 | `POLICY_STALL_GUARD` | `1` | `0` / `1` | BC rollout 闭合距离门 + 停滞兜底总开关（本轮新增）。`0`=关闭对照 |
 | `POLICY_STALL_GUARD_BC_TOOLS` | `forceps,scalpel` | 逗号分隔器械 key | T3 守卫生效的器械白名单。forceps/scalpel 策略常停在目标上方/残差大，兜底能救回；hemostat 策略能自行收敛到位，兜底反而拽偏（seed15），故排除。hemostat 的 BC 守卫（T2+T3）整体关闭 |
 | `POLICY_CLOSE_MAX_DIST_MM` | `30` | 浮点（mm） | BC 闭合 xy 门限（垫中心→目标）；xy 超过则抑制闭合，防半空闭合抓空 |

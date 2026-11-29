@@ -1824,6 +1824,26 @@ class TestRepoConsistency(unittest.TestCase):
         self.assertFalse(dg.BC_MISS_RETRY)
         self.assertFalse(dg.BC_REACTIVE_T2)
 
+    def test_perception_legacy_and_force_defaults(self):
+        # 2026-11-29 perception 8 项回退修复：
+        #   forceps 关力控（perception/network 均 20/20）；
+        #   perception 源 + hemostat 跳过三项仿真真值启发式（13/20 → 19/20）；
+        #   network/规则源必须保留力控与守卫，故不能全局关闭。
+        self.assertEqual(dg.FORCE_TARGET_PER_TOOL.get("forceps"), 0.0)
+        self.assertIn("hemostat", dg.PERCEPTION_LEGACY_TOOLS)
+        self.assertTrue(dg._perception_legacy_target("hemostat", "perception"))
+        self.assertFalse(dg._perception_legacy_target("hemostat", "network"))
+        self.assertFalse(dg._perception_legacy_target("forceps", "perception"))
+        old_tool, old_src = dg._CURRENT_GRASP_TOOL, dg._CURRENT_GRASP_SOURCE
+        try:
+            dg._set_current_grasp_tool("hemostat", "perception")
+            self.assertEqual(dg._active_force_target(), 0.0)
+            dg._set_current_grasp_tool("hemostat", "network")
+            self.assertGreater(dg._active_force_target(), 0.0)
+        finally:
+            dg._CURRENT_GRASP_TOOL = old_tool
+            dg._CURRENT_GRASP_SOURCE = old_src
+
     def test_launchers_have_no_personal_path(self):
         bats = [self._root("run_demo.bat")]
         launch_dir = self._root("launch")

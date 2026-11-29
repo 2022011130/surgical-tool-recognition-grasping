@@ -127,7 +127,7 @@ core/perception.py
 
 | 时期/管线 | 范围 | 结果 | 证据 |
 |---|---|---|---|
-| 2026-11-29 本次 perception 回归 | seeds 1–20 × 三器械，perception 来源 | **52/60**；相对旧基线有 8 项 OK→FAIL | [本次 summary](../logs/repo_audit_20261129_004113/perception_sweep/summary.json)、[差异说明](repo_audit_progress.md) |
+| 2026-11-29 perception 回退修复 | seeds 1–20 × 三器械，perception 来源 | **59/60**（scalpel 20/20、hemostat 19/20、forceps 20/20）；8 项回退恢复 7 项，仅 hemostat seed14 残留 | [本次 summary](../logs/sweep_perception_after_legacy/summary.json)、[差异说明](repo_audit_progress.md) |
 | 2026-11-27 旧算法 perception 基线 | seeds 1–20 × 三器械，perception 来源 | **60/60**，不是当前算法复测结果 | [旧基线](../logs/sweep_openblas_full/summary.json) |
 | 2026-11-28 forceps 专项后的 rule 参考 | seeds 0–19 × 三器械，规则管线 | **59/60** | [Spec](forceps_fix/spec.md)、[任务记录](forceps_fix/tasks.md) |
 | 同一专项口径的 BC 参考 | seeds 0–19 × 三器械，BC 混合策略 | **53/60** | [Spec](forceps_fix/spec.md)、[任务记录](forceps_fix/tasks.md) |

@@ -12,6 +12,8 @@
 | 抓取参数来源 | `GRASP_SOURCE=network` |
 | 验收口径 | `GRASP_ALLOW_CONSTRAINT=0`（兜底约束救回不计成功） |
 | forceps 控制实验 | `BC_FORCE_CLOSE_STOP=0`、`BC_MISS_RETRY=0`、`BC_REACTIVE_T2=0`（默认关闭） |
+| forceps 规则力控 | `FORCE_TARGET_FORCEPS_N=0`（默认关闭；两种来源实测 20/20） |
+| perception 宽器械特例 | `PERCEPTION_LEGACY_TOOLS=hemostat`（perception 源跳过沿轴守卫/高度对齐/力控闭合） |
 | 感知截断恢复 | `PERCEPTION_TRUNC_RECOVER=0`（实验，默认关闭） |
 
 ## 测试与验收
@@ -41,17 +43,36 @@ forceps seed1 为"感知截断 + 下降顶滑"双重残留；三项控制实验�
 **18/20**（败 4/8）、hemostat **16/20**（败 1/4/7/13），合计 **53/60**，失败 seed 与上表
 逐项一致（`logs/regression_bc_forceps.log` 等）。
 
+**2026-11-29 perception 回退修复后复核（BC，seeds 0–19）**：合计 **53/60**，失败集合
+forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}，与基线**逐 seed 完全一致，零漂移**；
+平均抬升 96mm。本次改动只作用于规则/感知路径，BC rollout 未受影响（实测确认）。
+
 ## 感知回归（perception 管线）
 
-`seeds 1–20 × 3 器械` 共 60 例：**52/60**（scalpel 20/20、hemostat 13/20、forceps 19/20）。
-相对 2026-11-27 旧算法基线 60/60 存在 **8 项 OK→FAIL**，是当前保留的红色事实，
-不作为"全部通过"对外表述。详见 [整理进度](repo_audit_progress.md)。
+`seeds 1–20 × 3 器械` 共 60 例：**59/60**（scalpel 20/20、hemostat 19/20、forceps 20/20）。
+唯一残留：hemostat seed14（`FAIL_SLIP`，物理顶滑）。2026-11-27 旧算法基线为 60/60。
 
-**2026-11-29 收尾重构后全量复核（rule，seeds 1–20 × 3 器械）**：本次 **52/60**
-（scalpel 20/20、hemostat 13/20、forceps 19/20），与 2026-11-29 基线
-`logs/repo_audit_20261129_004113/perception_sweep/summary.json` **逐项完全一致（差 +0，
-无 OK→FAIL / FAIL→OK）**。证据：`logs/sweep_perception_20261129_161902/summary.json`、
-`logs/regression_rule_default.log`。说明本轮 `_safe_zone_adjust` 去重与同帧深度改动零行为漂移。
+2026-11-29 定位结论：相对旧基线的 8 项 OK→FAIL 由 11-27 之后新增的三项仿真真值启发式
+（沿轴守卫、力控闭合、闭环高度对齐）叠加造成，不是本轮重构引入。按“来源+器械”定向
+关闭后恢复 7 项：
+
+| 配置 | hemostat（seeds 1–20） | 说明 |
+|---|---|---|
+| 三项全开（修复前） | 13/20 | 8、9、10、12、13、14、19 失败 |
+| perception 源 + hemostat 全关 | **19/20** | `logs/ab_hemostat_all_off_full/summary.json` |
+
+forceps 关力控后两种来源均 20/20（`logs/ab_forceps_force_off_full/`、
+`logs/ab_rule_forceps_force_off/`）；但 network/规则源的 hemostat 必须保留力控，
+关掉会掉到 16/20（`logs/ab_rule_hemostat_force_off/`），因此特例按来源而非全局关闭。
+
+**2026-11-29 修复后全量复核**：**59/60**，证据
+`logs/sweep_perception_after_legacy/summary.json`。
+
+## 规则链路（network 源，seeds 0–19）
+
+**59/60**（scalpel 20/20、hemostat 19/20、forceps 20/20），唯一失败 hemostat seed0，
+与 2026-11-28 参考失败集合**逐 seed 一致，零回退**。证据
+`logs/sweep_rule_after_legacy/summary.json`。
 
 ## 真机
 

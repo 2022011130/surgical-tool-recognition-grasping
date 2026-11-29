@@ -78,11 +78,15 @@ FORCE_TARGET_MAX_N = float(os.environ.get("FORCE_TARGET_MAX_N", "0"))
 # 薄臂在抬升时翻转打滑（seed18 实测：15N 漂移 18.9mm/姿态 132°，12N 稳持 4.4mm）。
 # 12N 是既握得住 seed8 又不翻 seed18 的甜区。scalpel 轻扁，过夹会轴向滑移翻倒，保持
 # 全局默认 6N。未列出的器械用全局 FORCE_TARGET_N。
+# forceps 默认关力控（2026-11-29 实测 perception seeds 1–20 与 network 规则链路
+# seeds 0–19 均 20/20；开 12N 会在 forceps seed14 提前停止闭合、单侧接触后打滑
+# 变成 19/20）。需复现旧实验可设 FORCE_TARGET_FORCEPS_N=12。
 FORCE_TARGET_PER_TOOL = {
-    "forceps": float(os.environ.get("FORCE_TARGET_FORCEPS_N", "12")),
+    "forceps": float(os.environ.get("FORCE_TARGET_FORCEPS_N", "0")),
 }
-# 当前正在抓取的器械（供 _active_force_target 选按器械目标），抓取开始时赋值。
+# 当前正在抓取的器械/参数来源（供 _active_force_target 与仿真真值启发式开关）。
 _CURRENT_GRASP_TOOL = None
+_CURRENT_GRASP_SOURCE = None
 
 # 场景可达性守卫：随机摆放时先用 IK 预检"抓取点正上方趋近位"是否可达（默认开）。
 # 桌面远端（相对基座平面半径 >0.70m）在 APPROACH_HEIGHT 下对抓取朝向无解，
@@ -109,10 +113,26 @@ ALONG_AXIS_GUARD_MAX = float(os.environ.get("ALONG_AXIS_GUARD_MAX_MM", "50")) / 
 # BC 沿轴补正仅对这些器械生效。forceps/scalpel 的 AABB 长轴中心落在杆身，拉回中线
 # 能修正感知截断且抓得稳（forceps seed14 +47mm、scalpel seed6/15 因此救回）；
 # hemostat 某些朝向中心落在环/枢轴处，拉回反而失稳（hemostat seed9/15/19 实测
-# 拉了夹空），故排除。rule 管线（ALONG_AXIS_GUARD_MM 死区 15mm）对所有器械都安全。
+# 拉了夹空），故排除。规则管线同样不能对 hemostat 回中（见 PERCEPTION_LEGACY_TOOLS）。
 ALONG_AXIS_GUARD_BC_TOOLS = set(
     t.strip() for t in os.environ.get("ALONG_AXIS_GUARD_BC_TOOLS", "forceps,scalpel").split(",")
     if t.strip())
+
+# perception 源下不套用仿真真值启发式（沿轴守卫 / 闭环高度对齐 / 力控闭合）的器械。
+# perception 的抓取点来自掩码质心，本身已是可见、可夹持的实体位置；对 hemostat
+# 这类带环/枢轴的宽器械，再按 AABB 几何中心回拉会落到环孔或枢轴，力控提前停止与
+# 末端高度下压也会把器械顶走。2026-11-29 实测（seeds 1–20，GRASP_ALLOW_CONSTRAINT=0）：
+#   三项启发式全开 13/20 → perception 源下仅对 hemostat 关闭 19/20（仅 seed14 残留）。
+# 注意：network/规则源必须保留力控与守卫（同一批种子关掉力控会掉到 16/20），故按源
+# 而非按器械全局关闭。PERCEPTION_LEGACY_TOOLS="" 可关闭此特例做对照。
+PERCEPTION_LEGACY_TOOLS = set(
+    t.strip() for t in os.environ.get("PERCEPTION_LEGACY_TOOLS", "hemostat").split(",")
+    if t.strip())
+
+# 下降末端闭环高度对齐（默认开）：低位 IK 的位置残差会让垫中心比目标高数 mm，
+# 垫片偏高时轻器械落在垫片上缘/指节处，闭合会把器械顶走（seed201 手术刀顶滑）。
+# 用实测垫中心把 z 残差补回。HEIGHT_ALIGN=0 可关闭（对照组）。
+HEIGHT_ALIGN_ON = os.environ.get("HEIGHT_ALIGN", "1") != "0"
 
 # 感知掩码单侧截断恢复（补全 spec 改动1：此前 T1 只标 FAIL_LENGTH_ABNORMAL、打印
 # [感知补正]，不做位移）。forceps 金色细尖端在颜色分割 + 连通域面积过滤后常被切断，
@@ -462,20 +482,34 @@ _ENV_CONDITION = grasp_language.parse(os.environ.get("GRASP_CONDITION", ""))
 _ACTIVE_CONDITION = _ENV_CONDITION
 
 
+def _perception_legacy_target(tool_type=None, source=None):
+    """perception 源 + PERCEPTION_LEGACY_TOOLS 器械：不套用仿真真值启发式。
+
+    返回 True 时，本次抓取跳过沿轴守卫、闭环高度对齐，并把力控目标设为 0。
+    """
+    tt = tool_type if tool_type is not None else _CURRENT_GRASP_TOOL
+    src = source if source is not None else _CURRENT_GRASP_SOURCE
+    return src == "perception" and tt in PERCEPTION_LEGACY_TOOLS
+
+
 def _active_force_target(tool_type=None):
     """本次抓取的目标夹持力：语言条件 > 按器械覆盖 > 全局 FORCE_TARGET_N。"""
     if _ACTIVE_CONDITION is not None and _ACTIVE_CONDITION.force_n is not None:
         return _ACTIVE_CONDITION.force_n
     tt = tool_type or _CURRENT_GRASP_TOOL
+    if _perception_legacy_target(tt):
+        return 0.0
     if tt in FORCE_TARGET_PER_TOOL:
         return FORCE_TARGET_PER_TOOL[tt]
     return FORCE_TARGET_N
 
 
-def _set_current_grasp_tool(tool_type):
-    """记录当前抓取器械，供按器械选力控目标（闭合/抬升两处共享）。"""
-    global _CURRENT_GRASP_TOOL
+def _set_current_grasp_tool(tool_type, source=None):
+    """记录当前抓取器械与参数来源，供按器械选力控目标/启发式开关共享。"""
+    global _CURRENT_GRASP_TOOL, _CURRENT_GRASP_SOURCE
     _CURRENT_GRASP_TOOL = tool_type
+    if source is not None:
+        _CURRENT_GRASP_SOURCE = source
 
 
 class SafetyStop(RuntimeError):
@@ -2872,6 +2906,8 @@ def main():
                         print("[验收结果] FAIL (提前中止: 视觉未识别/无抓取点)")
                         raise KeyboardInterrupt
                     continue
+                # 记录本次参数来源：perception 源下部分器械跳过仿真真值启发式
+                _set_current_grasp_tool(tool_type, gp.source)
                 # 示教录制：从趋近开始记录每一步（观测里带上本次抓取点/朝向/宽度）
                 _record_start(robot, tool_type,
                               target=(gp.x, gp.y, gp.z, gp.yaw, gp.width))
@@ -2924,7 +2960,8 @@ def main():
                 # T2 夹持点沿轴守卫：仿真下用真值估计指令抓取点相对器械中心的沿轴偏差，
                 # 中等幅度偏差则把目标沿工具长轴拉回器械中线（保留横向对位）；偏差过大
                 # 跳过，避免把有效抓取点拽到几何中心反而打滑（forceps seed6/14）。
-                if ALONG_AXIS_GUARD_ON and tool_id is not None:
+                if (ALONG_AXIS_GUARD_ON and tool_id is not None
+                        and not _perception_legacy_target(tool_type, gp.source)):
                     _cxy, _guard_along = _along_axis_correct_xy(
                         tool_id, tool_type, tool_center[:2], tool_yaw)
                     if abs(_guard_along) > ALONG_AXIS_GUARD_MM:
@@ -3039,7 +3076,10 @@ def main():
                 # 闭环高度对齐：低位 IK 的位置残差（默认容差 10mm）会让垫中心比目标高
                 # 数 mm。垫片整体偏高时器械落在垫片上缘/指节处，闭合会把轻器械顶走、
                 # 退化成单侧接触后打滑（seed201 手术刀）。这里用实测垫中心把 z 残差补回。
-                for _ in range(2):
+                # perception 源 + 宽器械（hemostat）不适用：下压会把器械顶走。
+                _height_align = (HEIGHT_ALIGN_ON
+                                 and not _perception_legacy_target(tool_type, gp.source))
+                for _ in range(2 if _height_align else 0):
                     pad_z_err = pre_close_pad_z - float(get_gripper_pad_midpoint(robot)[2])
                     if abs(pad_z_err) <= 0.0015:
                         break

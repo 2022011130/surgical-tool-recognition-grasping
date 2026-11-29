@@ -62,7 +62,11 @@ obs 带偏目标，策略收敛后**停滞在距目标 151–153mm 处**（`|dq|
 | **12N** | **PASS 滑移 0.4mm** | **PASS 滑移 4.4mm** |
 | 15N | PASS | FAIL 翻转 132° |
 
-→ 取 **12N** 甜区（`FORCE_TARGET_FORCEPS_N` 默认 12）。scalpel/hemostat 仍用全局 6N。
+→ 取 **12N** 甜区（`FORCE_TARGET_FORCEPS_N` 当时默认 12）。scalpel/hemostat 仍用全局 6N。
+> 2026-11-29 后续变更：默认已改为 **0（关闭力控）**。同口径实测 forceps 在
+> perception（seeds 1–20）与 network 规则链路（seeds 0–19）均 **20/20**；开 12N 会在
+> seed14 提前停止闭合、单侧接触后打滑变成 19/20。12N 结论作为历史实验记录保留，
+> 设 `FORCE_TARGET_FORCEPS_N=12` 可复现。当前口径见 `docs/results.md`。
 
 ## 3. 目标
 - forceps 规则 19/20 → **20/20**（消除 seed 8 类打滑）。

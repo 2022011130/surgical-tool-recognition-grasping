@@ -18,7 +18,7 @@
 | 3. 文档归类、事实更新与索引 | **完成** | 当前指南/总账/历史/事故/专项/PPT 已分层；15 份 Markdown 的 84 个本地链接无缺失 |
 | 4. 缓存与完全重复项清理 | **完成** | 仅删除 7 个活跃源码缓存目录中的 109 个文件（1,048,210 字节）；不同包的空 `__init__.py` 保留 |
 | 5. 静态、接口、快速仿真与离线验证 | **完成** | 73 文件语法、依赖、130/130 单测、3/3 端到端、5/5 安全、3/3 标定、监控台及既有 RGB-D 离线检查通过 |
-| 6. perception 60 例全量回归 | **完成（红色事实保留）** | 当前 **52/60**；相对 2026-11-27 旧算法基线有 8 项差异。整理前哈希与单进程/开关 A/B 证明不是目录移动或安全修复引入 |
+| 6. perception 60 例全量回归 | **完成（红色事实保留，后续已修复至 59/60）** | 整理期 **52/60**；相对 2026-11-27 旧算法基线有 8 项差异。整理前哈希与单进程/开关 A/B 证明不是目录移动或安全修复引入。后续专项定位为三项后加启发式叠加，修复见文末「perception 8 项回退专项」 |
 | 7. rule/BC 60 例全量回归 | **完成** | 10:47–11:54（`mibdtahkae`）：rule **59/60**、BC **53/60**（平均抬升 96mm）；逐 seed 与 2026-11-28 参考**完全一致**，无回归/无伪改善（`rule_bc_vs_reference.md`） |
 | 8. 最终差异与交付核对 | **完成** | `git diff --check` 无错误；86 个冻结代码/配置哈希 0 缺失/0 变化；2,832 受保护文件 0 缺失/0 大小变化；15 份文档 94 个本地链接 0 缺失 |
 
@@ -116,4 +116,51 @@
 - **回归护栏**：新增 `TestRepoConsistency`（默认开关、启动器路径、CONFIG 覆盖、裁剪居中、限位/镜像几何、注册表提示词与几何一致性），单测 136 → **160**。
 - **验证**：`python -m unittest discover -s tests` **160/160**；无头端到端 scalpel seed1 `PURE_PHYSICAL`；forceps BC seed1 FAIL / seed14 SUCCESS（与出厂参考一致）。
 - **重构零漂移复核（2026-11-29 收尾）**：rule 链路 `seeds 1–20 × 3 器械` 本次 **52/60**，与 2026-11-29 perception 基线逐项一致（差 +0，无 OK→FAIL；`logs/sweep_perception_20261129_161902/summary.json`）；BC 链路 `seeds 0–19` 合计 **53/60**，失败集合 forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}，与基线逐 seed 一致（`logs/regression_bc_*.log`）。
-- **仍未解决（如实保留）**：forceps BC seed1 的物理顶滑残留；perception 52/60（8 项回退）；真机无 F/T 与真值，验收只能输出 UNVERIFIED；`config/calibration.json` 仍为 unfilled，真机链路待现场标定。
+- **仍未解决（如实保留）**：forceps BC seed1 的物理顶滑残留；perception 59/60（仅 hemostat seed14 顶滑残留，见文末专项）；真机无 F/T 与真值，验收只能输出 UNVERIFIED；`config/calibration.json` 仍为 unfilled，真机链路待现场标定。
+
+## perception 8 项回退专项（2026-11-29）
+
+> 目标：定位 2026-11-27 旧算法基线（perception 60/60）→ 2026-11-29（52/60）的 8 项
+> OK→FAIL，先于主入口拆分处理。
+
+- **归因**：8 项回退（hemostat seeds 8/9/10/12/13/14/19、forceps seed14）由 11-27 之后
+  新增的三项**仿真真值启发式**叠加造成，不是本轮重构或目录整理引入：
+  1. 夹持点沿轴守卫（按 AABB 几何中心回拉）；
+  2. 力控闭合（达到 6N/12N 提前停止）；
+  3. 下降末端闭环高度对齐（把垫片压低到工具中心）。
+  三项均在 `152213f` 引入；旧基线日志无 `[夹持点守卫]` / `[力控]` / `[高度对齐]` 标记。
+- **单点 A/B（只跑失败 seed，环境开关，不改默认）**：
+
+  | 配置 | hemostat 失败 seed | 结论 |
+  |---|---|---|
+  | 全开（当前） | 8,9,10,12,13,14,19 | 52/60 基线 |
+  | 关守卫 | 12,13,14（8/9/10/19 恢复） | 守卫是部分回退主因 |
+  | 关守卫+关力控 | 14（12/13 恢复） | 力控也是主因 |
+  | 关守卫+关力控+关高度对齐 | 14（12/13 恢复） | 高度对齐影响 12/13 |
+  | 守卫开+力控关+高度对齐开 | 9,10,13（14 恢复） | hemostat 14 需要守卫 |
+
+- **结论**：hemostat 的不同 seed 对三项启发式的需求相反（13 需要关守卫、14 需要开守卫），
+  单靠“按器械”全局开关无法同时满足；但 **perception 源**（抓取点来自掩码质心，本身是
+  可夹持实体位置）整体关掉三项后，hemostat seeds 1–20 为 **19/20**（仅 14 残留），且不
+  破坏原有 13 个通过 seed（`logs/ab_hemostat_all_off_full/summary.json`）。
+- **关键反例（防止误把启发式全局关掉）**：network/规则源 hemostat 关力控会从 19/20 掉到
+  **16/20**（`logs/ab_rule_hemostat_force_off/summary.json`），故特例必须按**来源**限定。
+- **实现（最小、可回退）**：
+  - 新增 `PERCEPTION_LEGACY_TOOLS`（默认 `hemostat`）：perception 源下跳过沿轴守卫、
+    高度对齐，并把力控目标设为 0；network/规则源不受影响。
+  - `FORCE_TARGET_FORCEPS_N` 默认由 `12` 改为 **`0`**：perception 与 network 两种来源
+    forceps 均 20/20；12N 会在 forceps seed14 提前停止闭合、单侧接触后打滑（19/20）。
+  - 新增 `HEIGHT_ALIGN` 环境开关（默认 1）用于 A/B 对照。
+- **实测（新默认，`GRASP_ALLOW_CONSTRAINT=0`）**：
+  - perception `seeds 1–20 × 3 器械`：**59/60**（scalpel 20/20、hemostat 19/20、
+    forceps 20/20），唯一残留 hemostat seed14 `FAIL_SLIP`
+    （`logs/sweep_perception_after_legacy/summary.json`）。相对修复前 52/60 恢复 7 项。
+  - 单测 **161/161**（新增默认值与来源判定锁定用例）。
+  - 规则链路（network 源，seeds 0–19）：**59/60**（败 hemostat seed0），与
+    2026-11-28 参考失败集合逐 seed 一致，零回退（`logs/sweep_rule_after_legacy/`）。
+  - BC 链路（seeds 0–19）：**53/60**，失败 forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}，
+    与基线逐 seed 一致，零漂移；平均抬升 96mm。
+- **残留定性**：hemostat seed14 的感知点在器械远端（离几何中心约 49mm），下降时垫片
+  碰动器械 6.4mm 后单侧接触；改用几何中心可过，但同一规则会让 seeds 9/10/13 失败
+  （中心落在环孔/枢轴）。正解需要按器械局部几何判断中线是否可夹，属独立专项，
+  本轮不引入高风险特判。
