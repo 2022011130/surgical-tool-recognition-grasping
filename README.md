@@ -197,12 +197,16 @@ pybullet_ur5_robotiq/
 ```
 
 **体积与入库规则**：`data/`（约 760MB：数据集、权重、示教）、`logs/`、
-`videos/`、`archive/`、`real_data/` 均被 `.gitignore` 排除。**唯一例外**是
-BC 基线权重 `data/policies/bc_grasp.pt` 及其 `data/manifest.json`
-（sha256 / 训练命令 / 示教 aggregate hash），保证换机器能复现 BC 基线。
+`videos/`、`archive/`、`real_data/` 均被 `.gitignore` 排除。**入库的例外**只有
+“下载即可跑仿真”所需的最小集合：
 
-克隆后要跑抓取，还需按第 7 节重建 `data/grasp_net/*.pt`、`data/seg_net/*.pt`、
-其余 `data/policies/*.pt` 与 `data/grasp_quality_calib_b.json`。
+- B 档抓取 / 分割权重：`data/grasp_net/grasp_net_b.pt`、
+  `data/seg_net/seg_net_b.pt`、`data/seg_net/seg_net_b_metal.pt`
+- 抓取质量标定表：`data/grasp_quality_calib_b.json`
+- BC 基线：`data/policies/bc_grasp.pt` 与 `data/manifest.json`
+
+其余训练数据集、示教数据、A 档权重和 grounding-dino 模型不入库；需要时按第 7 节
+重新训练或从归档恢复。
 
 每个文件的详细职责见 [docs/FILES.md](docs/FILES.md)；全部环境变量与相机配置字段
 见 [docs/CONFIG.md](docs/CONFIG.md)。
