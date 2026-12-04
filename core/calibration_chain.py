@@ -150,11 +150,12 @@ def selftest():
     max_mm = float(err.max() * 1000.0)
     print(f"  点对={len(base_true)}  端到端最大误差={max_mm:.6f} mm")
 
-    # 未标定（模板全 null）必须报错，不能假装已标定
-    import json, os
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "config", "calibration.json"), encoding="utf-8") as f:
-        template = json.load(f)
+    # 用独立 fixture 验证未标定输入会被拒绝，不依赖现场标定文件的完成状态。
+    template = {
+        "_status": "unfilled",
+        "camera_extrinsics": {"rotation": None, "translation": None},
+        "base_alignment": {},
+    }
     unfilled_blocked = False
     try:
         CalibrationChain.from_dict(template)

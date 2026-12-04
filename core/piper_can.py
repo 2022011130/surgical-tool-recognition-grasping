@@ -10,11 +10,24 @@
 全部整数为大端；角度 0.001°，位置 0.001 mm。
 """
 
+import os
 import time
 
 import can
 
 BITRATE = 1_000_000
+
+# 离群帧剔除：同一总线上同一台臂存在"重复反馈节点"，会偶发偏移 ~5° 的帧。
+# 相邻帧变化超过该值且"连续不足 3 帧"时视为离群帧跳过（保留上一有效值）；
+# 连续 ≥3 帧都偏大则视为真实变化（如真实双机冲突会持续偏离，仍会被检出）。
+# 设为 0 可关闭该功能。
+REJECT_JUMP_DEG = float(os.environ.get("PIPER_REJECT_JUMP_DEG", "8.0"))
+# 需连续偏离多少帧才认定"真实变化"。同总线的幽灵节点会成串复读旧位姿，
+# 取 8 帧（~80ms@100Hz）可滤掉；真实运动每帧变化远小于 REJECT_JUMP_DEG。
+REJECT_FRAMES = max(1, int(os.environ.get("PIPER_REJECT_FRAMES", "8")))
+# 夹爪同样做离群帧剔除：正常 100Hz 反馈下每帧变化远小于 15mm，出现 ~20mm
+# 单帧跳变多半是反馈丢帧/重复节点；连续 ≥REJECT_FRAMES 帧才接受新值。
+REJECT_JUMP_MM = float(os.environ.get("PIPER_REJECT_JUMP_MM", "15.0"))
 
 CAN_STATUS = 0x2A1
 CAN_POSE_XY = 0x2A2
@@ -77,16 +90,30 @@ class PiperState(object):
         self.joint_jump = 0.0             # 度
         self.joint_jump_id = None         # 发生跳变的关节序号 0~5
         self.gripper_jump = 0.0           # mm
+        self._reject_run = [0] * 6        # 每个关节连续离群帧计数（见 _set_joint_pair）
+        self._reject_run_g = 0            # 夹爪连续离群帧计数
 
     def _set_joint_pair(self, i, v0, v1):
-        """写入一对关节角，同时记录同 ID 相邻帧的跳变幅度。"""
+        """写入一对关节角，同时记录同 ID 相邻帧的跳变幅度。
+
+        离群帧剔除：同臂重复反馈节点的偶发偏移帧（连续 <3 帧）被跳过，
+        不写入 joints、也不计入 joint_jump，避免误判"第二台臂"；
+        连续 ≥3 帧偏离则视为真实变化照常写入（真实冲突仍可检出）。
+        """
         for k, v in enumerate((v0, v1)):
-            prev = self.joints[i + k]
+            idx = i + k
+            prev = self.joints[idx]
+            if (REJECT_JUMP_DEG > 0 and prev is not None
+                    and abs(v - prev) > REJECT_JUMP_DEG):
+                self._reject_run[idx] += 1
+                if self._reject_run[idx] < REJECT_FRAMES:
+                    continue                      # 跳过离群帧，保留上一有效值
+            else:
+                self._reject_run[idx] = 0
             if prev is not None and abs(v - prev) > self.joint_jump:
                 self.joint_jump = abs(v - prev)
-                self.joint_jump_id = i + k
-        self.joints[i] = v0
-        self.joints[i + 1] = v1
+                self.joint_jump_id = idx
+            self.joints[idx] = v
 
     def update(self, can_id, data):
         self.frames += 1
@@ -120,6 +147,13 @@ class PiperState(object):
             self._set_joint_pair(4, _i32(data, 0) * 1e-3, _i32(data, 4) * 1e-3)
         elif can_id == CAN_GRIPPER:
             mm = _i32(data, 0) * 1e-3
+            if (REJECT_JUMP_MM > 0 and self.gripper_mm is not None
+                    and abs(mm - self.gripper_mm) > REJECT_JUMP_MM):
+                self._reject_run_g += 1
+                if self._reject_run_g < REJECT_FRAMES:
+                    return                        # 跳过离群帧，保留上一有效值
+            else:
+                self._reject_run_g = 0
             if self.gripper_mm is not None:
                 self.gripper_jump = max(self.gripper_jump, abs(mm - self.gripper_mm))
             self.gripper_mm = mm

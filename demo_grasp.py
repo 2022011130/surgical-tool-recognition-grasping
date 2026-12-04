@@ -19,6 +19,7 @@ import sys
 import time
 import math
 import json
+import threading
 import numpy as np
 import pybullet as p
 import pybullet_data
@@ -28,6 +29,7 @@ from types import SimpleNamespace
 from core.robot import UR5Robotiq85, UR5Robotiq140, _make_gripper
 from core import backend as backend_mod
 from core import contract
+from core import estop as estop_flag
 from core import force_sensor
 from core import grasp_language
 from core import imitation
@@ -396,12 +398,12 @@ def _best_shaft_da(scan, nom_width, min_run=8, pad_half=0.010):
     return mid
 
 
-def _perception_shaft_target(pr, depth, spec):
+def _perception_shaft_target(pr, depth, spec, double_shaft=False):
     """perception 源：沿长轴扫描局部掩码宽度，把抓取点对准钳杆中点。
 
     返回 (x, y, da)；找不到合格钳杆段返回 None（回退掩码质心）。
-    只用到 pr["mask"]/["pos"]/["yaw"]/["length"] 与深度图，不读器械真值，
-    因此真机同样适用；PCA 长轴 180° 歧义不影响（双向对称扫描）。
+    double_shaft=True 用于真实止血钳的双杆投影：排除宽指环，取最长连续
+    双杆段中点。只用到掩码/位姿与深度，不读器械真值；PCA 180° 歧义不影响。
     """
     pos = np.asarray(pr["pos"], dtype=float)
     yaw = float(pr["yaw"])
@@ -416,9 +418,31 @@ def _perception_shaft_target(pr, depth, spec):
         cand = (pos[0] + da * ax, pos[1] + da * ay, pos[2])
         scan.append((da, _mask_local_width(depth, pr, cand)))
         da += step
-    da_best = _best_shaft_da(scan, float(spec["width"]))
+    if double_shaft:
+        nom = float(spec["width"])
+        runs, cur = [], []
+        for da, width in scan:
+            if width is not None and 1.5 * nom <= float(width) <= 3.0 * nom:
+                cur.append(float(da))
+            elif cur:
+                runs.append(cur)
+                cur = []
+        if cur:
+            runs.append(cur)
+        runs = [r for r in runs if len(r) >= 8]
+        if not runs:
+            return None
+        best = max(runs, key=len)
+        da_best = 0.5 * (best[0] + best[-1])
+    else:
+        da_best = _best_shaft_da(scan, float(spec["width"]))
     if da_best is None:
         return None
+    # 沿轴修正限幅：真实止血钳被推到工作空间边缘时，过大的偏移会把抓取点
+    # 推出可达范围（实测 -45mm 处各高度均无 IK 解）。默认 0.12m 不改变原行为。
+    _lim = float(os.environ.get("PERCEPTION_SHAFT_MAX_M", "0.12"))
+    if _lim > 0:
+        da_best = max(-_lim, min(_lim, da_best))
     return (pos[0] + da_best * ax, pos[1] + da_best * ay, da_best)
 
 
@@ -769,7 +793,7 @@ IK_ORIENTATION_TOLERANCE = math.radians(5.0)
 
 
 def ik_solve_simple(robot, pos, orn_euler=None, orn_tol=None, pos_tol=None,
-                    quiet=False):
+                    quiet=False, seed=None):
     """优先带限位求解；候选须通过限位、位置残差与末端姿态校验。
 
     orn_tol：姿态容差（弧度）。默认 5°（趋近/下降要对齐器械长轴）；
@@ -783,7 +807,10 @@ def ik_solve_simple(robot, pos, orn_euler=None, orn_tol=None, pos_tol=None,
         orn_tol = IK_ORIENTATION_TOLERANCE
     if pos_tol is None:
         pos_tol = IK_POSITION_TOLERANCE
-    seed = [p.getJointState(robot.id, j)[0] for j in robot.arm_controllable_joints]
+    # seed 默认取当前关节角；调用方可显式给备用种子（臂不在零位时当前种子
+    # 可能把 IK 收敛到错误分支而判定无解，用物理零位种子可稳定复现可达解）。
+    seed = (list(seed) if seed is not None else
+            [p.getJointState(robot.id, j)[0] for j in robot.arm_controllable_joints])
     arm_ids = list(robot.arm_controllable_joints)
     num_joints = p.getNumJoints(robot.id)
 
@@ -1148,8 +1175,15 @@ def quat_angle_deg(q1, q2):
     return math.degrees(2 * math.acos(min(1.0, abs(d[3]))))
 
 
-def _classify_grasp_result(lifted, used_constraint, force_closure, slipped):
-    """统一验收：纯物理成功必须抬升、力闭合且全程无明显滑移。"""
+def _classify_grasp_result(lifted, used_constraint, force_closure, slipped,
+                           verified=True):
+    """统一验收：纯物理成功必须抬升、力闭合且全程无明显滑移。
+
+    verified=False（真机无器械位姿反馈）时不能把"无法确认抬起"判成失败，
+    也不能算成功，统一标记 UNVERIFIED。
+    """
+    if not verified:
+        return "UNVERIFIED", "未验证（无器械位姿反馈，无法确认是否抬起）"
     if lifted and not used_constraint and force_closure and not slipped:
         return "PURE_PHYSICAL", "纯物理成功"
     if lifted and used_constraint:
@@ -1230,7 +1264,8 @@ def _safe_zone_adjust(pos, pr, spec, tool_type, depth, half_safe):
     along = ((float(pos[0]) - float(pr["pos"][0])) * ax +
              (float(pos[1]) - float(pr["pos"][1])) * ay)
     if abs(along) > half_safe:
-        shift = math.copysign(half_safe - abs(along), along)
+        # 越界点必须朝质心回移到 ±half_safe；方向与 along 相反。
+        shift = math.copysign(abs(along) - half_safe, -along)
         pos = np.array([pos[0] + shift * ax, pos[1] + shift * ay, pos[2]])
         info["limit_mm"] = shift * 1000.0
     samples = _calib_samples(tool_type)
@@ -1297,7 +1332,11 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
         # 均匀，中点即质心，不会移动；不读真值，真机同样适用）。
         if pr.get("mask") is not None and os.environ.get("PERCEPTION_NO_SHAFT_SHIFT") != "1":
             depth = _frame_depth()
-            tgt = _perception_shaft_target(pr, depth, spec)
+            double_shaft = (tool_type == "hemostat" and
+                            os.environ.get("PERCEPTION_HEMOSTAT_DOUBLE_SHAFT") == "1")
+            tgt = _perception_shaft_target(pr, depth, spec, double_shaft=double_shaft)
+            if double_shaft and tgt is None:
+                raise RuntimeError("真实止血钳双杆段不可用，拒绝退回环柄质心抓取")
             if tgt is not None and abs(tgt[2]) > 0.005:
                 gx, gy = float(tgt[0]), float(tgt[1])
                 print(f"  [感知] 钳杆修正：沿长轴偏移 {tgt[2] * 1000:+.0f}mm "
@@ -1478,9 +1517,50 @@ def perceive_scene(tools):
 def perceive_real_scene():
     """真机视觉：只填 PERCEIVED，不与 PyBullet 真值对照（真机上没有 body id）。"""
     global PERCEIVED
+    # 外部量测覆盖：开放词汇/网络在偏暗偏绿画面下会整帧丢检时，允许用
+    # scripts/real/measure_tools_dark.py 输出的 JSON 直接提供抓取点（只读量测，
+    # 不含仿真真值）。mask=None 时感知分支不钳杆修正，直接用给定点。
+    _override = os.environ.get("REAL_PERCEIVED_JSON", "").strip()
+    if _override:
+        try:
+            with open(_override, encoding="utf-8") as _f:
+                _data = json.load(_f)
+            PERCEIVED = {}
+            for _k, _v in _data.items():
+                if _k not in TOOL_SPECS:
+                    continue
+                PERCEIVED[_k] = {
+                    "pos": [float(x) for x in _v["pos"]],
+                    "yaw": float(_v["yaw"]),
+                    "length": float(_v["length"]),
+                    "width": float(_v.get("width", TOOL_SPECS[_k]["width"])),
+                    "pixels": int(_v.get("pixels", 0)),
+                    "conf": 1.0,
+                    "depth_ratio": 1.0,
+                    "mask": None,
+                    "fail_tag": None,
+                }
+            print(f"  [视觉] 使用外部量测抓取点（{_override}）: {sorted(PERCEIVED)}")
+            return PERCEIVED
+        except Exception as _e:
+            print(f"  [视觉] 读取外部量测失败，回退视觉识别: {_e}")
+    if BACKEND is not None and BACKEND.is_real and not perception.is_real_camera():
+        PERCEIVED = {}
+        print("  [视觉] 真实相机未接入，拒绝使用仿真渲染代替真机感知")
+        return PERCEIVED
     _q = os.environ.get("PERCEPTION_QUERY", "").strip()
     PERCEIVED = (perception.detect_tools(query=_q) if _q
                  else perception.detect_tools()) or {}
+    # forceps 补检：gdino 对细镊子是盲区（组合 0% / 单 query 张冠李戴），分割网络
+    # 对 forceps 是最强检出（conf~0.84、位置稳）。目标为 forceps 时用 net 补检合并。
+    if os.environ.get("TARGET_TOOL", "").strip().lower() == "forceps" \
+            and "forceps" not in PERCEIVED:
+        try:
+            _net = perception.detect_tools(source="net") or {}
+            if "forceps" in _net:
+                PERCEIVED["forceps"] = _net["forceps"]
+        except Exception as exc:
+            print(f"  [视觉] forceps net 补检异常: {exc}", flush=True)
     print("  [视觉] RGB-D 识别（真机）："
           + (f"  查询='{_q}'" if _q else ""))
     if not PERCEIVED:
@@ -1496,12 +1576,61 @@ def perceive_real_scene():
     return PERCEIVED
 
 
-def start_real_camera():
-    """真机模式接入 RealSense（REAL_CAMERA=1 才启用）。
+def _vision_tool_tracker(tool_type):
+    """真机成功判定：用当前相机帧重新识别指定器械，返回 (中心, 姿态)。
 
-    相机外参用 config/camera.json 的 eye/target/up（世界系 = 机械臂基座），
-    必须实测标定过；仍用内置默认值时只警告不阻止，但识别结果不可信。
-    返回采集对象（用于退出时 stop），失败返回 None。
+    没有跟踪器时真机验收只能是 UNVERIFIED；启用后至少能测"抬起前后同一器械
+    的世界坐标是否升高"。识别失败/器械被夹爪挡住时返回 (None, None)，上层仍按
+    未验证处理，绝不伪造成成功。
+    """
+    try:
+        # open-vocab 后端必须带类别查询；空文本不能用于真机抬起后的工具跟踪。
+        query = TOOL_SPECS.get(tool_type, {}).get("name_cn", tool_type)
+        det = perception.detect_tools(query=query)
+    except Exception:
+        return None, None
+    pr = (det or {}).get(tool_type)
+    if not pr or "pos" not in pr:
+        return None, None
+    pos = np.asarray(pr["pos"], dtype=float)
+    yaw = float(pr.get("yaw", 0.0))
+    return pos, p.getQuaternionFromEuler([0.0, 0.0, yaw])
+
+
+def _real_calibration_chain():
+    from core import camera
+    from core.calibration_chain import CalibrationChain
+    cal = camera.load_calibration()
+    if not cal or str(cal.get("_status", "")).lower() != "done":
+        raise RuntimeError("真机标定未完成")
+    return CalibrationChain.from_dict(cal)
+
+
+def real_table_height_at(x, y):
+    """标定工作表面平面在指定基座 XY 处的基座系高度。"""
+    from core import camera
+    chain = _real_calibration_chain()
+    cal = camera.load_calibration()
+    table = (cal or {}).get("table") or {}
+    xy_w = np.linalg.solve(chain.R_bw[:2, :2],
+                           np.array([x, y], dtype=float) - chain.t_bw[:2])
+    normal = table.get("normal")
+    plane_d = table.get("plane_d")
+    if isinstance(normal, (list, tuple)) and len(normal) == 3 and plane_d is not None \
+            and abs(float(normal[2])) > 1e-9:
+        z_w = ((float(plane_d) - float(normal[0]) * xy_w[0]
+                - float(normal[1]) * xy_w[1]) / float(normal[2]))
+    else:
+        z_w = 0.0
+    pw = np.array([xy_w[0], xy_w[1], z_w])
+    return float((chain.R_bw @ pw + chain.t_bw)[2])
+
+
+def start_real_camera():
+    """真机接入 RealSense；完成标定时输出复合到 PiPER 基座系的坐标。
+
+    config/calibration.json 的相机外参是 camera->桌面世界系，必须再串联
+    base<-world；不能直接当作 camera->base。返回采集对象，失败返回 None。
     """
     if os.environ.get("REAL_CAMERA") != "1":
         print("  [相机] 未设置 REAL_CAMERA=1：真机视觉仍走仿真渲染，"
@@ -1510,14 +1639,27 @@ def start_real_camera():
     try:
         from core import camera
         (rot, trans), ext_src = camera.real_extrinsics()
-        if ext_src != "calibration":
+        if ext_src == "calibration":
+            chain = _real_calibration_chain()
+            rot = chain.R_bw @ chain.R_wc
+            trans = chain.R_bw @ chain.t_wc + chain.t_bw
+            print("  [相机] 外参链：camera -> 桌面世界 -> PiPER 基座（输出为基座坐标）")
+        else:
             print("  [相机] 警告：未找到已完成的真机标定（config/calibration.json "
-                  f"_status=done），当前外参来自 {ext_src}，世界坐标不可信")
+                  f"_status=done），当前外参来自 {ext_src}，坐标不可信")
         src = camera.RealSenseSource(
             serial=os.environ.get("REAL_CAMERA_SERIAL") or None)
         src.start()
         perception.set_source(src.grab)
         perception.set_extrinsics(rot, trans)
+        # 真机成功判据：用视觉位姿跟踪确认"是否真的抬起"。
+        # 默认启用；REAL_TOOL_TRACKER=0 关闭后结果只能是 UNVERIFIED。
+        if os.environ.get("REAL_TOOL_TRACKER", "vision") != "0":
+            set_tool_tracker(_vision_tool_tracker)
+            print("  [相机] 真机成功判定：视觉位姿跟踪已启用"
+                  "（REAL_TOOL_TRACKER=0 可关闭）")
+        else:
+            print("  [相机] 真机成功判定已关闭：抓取结果将标记 UNVERIFIED")
         fx = (src.color_intrinsics or {}).get("fx")
         print(f"  [相机] RealSense 已接入（{src.width}x{src.height}"
               f"{'' if fx is None else f'，fx={fx:.1f}'}）")
@@ -1899,8 +2041,11 @@ def main():
     _gmodel = os.environ.get("GRIPPER_MODEL", "85").lower()
     if _rmodel.startswith("piper"):
         from core.robot import Piper6DoF
-        # PiPER 工作半径 626mm，需装在桌面高度（近桌边）才够得着台面器械
-        robot = Piper6DoF((0.15, 0.5, CFG.TABLE_HEIGHT), (0, 0, 0))
+        # 真机 FK/IK 与复合相机外参都使用真实基座原点；仿真保留原演示布局。
+        real_origin = os.environ.get("ARM_BACKEND", "sim").lower() in ("real", "piper", "can")
+        robot_pos = ((0.0, 0.0, 0.0) if real_origin
+                     else (0.15, 0.5, CFG.TABLE_HEIGHT))
+        robot = Piper6DoF(robot_pos, (0, 0, 0))
     elif _gmodel in ("140", "robotiq140", "robotiq_140"):
         robot = UR5Robotiq140((0, 0.5, 0), (0, 0, 0))
     else:
@@ -1913,21 +2058,38 @@ def main():
     _arm_backend = os.environ.get("ARM_BACKEND", "sim").lower()
     if (_arm_backend in ("real", "piper", "can")
             and os.environ.get("REAL_GRASP_ENABLE") != "1"):
-        # 真机还没有相机外参与器械位姿跟踪，直接跑会把机械臂送到仿真场景的
-        # 坐标上。必须显式确认场地/坐标系已标定后才允许进入真机执行。
+        # 真机是独立使能门：即使标定齐全，也需要操作者确认现场安全后显式开启。
         raise RuntimeError(
-            "真机抓取流程尚未接入相机外参与器械跟踪；确认已标定后设置 "
-            "REAL_GRASP_ENABLE=1 才允许运行")
+            "真机使能未开启：确认物理急停/限速/工作空间清场并完成标定后，"
+            "设置 REAL_GRASP_ENABLE=1 才允许运行")
+    if _arm_backend in ("real", "piper", "can"):
+        # 标定 fail-closed：三份标定缺失或残差超限时拒绝驱动真机。
+        # 紧急/实验场景可显式 ALLOW_UNCALIBRATED=1 降级，但会在日志留下警告。
+        from core import calibration_check
+        _cal = calibration_check.check_calibration_file()
+        if _cal["ok"]:
+            print("  [标定] ✅ 相机/桌面/基座标定完整，残差在阈值内")
+        elif os.environ.get("ALLOW_UNCALIBRATED") == "1":
+            print("  [标定] ⚠️ 未通过（ALLOW_UNCALIBRATED=1 强制继续）："
+                  + "；".join(_cal["errors"][:3]))
+        else:
+            raise RuntimeError(
+                "真机标定未通过，拒绝驱动机械臂："
+                + "；".join(_cal["errors"][:3])
+                + "。先运行 scripts/real/check_calibration.py 查看明细并完成标定；"
+                  "确需临时继续可设 ALLOW_UNCALIBRATED=1（不推荐）")
     _safety_hook = lambda speeds: safety_gate(robot, joint_speeds=speeds)
     if _arm_backend in ("real", "piper", "can"):
         from core.piper_driver import PiperDriver
         from core.grasp_api import PiperGripper
         if not _rmodel.startswith("piper"):
             raise RuntimeError("ARM_BACKEND=real 需要同时设置 ROBOT_MODEL=piper")
-        _driver = PiperDriver()
+        _driver = PiperDriver(channel=os.environ.get("PIPER_CAN_CHANNEL", 0))
         _driver.open()
-        BACKEND = backend_mod.RealBackend(_driver, robot, PiperGripper(),
-                                          on_safety=_safety_hook)
+        BACKEND = backend_mod.RealBackend(
+            _driver, robot, PiperGripper(),
+            speed=float(os.environ.get("REAL_ARM_SPEED_DEG_S", "5.0")),
+            on_safety=_safety_hook)
         # 数字孪生只做 FK/IK：robot.py 把关节电机 force 设为 0，若保留重力，
         # 主循环 stepSimulation 会让孪生臂在空闲时段下坠（显示/读数都错）。
         p.setGravity(0, 0, 0)
@@ -1966,12 +2128,38 @@ def main():
         print("  [真机启动] 保持当前姿态，等你发指令才动")
         # 真机启动后立刻做一次视觉感知（真实相机 -> PERCEIVED）
         real_cam = start_real_camera()
+        if real_cam is None:
+            raise RuntimeError("真机相机未成功接入，拒绝继续运行真机抓取")
         tools = perceive_real_scene()
         if tools:
             print(f"  [真机启动] 视觉识别到: {list(tools.keys())}")
         else:
             print("  [真机启动] 视觉暂未识别到器械（相机对准工作台后重试）")
+        # 运行时广播器（BROADCAST_STATE=0 可关；默认开）
+        _bc = None
+        if os.environ.get("BROADCAST_STATE", "1") != "0":
+            try:
+                from core import runtime_broadcast
+                _bc = runtime_broadcast.start(port=int(os.environ.get("BROADCAST_PORT", "8765")))
+            except Exception as _exc:
+                print(f"  [广播] 启动失败（不影响主流程）：{_exc}")
+        # 抓取主流程是阻塞的，主循环里的相机推送会停住；这里用独立线程持续
+        # 取流并广播，监控台在抓取过程中也能看到相机画面（grab 内部已加锁）。
+        _cam_stop = threading.Event()
+        if _bc is not None:
+            def _cam_broadcast_loop():
+                while not _cam_stop.is_set():
+                    try:
+                        _rgb, _ = real_cam.grab()
+                        _bc.camera(_rgb)
+                    except Exception:
+                        pass
+                    _cam_stop.wait(0.2)
+
+            threading.Thread(target=_cam_broadcast_loop, daemon=True,
+                             name="camera_broadcast").start()
     else:
+        _cam_stop = None
         # ---- 仿真模式：原来的自动初始化流程 ----
         # 先收臂再拍照（避免手臂挡相机）
         move_arm_to_pose(robot, init_pose, settle_steps=120)
@@ -1998,7 +2186,14 @@ def main():
     # 后端在插值循环里按 20Hz 调用，返回 True 时软停（不再下发新目标）。
     def _stop_check():
         dialog.update()
-        return dialog.take_stop()
+        if dialog.take_stop():
+            return True
+        # 桌面急停按钮：写 real_data/ESTOP，这里 20Hz 轮询到就软停
+        if estop_flag.requested():
+            print("\n[急停] 桌面按钮触发：停止下发，保持当前位置")
+            dialog.set_status("桌面急停已触发")
+            return True
+        return False
 
     BACKEND.set_stop_check(_stop_check)
 
@@ -2070,6 +2265,38 @@ def main():
         auto_mode=auto_mode, auto_retry_max=auto_retry_max,
         auto_fired=False, auto_retries=0)
 
+    _bc = None          # 运行时广播器（真机模式启动）
+    real_cam = None     # 真机相机采集对象（真机模式启动）
+
+    def _ee_z():
+        """当前末端 z 坐标（米）：仿真=孪生 link6，真机=driver read + FK。"""
+        try:
+            if BACKEND.is_real:
+                _s = BACKEND.driver.read(0.02)
+                if _s.joints and not any(v is None for v in _s.joints):
+                    import pybullet as _p
+                    link_state = _p.getLinkState(robot.id, robot.eef_id,
+                                                  computeForwardKinematics=1)
+                    return float(link_state[0][2]) if link_state and link_state[0] else None
+                return None
+            else:
+                import pybullet as _p
+                link_state = _p.getLinkState(robot.id, robot.eef_id)
+                return float(link_state[0][2]) if link_state else None
+        except Exception:
+            return None
+
+    def _cal_check_label():
+        """标定门禁快速标签：done / unfilled / errors=N。"""
+        try:
+            from core import calibration_check
+            _r = calibration_check.check_calibration_file()
+            if _r["ok"]:
+                return "done"
+            return f"errors={len(_r['errors'])}"
+        except Exception:
+            return "unknown"
+
     def _clear_constraint():
         """收敛各处对 st.grasp_constraint 的清理逻辑，避免遗漏。"""
         if st.grasp_constraint is not None:
@@ -2105,6 +2332,23 @@ def main():
             # 每10帧更新坐标显示
             if frame_count % 10 == 0:
                 update_coord_display()
+                # 运行时广播（真机模式）：驱动层+相机+识别各走各自限流
+                if _bc is not None and BACKEND.is_real:
+                    try:
+                        _st = BACKEND.driver.read(0.05)
+                        info = {"ee_z_m": _ee_z() if callable(_ee_z) else None,
+                                "subscribers": len(getattr(_bc, "_subs", set())),
+                                "calib_status": _cal_check_label()}
+                        _bc.state(_st, arm_status=getattr(_st, "arm_status", None),
+                                  info=info)
+                        # 相机帧由独立的 camera_broadcast 线程持续推送
+                        # 识别结果（每 10 帧也够了，广播器自身再抽稀）
+                        try:
+                            _bc.perception(perception.detect_tools() or {})
+                        except Exception:
+                            pass
+                    except Exception:
+                        pass
 
             # ---- 键盘输入 ----
             keys = p.getKeyboardEvents()
@@ -2299,9 +2543,20 @@ def main():
         print(f"\n[退出] 运行中止: {err}")
     finally:
         dialog.destroy()
+        try:
+            _cam_stop.set()
+        except Exception:
+            pass
         if real_cam is not None:
             try:
                 real_cam.stop()
+            except Exception:
+                pass
+        # 运行时广播器（真机模式启动的，这里停掉）
+        if _bc is not None:
+            try:
+                from core import runtime_broadcast
+                runtime_broadcast.stop()
             except Exception:
                 pass
         try:

@@ -15,6 +15,7 @@
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -32,11 +33,48 @@ W, H, FPS = 640, 480, 30
 DEPTH_MAX_MM = 2000
 
 
+_ENUM_CODE = (
+    "import json, os\n"
+    "try:\n"
+    "    import pyrealsense2 as rs\n"
+    "    def g(d, k):\n"
+    "        try:\n"
+    "            return d.get_info(k) if d.supports(k) else '?'\n"
+    "        except Exception:\n"
+    "            return '?'\n"
+    "    print(json.dumps([{ 'serial': g(d, rs.camera_info.serial_number),\n"
+    "                        'name': g(d, rs.camera_info.name),\n"
+    "                        'usb': g(d, rs.camera_info.usb_type_descriptor),\n"
+    "                        'firmware': g(d, rs.camera_info.firmware_version)}\n"
+    "                      for d in rs.context().query_devices()]), flush=True)\n"
+    "except Exception:\n"
+    "    print('[]', flush=True)\n"
+    # 避免 SDK 析构在拔插过的设备上卡死（否则枚举子进程只能等超时被 kill）
+    "os._exit(0)\n"
+)
+
+
 def list_devices():
-    return list(rs.context().query_devices())
+    """枚举相机（子进程 + 超时）。
+
+    RealSense SDK 在设备拔插/驱动异常时会阻塞在 C 调用里（不放 GIL），
+    直接在预览进程里调用会让整个窗口卡死，所以隔离到子进程。
+    """
+    try:
+        out = subprocess.run([sys.executable, "-c", _ENUM_CODE],
+                             capture_output=True, text=True, timeout=8)
+        lines = (out.stdout or "").strip().splitlines()
+        return json.loads(lines[-1]) if lines else []
+    except subprocess.TimeoutExpired:
+        print("[警告] 相机枚举超时：可能有相机正在拔插，或 USB/驱动异常。")
+        return []
+    except Exception:
+        return []
 
 
 def dev_info(dev):
+    if isinstance(dev, dict):
+        return dev
     def g(k):
         try:
             return dev.get_info(k) if dev.supports(k) else "?"

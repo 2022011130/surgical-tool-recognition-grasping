@@ -54,8 +54,9 @@ def _ready_problems(state):
 
 def main(argv):
     auto_yes = "--yes" in argv or os.environ.get("PIPER_HOME_YES") == "1"
+    channel = os.environ.get("PIPER_CAN_CHANNEL", 0)
 
-    driver = PiperDriver()
+    driver = PiperDriver(channel=channel)
     print("[home] 打开 CAN...")
     driver.open()
 
@@ -119,7 +120,31 @@ def main(argv):
             ("J4/J5/J6 回零", [cur[0], cur[1], cur[2], 0.0, 0.0, 0.0]),
             ("六轴回零",      [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
         ]
-        SPEED = 2.0   # 限速 2°/s（比正常保守一半）
+        # 归位/抬升速度：默认 5°/s，可用 PIPER_HOME_SPEED_DEG_S 覆盖
+        SPEED = float(os.environ.get("PIPER_HOME_SPEED_DEG_S", "5.0"))
+
+        # ---- 4a) 先抬起（可选）：J2/J3 减小角度抬臂 ----
+        # 从"下探/压桌"姿态直接回零可能扫桌面或继续顶桌；先抬离桌面再回零。
+        # 离线 FK 验证：J2/J3 各 -5° 可抬高末端 ~3.5/2.4cm。
+        lift_deg = float(os.environ.get("PIPER_HOME_LIFT_DEG", "0") or 0)
+        if lift_deg > 0:
+            lift_target = list(cur)
+            lift_target[1] -= lift_deg
+            lift_target[2] -= lift_deg
+            print(f"\n[home] 先抬起：J2/J3 各 -{lift_deg:.1f}°（离开桌面再回零）")
+            print(f"  抬起目标(°) = {[round(v, 1) for v in lift_target]}")
+            try:
+                driver.move_joints(lift_target, speed=SPEED, hold=0.4,
+                                   timeout=max(60.0, 3.0 * lift_deg / SPEED + 15.0))
+            except PiperError as err:
+                print(f"[home] 抬起失败: {err}")
+                print("[home] 机械臂保持当前位置；请人工抬起/点动抬高后再试")
+                return 5
+            s = driver.read(0.3)
+            actual = _joints_or_none(s)
+            if actual is not None:
+                cur = actual
+            print(f"  抬起后关节(°) = {[round(v, 1) for v in cur]}")
 
         for label, target_deg in STEPS:
             print(f"\n[home] 动作: {label}")

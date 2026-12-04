@@ -6,7 +6,7 @@
 任何一步失败即退出（非零），可直接接到提交前检查或发布流程。
 
 用法：
-  python scripts/ci/check.py                # 全量：compile + 165 单测 + pyflakes + e2e
+  python scripts/ci/check.py                # 全量：compile + 167 单测 + pyflakes + 标定自检 + e2e
   python scripts/ci/check.py --skip-e2e     # 快速：不跑仿真抓取（约数十秒）
   python scripts/ci/check.py --e2e-timeout 240
 """
@@ -15,6 +15,7 @@ import os
 import py_compile
 import subprocess
 import sys
+import tempfile
 import time
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -89,12 +90,36 @@ def step_pyflakes():
     return True
 
 
+def step_calibration():
+    """离线标定数学自检（合成数据；不连相机/机械臂）。"""
+    cmd = [sys.executable, os.path.join(_ROOT, "scripts", "real", "calib_selftest.py")]
+    code, _out = _run(cmd, timeout=180)
+    if code != 0:
+        print("[FAIL] 标定数学自检未通过", flush=True)
+        return False
+    print("[OK] 标定数学自检通过", flush=True)
+    return True
+
+
 def step_e2e(timeout):
     """固定 seed 的纯物理抓取冒烟：只认 [验收结果] PURE_PHYSICAL。"""
     cmd = [sys.executable, os.path.join(_ROOT, "scripts", "sim", "diag_e2e.py"),
            "--pure-only", "--tools", "scalpel", "--repeat", "1",
            "--seed-base", "0", "--timeout", str(timeout)]
-    code, out = _run(cmd, timeout=timeout + 120)
+    # 现场 camera.json 是真机外参，不能污染仿真回归；空 JSON 会合并为内置默认值。
+    with tempfile.TemporaryDirectory(prefix="piper-ci-camera-") as td:
+        camera_path = os.path.join(td, "camera.json")
+        with open(camera_path, "w", encoding="utf-8") as f:
+            f.write("{}")
+        old_camera = os.environ.get("CAMERA_CONFIG")
+        os.environ["CAMERA_CONFIG"] = camera_path
+        try:
+            code, out = _run(cmd, timeout=timeout + 120)
+        finally:
+            if old_camera is None:
+                os.environ.pop("CAMERA_CONFIG", None)
+            else:
+                os.environ["CAMERA_CONFIG"] = old_camera
     if code != 0 or "PURE_PHYSICAL" not in out:
         print("[FAIL] 端到端冒烟未得到 PURE_PHYSICAL", flush=True)
         return False
@@ -109,7 +134,7 @@ def main():
     args = ap.parse_args()
 
     steps = [("语法编译", step_compile), ("单元测试", step_unittest),
-             ("pyflakes", step_pyflakes)]
+             ("pyflakes", step_pyflakes), ("标定自检", step_calibration)]
     if not args.skip_e2e:
         steps.append(("端到端冒烟", lambda: step_e2e(args.e2e_timeout)))
 

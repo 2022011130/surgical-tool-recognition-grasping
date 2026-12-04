@@ -9,9 +9,12 @@
   python scripts/launcher_hub.py
   或双击 launch\\start_hub.bat
 """
+import json
 import os
+import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,7 +66,11 @@ class LauncherHub(object):
         self._build_footer()
 
         # 后台探测硬件状态（不阻塞 UI）
+        # 注意：探测结果只写普通字典，由主线程轮询刷新徽章。
+        # Tk 对象不能在子线程里操作（连 root.after 也不行），否则偶发卡死/闪退。
+        self._probe = {"cam": None, "arm": None}
         threading.Thread(target=self._probe_hardware, daemon=True).start()
+        self.root.after(300, self._poll_probe)
 
     # ---------------- 头部 ----------------
     def _build_header(self):
@@ -206,14 +213,16 @@ class LauncherHub(object):
             self._set_status(f"找不到启动器: {app['bat']}", T.RED)
             return
         try:
-            os.startfile(path)   # Windows: 如同双击，在新可见窗口打开
-            self._set_status(f"已启动：{app['name']}（{app['bat']}）", T.GREEN)
+            import subprocess
+            # 用独立控制台窗口启动：os.startfile 在 Win11 上可能把 .bat 塞进
+            # Windows Terminal 的后台标签页，表现为“点了没反应”。
+            subprocess.Popen(["cmd.exe", "/c", path],
+                             cwd=_ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
+            self._set_status(f"已启动：{app['name']}（新控制台窗口）", T.GREEN)
         except Exception:
             try:
-                import subprocess
-                subprocess.Popen(["cmd", "/c", "start", "", path],
-                                 shell=True, cwd=_ROOT)
-                self._set_status(f"已启动：{app['name']}", T.GREEN)
+                os.startfile(path)   # Windows: 如同双击，在新可见窗口打开
+                self._set_status(f"已启动：{app['name']}（{app['bat']}）", T.GREEN)
             except Exception as e2:
                 self._set_status(f"启动失败 {app['name']}: {e2}", T.RED)
 
@@ -228,28 +237,64 @@ class LauncherHub(object):
         self.status.configure(text=text, fg=color)
 
     # ---------------- 硬件探测 ----------------
-    def _probe_hardware(self):
-        # 相机
-        try:
-            import pyrealsense2 as rs
-            n = len(list(rs.context().query_devices()))
-            self.root.after(0, lambda: self._set_badge(
-                self.badge_cam, f"{n} 台在线" if n > 0 else "未连接",
-                T.GREEN if n > 0 else T.FG_DIM))
-        except Exception:
-            self.root.after(0, lambda: self._set_badge(self.badge_cam, "无驱动", T.AMBER))
+    # 只探测相机数量，且必须放在子进程里：
+    #   * RealSense SDK 在设备拔插/被其它程序占用时会阻塞在 C 调用里，
+    #     放在 Tk 进程内会把主窗口卡成“未响应”；
+    #   * 真机 CAN 总线是独占资源，hub 去 open 会抢占监控台的连接，
+    #     所以这里不碰 CAN，真机状态统一以监控台显示为准。
+    _PROBE_CODE = r"""
+import json
+import os
+d = {}
+try:
+    import pyrealsense2 as rs
+    d["cams"] = len(list(rs.context().query_devices()))
+except Exception:
+    d["cams"] = None
+print(json.dumps(d), flush=True)
+os._exit(0)
+"""
 
-        # 真机（快速探测：尝试读一次状态，失败即未连接）
-        try:
-            sys.path.insert(0, _ROOT)
-            from core.piper_driver import PiperDriver
-            d = PiperDriver()
-            d.open()
-            d.read()
-            d.close()
-            self.root.after(0, lambda: self._set_badge(self.badge_arm, "已连接", T.GREEN))
-        except Exception:
-            self.root.after(0, lambda: self._set_badge(self.badge_arm, "未连接", T.FG_DIM))
+    def _probe_hardware(self):
+        """子线程：只跑子进程并写 self._probe，不碰任何 Tk 对象。"""
+        self._probe["cam"] = ("检测中…", T.AMBER)
+        self._probe["arm"] = ("监控台查看", T.FG_MUTED)
+        cams = None
+        # 相机拔插过程中枚举可能一直阻塞，最多重试 3 次；期间 UI 完全不受影响
+        for _ in range(3):
+            data = {}
+            try:
+                out = subprocess.run([sys.executable, "-c", self._PROBE_CODE],
+                                     cwd=_ROOT, capture_output=True, text=True,
+                                     timeout=6)
+                lines = (out.stdout or "").strip().splitlines()
+                if lines:
+                    data = json.loads(lines[-1])
+            except Exception:
+                data = {}
+            cams = data.get("cams")
+            if cams is not None:
+                break
+            time.sleep(4)
+        if cams is None:
+            self._probe["cam"] = ("无驱动/超时", T.AMBER)
+        elif cams > 0:
+            self._probe["cam"] = (f"{cams} 台在线", T.GREEN)
+        else:
+            self._probe["cam"] = ("未连接", T.FG_DIM)
+        # 真机状态不从 hub 探测（避免抢占 CAN 总线），直接指向监控台
+        self._probe["arm"] = ("监控台查看", T.FG_MUTED)
+
+    def _poll_probe(self):
+        """主线程：把后台探测结果刷到徽章上（必须有 Tk 主线程执行）。"""
+        for key, badge in (("cam", self.badge_cam), ("arm", self.badge_arm)):
+            val = self._probe.get(key)
+            if val:
+                self._set_badge(badge, val[0], val[1])
+        pending = any(v is None or v[0].startswith("检测中")
+                      for v in self._probe.values() if v)
+        if pending:
+            self.root.after(300, self._poll_probe)
 
     def run(self):
         self.root.mainloop()

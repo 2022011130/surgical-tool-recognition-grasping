@@ -19,10 +19,14 @@
   python scripts/real/monitor_app.py --no-cam        # 不开相机
 """
 import argparse
+import base64
 import ctypes
+import json
 import os
 import queue
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 from ctypes import wintypes
@@ -37,9 +41,28 @@ import tkinter as tk
 from tkinter import ttk
 
 from core import ui_theme as T
+from core import camera as camcfg
+from core import estop as estop_flag
 
-PANEL_W, PANEL_H = 480, 360
+PANEL_W, PANEL_H = 400, 300
 UI_TICK_MS = 40
+# 每个相机面板最小的重绘间隔：Tk 解析 PPM 很贵（400x300 约 360KB/帧），
+# 即使相机 15fps，界面也只按 10fps 刷，明显降低 CPU 占用。
+CAM_UI_MIN_DT = 0.10
+
+
+def fit_panel(bgr):
+    """等比缩放到面板大小并补黑边（不同分辨率相机混合显示不变形）。"""
+    ih, iw = bgr.shape[:2]
+    s = min(PANEL_W / float(iw), PANEL_H / float(ih))
+    nw, nh = max(1, int(iw * s)), max(1, int(ih * s))
+    r = cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_AREA)
+    if nw == PANEL_W and nh == PANEL_H:
+        return r
+    top, bottom = (PANEL_H - nh) // 2, PANEL_H - nh - (PANEL_H - nh) // 2
+    left, right = (PANEL_W - nw) // 2, PANEL_W - nw - (PANEL_W - nw) // 2
+    return cv2.copyMakeBorder(r, top, bottom, left, right,
+                              cv2.BORDER_CONSTANT, value=(18, 18, 18))
 
 
 # ----------------------------------------------------------------------
@@ -102,7 +125,9 @@ class RealWorker(threading.Thread):
             # ---- 连接（失败则周期重试）----
             try:
                 self.driver = PiperDriver()
-                self.driver.stop_check = self.stop_flag.is_set
+                # 面板上的停止按钮 或 桌面急停按钮（文件标志）都会触发软停
+                self.driver.stop_check = (
+                    lambda: self.stop_flag.is_set() or estop_flag.requested())
                 self.driver.open()
                 put_latest(self.out_q, ("real_status", "已连接"))
                 self._log("真机已连接（只读监控，未使能）")
@@ -165,37 +190,147 @@ class RealWorker(threading.Thread):
 # 相机后端（独立线程：枚举多机，未连接则周期重试）
 # ----------------------------------------------------------------------
 class CameraWorker(threading.Thread):
-    def __init__(self, out_q, sns):
+    def __init__(self, out_q, sns, fps=15, main_sn=None):
         super().__init__(daemon=True)
         self.out_q = out_q
         self.sns = sns
+        self.main_sn = main_sn
+        # 多路同时流时 30fps 会把 USB/CPU/Tk 渲染压满，表现为画面很卡；
+        # 默认降到 15fps，够看清位姿，又能让多路同时保持流畅。
+        self.fps = max(5, min(30, int(fps)))
+        # 颜色校正：REAL_CAMERA_COLOR_CORRECT=0 可关闭（默认开）
+        self._color_correct = os.environ.get(
+            "REAL_CAMERA_COLOR_CORRECT", "1") not in ("0", "false", "False", "")
+        self._gains = {}
+
+    def _estimate_gain(self, pipe):
+        """用前几帧估计该相机的色彩校正增益（white-patch，保持亮度）。"""
+        try:
+            gs = []
+            for _ in range(3):
+                f = pipe.wait_for_frames(2000).get_color_frame()
+                if f:
+                    gs.append(camcfg.estimate_color_gain(
+                        np.asanyarray(f.get_data())))
+            if gs:
+                return [float(np.mean([g[i] for g in gs])) for i in range(3)]
+        except Exception:
+            pass
+        return None
+
+    # RealSense 枚举在设备拔插/驱动异常时会阻塞在 C 调用里（而且不让出 GIL），
+    # 在主进程调用会把整个 Tk 窗口卡成“未响应”。放到子进程 + 超时。
+    # 结果用临时文件回传：pythonw.exe 下子进程的 stdout 可能为空，
+    # 只靠 stdout 会稳定误报“未发现相机”。
+    _ENUM_CODE = (
+        "import json, os, sys\n"
+        "p = sys.argv[1]\n"
+        "data = []\n"
+        "try:\n"
+        "    import pyrealsense2 as rs\n"
+        "    data = [d.get_info(rs.camera_info.serial_number)\n"
+        "            for d in rs.context().query_devices()]\n"
+        "except Exception as exc:\n"
+        "    try:\n"
+        "        open(p + '.err', 'w', encoding='utf-8').write(\n"
+        "            type(exc).__name__ + ': ' + str(exc))\n"
+        "    except Exception:\n"
+        "        pass\n"
+        "try:\n"
+        "    open(p, 'w', encoding='utf-8').write(json.dumps(data))\n"
+        "except Exception:\n"
+        "    pass\n"
+        # 枚举完成后直接退出，跳过 SDK 析构：设备拔插过时析构可能永久卡住。
+        "os._exit(0)\n"
+    )
+
+    def _serials(self):
+        """枚举序列号。返回 (sns, timed_out)。
+
+        子进程把结果写到临时文件，不依赖 stdout（pythonw 下 stdout 可能为空）。
+        """
+        fd, path = tempfile.mkstemp(prefix="rs_enum_", suffix=".json")
+        os.close(fd)
+        py = sys.executable
+        if py and py.lower().endswith("pythonw.exe"):
+            cand = py[:-len("pythonw.exe")] + "python.exe"
+            if os.path.exists(cand):
+                py = cand
+        timed_out = False
+        try:
+            subprocess.run([py, "-c", self._ENUM_CODE, path],
+                           capture_output=True, text=True, timeout=6)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        except Exception as exc:
+            print(f"[相机] 枚举子进程启动失败: {type(exc).__name__}: {exc}")
+        data = []
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            data = []
+        err_path = path + ".err"
+        if not data and not timed_out:
+            try:
+                with open(err_path, encoding="utf-8") as f:
+                    print(f"[相机] 枚举子进程返回空: {f.read().strip()}")
+            except OSError:
+                print(f"[相机] 枚举子进程返回空（解释器 {py}）")
+        for p in (path, err_path):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+        return [str(s) for s in data], timed_out
 
     def run(self):
         try:
             import pyrealsense2 as rs
-        except ImportError:
+        except ImportError as exc:
+            print(f"[相机] 导入 pyrealsense2 失败: {exc}（解释器 {sys.executable}）")
+            put_latest(self.out_q, (
+                "cam_status",
+                f"缺少 pyrealsense2（{os.path.basename(sys.executable)}）"))
             return
         while True:
             pipes = {}
             try:
-                devs = list(rs.context().query_devices())
-                for dev in devs:
-                    sn = dev.get_info(rs.camera_info.serial_number)
+                put_latest(self.out_q, ("cam_status", "枚举中…"))
+                serials, timed_out = self._serials()
+                if not serials:
+                    put_latest(self.out_q, (
+                        "cam_status",
+                        "枚举超时（USB 未就绪，请重新插拔相机）"
+                        if timed_out else "未发现相机"))
+                    time.sleep(5.0 if timed_out else 2.0)
+                    continue
+                for sn in serials:
                     if self.sns and sn not in self.sns:
                         continue
                     try:
                         cfg = rs.config()
                         cfg.enable_device(sn)
-                        cfg.enable_stream(rs.stream.color, 640, 480, rs.format.bgr8, 30)
+                        # 主相机 640x480；腕部辅助相机用 424x240（数据量约 1/3），
+                        # 实测三路同开可从 8fps 提升到 10~12fps，明显更流畅。
+                        if not self.main_sn or sn == self.main_sn:
+                            w, h = 640, 480
+                        else:
+                            w, h = 424, 240
+                        cfg.enable_stream(rs.stream.color, w, h, rs.format.bgr8,
+                                          self.fps)
                         pipe = rs.pipeline()
                         pipe.start(cfg)
                         pipes[sn] = pipe
+                        if self._color_correct:
+                            self._gains[sn] = self._estimate_gain(pipe)
                     except Exception:
                         continue
                 if not pipes:
                     time.sleep(2.0)
                     continue
                 put_latest(self.out_q, ("cam_status", f"{len(pipes)} 台在线"))
+                fails = {}
                 while pipes:
                     for sn, pipe in list(pipes.items()):
                         try:
@@ -203,11 +338,19 @@ class CameraWorker(threading.Thread):
                             frame = fs.get_color_frame()
                             if not frame:
                                 continue
-                            bgr = np.asanyarray(frame.get_data())
-                            bgr = cv2.resize(bgr, (PANEL_W, PANEL_H))
+                            raw = np.asanyarray(frame.get_data())
+                            gain = self._gains.get(sn)
+                            if gain is not None:
+                                raw = camcfg.apply_color_gain(raw, gain)
+                            bgr = fit_panel(raw)
                             put_latest(self.out_q, (sn, bgr))
+                            fails[sn] = 0
                         except Exception:
-                            pass
+                            # 相机被拔掉/占线时 wait_for_frames 会一直超时，
+                            # 单路反复失败不能拖累其它相机：连续 5 次就重建整组。
+                            fails[sn] = fails.get(sn, 0) + 1
+                            if fails[sn] >= 5:
+                                raise
             except Exception:
                 time.sleep(2.0)
             finally:
@@ -217,6 +360,68 @@ class CameraWorker(threading.Thread):
                     except Exception:
                         pass
                 time.sleep(1.0)
+
+
+# ----------------------------------------------------------------------
+# 跟随模式（订阅抓取进程的 runtime_broadcast，不占用 CAN / 相机）
+# ----------------------------------------------------------------------
+class _WsState(object):
+    """把 WS state 帧包装成与 PiperState 同名的只读字段，供 _render_real 使用。"""
+
+    def __init__(self, d):
+        self.joints = d.get("joints_deg") or [None] * 6
+        self.pose = None
+        self.gripper_mm = d.get("gripper_mm")
+        self.gripper_torque = d.get("gripper_torque_nm")
+        self.arm_status = d.get("arm_status")
+        self.motion_status = None
+        self.err_code = None
+        self.motor_temp = None
+        self.feedback_frames = 0
+
+
+class WsFollower(threading.Thread):
+    """订阅 ws://127.0.0.1:8765/，只显示关节 + 相机，不碰硬件。"""
+
+    def __init__(self, real_q, cam_q, url="ws://127.0.0.1:8765/"):
+        super().__init__(daemon=True)
+        self.real_q = real_q
+        self.cam_q = cam_q
+        self.url = url
+
+    def run(self):
+        from websockets.sync.client import connect
+        while True:
+            try:
+                with connect(self.url, open_timeout=2, close_timeout=1) as ws:
+                    put_latest(self.real_q, ("real_status", "已连接（跟随）"))
+                    put_latest(self.cam_q, ("cam_status", "跟随抓取进程"))
+                    for raw in ws:
+                        try:
+                            msg = json.loads(raw)
+                        except Exception:
+                            continue
+                        kind = msg.get("kind")
+                        if kind == "state":
+                            put_latest(self.real_q, ("real_state", _WsState(msg)))
+                        elif kind == "camera":
+                            bgr = self._decode(msg.get("jpeg"))
+                            if bgr is not None:
+                                put_latest(self.cam_q, ("cam1", fit_panel(bgr)))
+            except Exception:
+                put_latest(self.real_q, ("real_status", "等待抓取进程广播"))
+                put_latest(self.cam_q, ("cam_status", "等待抓取进程广播"))
+            time.sleep(1.0)
+
+    @staticmethod
+    def _decode(b64):
+        if not b64:
+            return None
+        try:
+            buf = np.frombuffer(base64.b64decode(b64), np.uint8)
+            return cv2.imdecode(buf, cv2.IMREAD_COLOR)
+        except Exception:
+            return None
 
 
 # ----------------------------------------------------------------------
@@ -461,7 +666,11 @@ class MonitorApp(object):
         self.real_out, self.real_cmd = queue.Queue(8), queue.Queue()
         self.cam_out = queue.Queue(8)
         self.photos = {}
+        self._cam_map = {}
+        self._last_draw = {}
+        self._last_real_draw = 0.0
         self.real_worker = None
+        self.follow = bool(getattr(args, "follow_ws", False))
 
         self.root = tk.Tk()
         self.root.title("手术器械抓取监控台")
@@ -484,11 +693,28 @@ class MonitorApp(object):
         if args.arm_app:
             self.root.after(500, self.arm_embed.start_embed)
 
-        if not args.no_real:
-            self.real_worker = RealWorker(self.real_out, self.real_cmd, self.stop_flag)
-            self.real_worker.start()
-        if not args.no_cam:
-            CameraWorker(self.cam_out, set(args.sn.split(",")) if args.sn else set()).start()
+        if self.follow:
+            # 跟随模式：抓取进程独占 CAN/相机，这里只订阅它的广播
+            self.mode_label.configure(text="● 跟随广播（只读）", fg=T.GREEN)
+            self.arm_check.configure(state="disabled")
+            # 跟随模式仍允许「解除急停」：删除 real_data/ESTOP 标志
+            self.real_buttons[3].configure(state="normal")
+            self.log(f"跟随广播：{args.ws_url}")
+            WsFollower(self.real_out, self.cam_out, args.ws_url).start()
+        else:
+            if not args.no_real:
+                self.real_worker = RealWorker(self.real_out, self.real_cmd, self.stop_flag)
+                self.real_worker.start()
+            if not args.no_cam:
+                if args.sn:
+                    want = {s.strip() for s in args.sn.split(",") if s.strip()}
+                    self.log(f"相机过滤：{', '.join(sorted(want))}")
+                else:
+                    # 默认显示全部相机：主相机（config 记录）640x480，
+                    # 其余腕部相机自动降为 424x240，降低带宽占用
+                    want = set()
+                CameraWorker(self.cam_out, want, fps=args.fps,
+                             main_sn=camcfg.configured_serial()).start()
 
         # 默认按内容尺寸居中显示（不铺满全屏，避免四周大片留白）
         self.root.update_idletasks()
@@ -509,7 +735,7 @@ class MonitorApp(object):
         left.pack(side="left", padx=18, pady=10)
         T.make_label(left, "手术器械抓取 · 监控台", fg="white", bg=T.BG_DARKEST,
                      font=T.FONT_HERO).pack(anchor="w")
-        T.make_label(left, "三路 RealSense 实时画面  ·  真机数据只读监控",
+        T.make_label(left, "RealSense 实时画面  ·  真机数据只读监控",
                      fg=T.FG_MUTED, bg=T.BG_DARKEST, font=T.FONT_UI).pack(anchor="w")
 
         right = tk.Frame(bar, bg=T.BG_DARKEST)
@@ -587,11 +813,12 @@ class MonitorApp(object):
                                        font=T.FONT_BTN, anchor="w")
         self.mode_label.pack(fill="x", padx=12, pady=(0, 4))
         self.arm_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(ctl, text="允许真机运动（确认周边安全）", variable=self.arm_var,
-                       command=self._on_arm_toggle, bg=T.BG_PANEL, fg=T.RED,
-                       selectcolor=T.BG_INPUT, activebackground=T.BG_PANEL,
-                       activeforeground=T.RED, font=T.FONT_UI,
-                       anchor="w").pack(fill="x", padx=10, pady=(2, 6))
+        self.arm_check = tk.Checkbutton(
+            ctl, text="允许真机运动（确认周边安全）", variable=self.arm_var,
+            command=self._on_arm_toggle, bg=T.BG_PANEL, fg=T.RED,
+            selectcolor=T.BG_INPUT, activebackground=T.BG_PANEL,
+            activeforeground=T.RED, font=T.FONT_UI, anchor="w")
+        self.arm_check.pack(fill="x", padx=10, pady=(2, 6))
         grid = tk.Frame(ctl, bg=T.BG_PANEL)
         grid.pack(fill="x", padx=8, pady=(0, 10))
         grid.columnconfigure(0, weight=1)
@@ -600,7 +827,7 @@ class MonitorApp(object):
         for i, (text, cmd) in enumerate([("回 Home", "home"), ("夹爪开", "open"),
                                          ("夹爪合", "close"), ("解除急停", "clear_estop")]):
             b = T.make_button(grid, text, state="disabled",
-                              command=lambda c=cmd: self.real_cmd.put((c, None)))
+                              command=lambda c=cmd: self._control(c))
             b.grid(row=i // 2, column=i % 2, sticky="ew", padx=3, pady=3)
             self.real_buttons.append(b)
 
@@ -660,7 +887,7 @@ class MonitorApp(object):
                 self.estop()
                 self._set_intent(desc)
             elif action == "clear_estop":
-                self.real_cmd.put(("clear_estop", None))
+                self._control("clear_estop")
                 self._set_intent(desc)
             elif action == "resume":
                 self.stop_flag.clear()
@@ -709,13 +936,31 @@ class MonitorApp(object):
             self.intent_label.configure(text=f"识别 → {desc}",
                                         fg=T.GREEN if ok else T.AMBER)
 
+    def _control(self, cmd):
+        """按钮入口：跟随模式下只允许清除急停标志（写/删 ESTOP 文件）。"""
+        if self.follow:
+            if cmd == "clear_estop":
+                estop_flag.clear()
+                self.log("已清除急停标志（确认现场安全）")
+            else:
+                self.log("跟随模式只读，不能控制真机")
+            return
+        self.real_cmd.put((cmd, None))
+
     def _real_motion(self, cmd):
+        if self.follow:
+            self.log("已拒绝：跟随模式没有 CAN 控制权，请到抓取进程操作")
+            return
         if not self.arm_var.get():
             self.log("已拒绝：真机运动需先勾选「允许真机运动」（或输入 enable）")
             return
         self.real_cmd.put(cmd)
 
     def _on_arm_toggle(self):
+        if self.follow:
+            self.arm_var.set(False)
+            self.log("跟随模式只读，不能使能真机")
+            return
         enabled = self.arm_var.get()
         if enabled:
             self.real_cmd.put(("enable", None))
@@ -726,6 +971,12 @@ class MonitorApp(object):
                                       fg=T.GREEN if enabled else T.AMBER)
 
     def estop(self):
+        if self.follow:
+            # 抓取进程独占 CAN，但会在每个插值周期轮询 real_data/ESTOP（20Hz）。
+            # 写标志文件即可让抓取进程在 50ms 内软停，与谁持有 CAN 无关。
+            estop_flag.request("监控台跟随模式急停")
+            self.log("!! 已写入急停标志，抓取进程将在 50ms 内软停 !!")
+            return
         self.stop_flag.set()
         # estop 必须立即发出，不能排在阻塞的运动命令之后
         if self.real_worker is not None and self.real_worker.driver is not None:
@@ -739,6 +990,12 @@ class MonitorApp(object):
     def log(self, text):
         self.log_text.configure(state="normal")
         self.log_text.insert("end", time.strftime("[%H:%M:%S] ") + text + "\n")
+        # 日志 Text 无上限会越写越慢：超过 400 行就砍掉前一半
+        try:
+            if int(self.log_text.index("end-1c").split(".")[0]) > 400:
+                self.log_text.delete("1.0", "200.0")
+        except Exception:
+            pass
         self.log_text.see("end")
         self.log_text.configure(state="disabled")
 
@@ -752,41 +1009,56 @@ class MonitorApp(object):
 
     # ---------------- 周期刷新 ----------------
     def _tick(self):
+        # 相机：先取每个 SN 的最新一帧（丢掉同 tick 内的中间帧），
+        # 再按 CAM_UI_MIN_DT 限速重绘，避免 Tk 被 PPM 解码压满。
+        cam_status = None
+        latest = {}
         while True:
             try:
                 kind, val = self.cam_out.get_nowait()
             except queue.Empty:
                 break
             if kind == "cam_status":
-                self.status.configure(text=f"相机: {val}")
-                self.cam_pill.configure(text=f"● 相机 · {val}", fg=T.GREEN)
+                cam_status = val
             else:
-                # 按 SN 稳定映射到 cam1/2/3
-                if not hasattr(self, "_cam_map"):
-                    self._cam_map = {}
-                if kind not in self._cam_map and len(self._cam_map) < 3:
-                    self._cam_map[kind] = f"cam{len(self._cam_map) + 1}"
-                slot = self._cam_map.get(kind)
-                if slot:
-                    self._set_panel(slot, val)
-                    if slot in getattr(self, "cam_title_labels", {}):
-                        self.cam_title_labels[slot].configure(text=f"相机 {slot[-1]} · {kind}")
-                        self.cam_state_labels[slot].configure(text="在线", fg=T.GREEN)
+                latest[kind] = val
+        if cam_status is not None:
+            self.status.configure(text=f"相机: {cam_status}")
+            self.cam_pill.configure(text=f"● 相机 · {cam_status}", fg=T.GREEN)
+        now = time.time()
+        for sn, bgr in latest.items():
+            if sn not in self._cam_map and len(self._cam_map) < 3:
+                self._cam_map[sn] = f"cam{len(self._cam_map) + 1}"
+            slot = self._cam_map.get(sn)
+            if not slot:
+                continue
+            if now - self._last_draw.get(slot, 0.0) < CAM_UI_MIN_DT:
+                continue
+            self._last_draw[slot] = now
+            self._set_panel(slot, bgr)
+            if slot in self.cam_title_labels:
+                self.cam_title_labels[slot].configure(text=f"相机 {slot[-1]} · {sn}")
+                self.cam_state_labels[slot].configure(text="在线", fg=T.GREEN)
 
+        real_state = None
         while True:
             try:
                 kind, val = self.real_out.get_nowait()
             except queue.Empty:
                 break
             if kind == "real_status":
-                ok = val == "已连接"
+                ok = val.startswith("已连接")
                 self.real_status.configure(text=val, fg=T.GREEN if ok else T.AMBER)
                 self.real_pill.configure(text=f"● 真机 · {'已连接' if ok else '未连接'}",
                                          fg=T.GREEN if ok else T.AMBER)
             elif kind == "real_log":
                 self.log(val)
             elif kind == "real_state":
-                self._render_real(val)
+                real_state = val
+        # 机械臂文本同样限速刷新（5Hz），避免 Text 反复删改造成闪烁与卡顿
+        if real_state is not None and now - self._last_real_draw >= 0.2:
+            self._last_real_draw = now
+            self._render_real(real_state)
 
         self.root.after(UI_TICK_MS, self._tick)
 
@@ -838,7 +1110,14 @@ def main():
     ap.add_argument("--selftest", action="store_true", help="4 秒后存图退出")
     ap.add_argument("--no-real", action="store_true")
     ap.add_argument("--no-cam", action="store_true")
-    ap.add_argument("--sn", default="", help="逗号分隔的相机序列号过滤")
+    ap.add_argument("--follow-ws", action="store_true",
+                    help="订阅抓取进程的 WS 广播（不占用 CAN/相机，只读显示）")
+    ap.add_argument("--ws-url", default="ws://127.0.0.1:8765/",
+                    help="跟随模式的广播地址（默认 ws://127.0.0.1:8765/）")
+    ap.add_argument("--sn", default="",
+                    help="只显示指定相机（逗号分隔）；默认显示全部相机")
+    ap.add_argument("--fps", type=int, default=15,
+                    help="每路相机取流帧率（默认 15；三路同时看不要超过 20）")
     ap.add_argument("--arm-exe",
                     default=os.environ.get("ARM_UA_EXE", os.path.join(
                         os.path.expanduser("~"), "Desktop",

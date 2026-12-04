@@ -1,4 +1,7 @@
 @echo off
+
+chcp 65001 >nul
+
 setlocal
 REM ============================================================
 REM  PiPER Real Robot Launcher
@@ -25,6 +28,30 @@ set "REAL_GRASP_ENABLE=1"
 set "ROBOT_MODEL=piper"
 set "ARM_BACKEND=real"
 set "SAFETY_ENABLE=1"
+REM ---- Fixed devices for this cell: high camera + calibrated arm 1/3 ----
+if not defined REAL_CAMERA_SERIAL set "REAL_CAMERA_SERIAL=263322070776"
+if not defined PIPER_CAN_CHANNEL set "PIPER_CAN_CHANNEL=002B004A4648570220393831:0"
+set "REAL_CAMERA=1"
+
+REM ---- Validated hemostat perception and low-speed plan for this cell ----
+set "SEG_SOURCE=open-vocab"
+set "PERCEPTION_QUERY=hemostat"
+set "GRASP_SOURCE=perception"
+set "OPEN_VOCAB_BACKEND=gdino"
+set "OPEN_VOCAB_MIN_SCORE=0.35"
+set "OPEN_VOCAB_PIXEL_ROI=280,110,570,310"
+set "OPEN_VOCAB_FINE_MASK=metal"
+set "PERCEPTION_HEMOSTAT_DOUBLE_SHAFT=1"
+set "PERCEPTION_Z_RANGE=0.0,0.20"
+set "PERCEPTION_ROI_X=0.10,0.55"
+set "PERCEPTION_ROI_Y=-0.50,0.10"
+set "SIM_APPROACH_HEIGHT=0.20"
+set "SIM_LIFT_HEIGHT=0.16"
+set "SIM_PAD_CLEARANCE=0.003"
+set "REAL_ARM_SPEED_DEG_S=1.0"
+set "SAFETY_Z_MIN=0.02"
+set "GRASP_ALLOW_CONSTRAINT=0"
+set "GRASP_RETRY_ON_DROP=0"
 
 REM ---- Optional overrides (uncomment to use) ----
 REM set "SAFETY_Z_MIN=0.02"

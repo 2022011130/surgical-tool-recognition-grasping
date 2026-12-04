@@ -1,0 +1,88 @@
+// 8px 网格间距系统
+$space-xs: 8rpx;
+$space-sm: 16rpx;
+$space-md: 24rpx;
+$space-lg: 32rpx;
+$space-xl: 48rpx;
+$space-2xl: 64rpx;
+$space-3xl: 96rpx;
+
+// 页面内边距
+$page-padding: 32rpx;
+$max-content-width: 686rpx;
+
+// 圆角系统
+$radius-sm: 8rpx;
+$radius-md: 16rpx;
+$radius-lg: 24rpx;
+$radius-xl: 32rpx;
+$radius-button: 48rpx;    // 胶囊按钮全圆角
+$radius-round: 999rpx;
+
+// 阴影系统
+$shadow-card: 0 2rpx 12rpx rgba(0, 0, 0, 0.4);
+$shadow-card-hover: 0 4rpx 20rpx rgba(0, 0, 0, 0.5);
+$shadow-float: 0 4rpx 16rpx rgba(0, 0, 0, 0.5);
+$shadow-popup: 0 8rpx 32rpx rgba(0, 0, 0, 0.6);
+
+// 按钮高度
+$button-height-sm: 64rpx;
+$button-height-md: 80rpx;
+$button-height-lg: 96rpx;
+
+// 字体层级
+$font-size-xs: 22rpx;
+$font-size-sm: 24rpx;
+$font-size-base: 28rpx;
+$font-size-md: 30rpx;
+$font-size-lg: 34rpx;
+$font-size-xl: 40rpx;
+
+// 动画时长
+$transition-fast: 0.15s;
+$transition-base: 0.25s;
+$transition-slow: 0.35s;
+
+// 通用 Mixin
+@mixin card {
+  background-color: $color-bg-card;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
+  padding: $space-lg;
+  border: 1rpx solid $color-border-light;
+}
+
+@mixin text-ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@mixin text-ellipsis-multi($lines) {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: $lines;
+}
+
+@mixin button-reset {
+  padding: 0;
+  margin: 0;
+  line-height: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  &::after { border: none; }
+}
+
+@mixin scroll-x-container {
+  white-space: nowrap;
+  font-size: 0;
+}
+
+@mixin scroll-x-item($width) {
+  display: inline-block;
+  width: $width;
+  vertical-align: top;
+  font-size: 14px;
+}

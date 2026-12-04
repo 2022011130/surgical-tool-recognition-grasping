@@ -30,6 +30,8 @@
     OPEN_VOCAB_GDINO_MODEL   Grounding DINO 模型（默认优先用本地
                              data/models/grounding-dino-tiny，缺失时用
                              IDEA-Research/grounding-dino-tiny）
+    OPEN_VOCAB_PIXEL_ROI     可选检测窗口 x0,y0,x1,y1（全图像素，x1/y1 不含）
+    OPEN_VOCAB_FINE_MASK     box（默认矩形）| metal（框内金属精细轮廓，失败不返回矩形）
 """
 import os
 
@@ -389,8 +391,35 @@ class ClipRerankBackend(OpenVocabBackend):
         return _dedupe(scored)
 
 
+def _metal_mask_from_box(rgb, box, min_area=120):
+    """在检测框内提取深色金属及相连反光边缘；保留指环孔，失败返回 None。"""
+    x0, y0, x1, y1 = [int(v) for v in box]
+    x0, y0 = max(0, x0 - 3), max(0, y0 - 3)
+    x1 = min(rgb.shape[1] - 1, x1 + 3)
+    y1 = min(rgb.shape[0] - 1, y1 + 3)
+    crop = rgb[y0:y1 + 1, x0:x1 + 1]
+    gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    otsu, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    dark = (gray <= otsu).astype(np.uint8)
+    dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    local = cv2.absdiff(gray, cv2.GaussianBlur(gray, (0, 0), 4))
+    near_dark = cv2.dilate(dark, np.ones((7, 7), np.uint8))
+    mask = (dark | ((local > 9) & (near_dark > 0))).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    if n <= 1:
+        return None
+    idx = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    if int(stats[idx, cv2.CC_STAT_AREA]) < min_area:
+        return None
+    full = np.zeros(rgb.shape[:2], bool)
+    full[y0:y1 + 1, x0:x1 + 1] = labels == idx
+    return full
+
+
 class GroundingDinoBackend(OpenVocabBackend):
-    """Grounding DINO 文本定位；返回外接矩形掩码（精细像素掩码可再接 SAM）。"""
+    """Grounding DINO 文本定位；默认矩形掩码，可选框内金属精细轮廓。"""
 
     name = "gdino"
 
@@ -437,10 +466,37 @@ class GroundingDinoBackend(OpenVocabBackend):
         from PIL import Image
         from core import vla
 
-        rgb = np.asarray(rgb)
+        full_rgb = np.asarray(rgb)
+        full_h, full_w = full_rgb.shape[:2]
+        ox = oy = 0
+        roi_raw = os.environ.get("OPEN_VOCAB_PIXEL_ROI", "").strip()
+        if roi_raw:
+            try:
+                ox, oy, rx1, ry1 = [int(v.strip()) for v in roi_raw.split(",")]
+            except (TypeError, ValueError):
+                raise ValueError("OPEN_VOCAB_PIXEL_ROI 必须是 x0,y0,x1,y1 四个整数")
+            if not (0 <= ox < rx1 <= full_w and 0 <= oy < ry1 <= full_h):
+                raise ValueError("OPEN_VOCAB_PIXEL_ROI 超出图像或窗口为空")
+            rgb = full_rgb[oy:ry1, ox:rx1]
+        else:
+            rgb = full_rgb
         img = Image.fromarray(rgb)
         want_key, _ = resolve_query(text)
-        prompt = english_prompt(text)
+        if os.environ.get("OPEN_VOCAB_ALL_CLASSES") == "1":
+            # 多器械同场：一次送入所有类别短语，按短语分别标框；关闭单类过滤，
+            # 让上层 perception 按类别各自取最优候选。提示词刻意区分：
+            # 手术刀=深色柄+刀片，止血钳=双指环+齿杆，组织镊=无指环的细长光滑镊子。
+            want_key = None
+            _disc = {
+                "scalpel": "a surgical scalpel with a dark handle and a metal blade",
+                "hemostat": ("a surgical hemostat clamp with two finger ring handles "
+                             "and a long serrated shaft"),
+                "forceps": ("a pair of surgical tissue forceps, long slender smooth "
+                            "metal tweezers without finger rings"),
+            }
+            prompt = " . ".join(_disc[k] for k in ("scalpel", "hemostat", "forceps"))
+        else:
+            prompt = english_prompt(text)
         prompt = prompt if prompt.endswith(".") else prompt + "."
 
         inputs = self._processor(images=img, text=prompt, return_tensors="pt")
@@ -461,7 +517,10 @@ class GroundingDinoBackend(OpenVocabBackend):
             return []
         scores = res.get("scores")
         labels = (res.get("text_labels") or res.get("labels") or [])
-        h, w = rgb.shape[:2]
+        crop_h, crop_w = rgb.shape[:2]
+        fine_mode = os.environ.get("OPEN_VOCAB_FINE_MASK", "box").strip().lower()
+        if fine_mode not in ("box", "0", "metal"):
+            raise ValueError("OPEN_VOCAB_FINE_MASK 只支持 box / metal")
         scored = []
         for box, score, label in zip(boxes.tolist(), scores.tolist(), labels):
             key = vla.match_tool(str(label))
@@ -471,11 +530,19 @@ class GroundingDinoBackend(OpenVocabBackend):
                 continue
             x0, y0, x1, y1 = [int(round(v)) for v in box]
             x0, y0 = max(0, x0), max(0, y0)
-            x1, y1 = min(w - 1, x1), min(h - 1, y1)
+            x1, y1 = min(crop_w - 1, x1), min(crop_h - 1, y1)
             if x1 <= x0 or y1 <= y0:
                 continue
-            mask = np.zeros((h, w), bool)
-            mask[y0:y1 + 1, x0:x1 + 1] = True
+            x0, x1 = x0 + ox, x1 + ox
+            y0, y1 = y0 + oy, y1 + oy
+            if fine_mode == "metal":
+                mask = _metal_mask_from_box(full_rgb, (x0, y0, x1, y1))
+                if mask is None:
+                    _warn_once("gdino-metal", "检测框内金属精细掩码为空，本帧不返回矩形替代")
+                    continue
+            else:
+                mask = np.zeros((full_h, full_w), bool)
+                mask[y0:y1 + 1, x0:x1 + 1] = True
             scored.append((key, mask, float(score)))
         return _dedupe(scored)
 

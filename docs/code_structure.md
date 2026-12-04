@@ -85,6 +85,7 @@ core/perception.py
 不连真机、不开实时相机即可运行，为上真机提前排雷。
 
 - **core/calibration_chain.py（识别点→基座坐标标定链）**：`CalibrationChain` 把外参（world<-camera）与基座对齐（world<-base）串成 `pixel_depth_to_base(pixels, depth)`，将识别点经 相机系→世界系→基座系 换算成抓取可用的基座坐标；自包含几何函数，复用三求解器参数。`from_dict` 读 config/calibration.json，未标定（null）即抛 ValueError，不假装可用。
+- **core/calibration_check.py（标定 fail-closed 判据，2026-11-30 新增）**：检查 `_status=done`、相机外参 `det(R)=-1` 与重投影 RMSE≤3px/max≤8px、桌面残差≤2mm/倾角≤2°/内点≥0.8、基座 RMS≤2mm/max≤5mm。`demo_grasp` 真机入口在打开 CAN 前调用，未通过直接拒绝驱动（应急 `ALLOW_UNCALIBRATED=1` 降级）；`validate_piper_setup.py` 第 8 节同判据。配套 `scripts/real/check_calibration.py`（明细）与 `calib_selftest.py`（5 个合成自检）。
 - **core/piper_sim.py（PiPER 迁移仿真验证）**：`PiperSim` 加载 urdf/piper.urdf 做 FK/IK/可达性与 UR5→PiPER 姿态重定向。**关键**：PyBullet `calculateInverseKinematics` 不强制关节限位（实测收窄 J1 到 ±20° 仍返回 180° 后向解），故自写"阻尼最小二乘 + 每步硬钳制物理限位 + 多种子"IK，保证解合法。
 - **迁移结论（重要）**：UR5 的"高位接近(0.55)→竖直下降"轨迹**不能直接搬 PiPER**。可达率评估（UR5 桌面 4×4 网格、竖直朝下）：抓取位 z=0.17 可达 50%（远区 x≥0.55 不可达）；z=0.30/0.40 全不可达，因腕部 **J5±75°** 限制（原生 IK 显示高位需 J5=-90°~-134°）。真机须改**低接近位**或**倾斜接近**。
 - **core/sensorless_grasp.py（无六维力抓取判定）**：真机未接 F/T 时力伺服拿不到 measured_n，本模块提供替代判据——`ContactFromOpening`（夹爪闭合被器械撑住时"实际开度 > 命令开度且≈器械宽度"，据此判接触/夹持，替代力信号）、`SensorlessSlipDetector`（器械漂移超阈或夹爪开度骤降=脱落闭拢，判滑移）。输入都是仿真/真机可得的量。补充：有力滑移检测也可直接复用 `force_control.SlipDetector` 只喂 drift。**状态**：模块 + `TestSensorlessGrasp`（7 项）已就绪；仿真对照（`scripts/sim/sensorless_ablation.py`，三器械各 3 次）实测：接触判定 **18/18=100%**、滑移检出 **9/9=100%**、抓空接触误报 **0%**、稳定保持滑移误报 **0/7=0%**。受控仿真下与力真值足够一致，可作真机无 F/T 时的兜底；真机仍需重新标定开度偏置并复验，不能当作真实抓取成功率或安全认证。
@@ -114,8 +115,8 @@ core/perception.py
 
 | 检查 | 当前实测 | 证据 |
 |---|---|---|
-| `python -m unittest discover -s tests` | **160/160 通过**（含安全、布局、截断恢复、标定链 `TestCalibrationChain`、PiPER 迁移 `TestPiperSim`、无传感器判定 `TestSensorlessGrasp`、仓库一致性 `TestRepoConsistency` 等） | [unittest 日志](../logs/repo_audit_20261129_final/unittest.log) |
-| 全仓 Python 静态语法检查 | **161 个 .py 文件 ast.parse 全过**（全仓遍历，含 core/scripts/tests；范围较此前 73 文件更全），未生成 pyc | [静态检查日志](../logs/repo_audit_20261129_004113/final_static_compile.log) |
+| `python -m unittest discover -s tests` | **169/169 通过**（含安全、布局、截断恢复、标定链、标定 fail-closed、PiPER 迁移、无传感器判定、契约/配置、仓库一致性等） | `python scripts/ci/check.py --skip-e2e` |
+| 全仓 Python 静态语法检查 | **110 个 .py** 语法编译 + pyflakes 全过（CI 口径，排除 `.venv`/`archive`/`docs`/`data`） | `python scripts/ci/check.py --skip-e2e` |
 | 快速端到端 / 安全 / 标定自检 | **3/3 PURE_PHYSICAL；5/5；3/3** | [端到端](../logs/repo_audit_20261129_004113/final_diag_e2e.log)、[安全](../logs/repo_audit_20261129_004113/final_diag_safety.log)、[标定](../logs/repo_audit_20261129_004113/final_calibration_selftests.log) |
 | 无硬件监控台 / RealSense 离线入口 | **自检通过；`--help` 通过且未打开相机** | [监控台](../logs/repo_audit_20261129_004113/final_monitor_selftest.log)、[查看器](../logs/repo_audit_20261129_004113/final_rs_viewer_help.log) |
 | `python -m core.calibration_chain`（标定链自测） | **PASS**：识别点→基座端到端误差 ~0（<1mm），未标定模板被正确拒绝 | 新增模块自测，单测 `TestCalibrationChain` 5 项 |
@@ -144,7 +145,7 @@ core/perception.py
 - [HANDOFF.md](../HANDOFF.md)：当前短交接索引。
 - [CONFIG.md](CONFIG.md)：环境变量和配置字段。
 - [FILES.md](FILES.md)：逐文件职责。
-- [piper_real_robot_handoff.md](piper_real_robot_handoff.md)：真机资料、实验室实拍、实测、安全边界与待确认项总账。
+- [real-robot/piper_real_robot_handoff.md](real-robot/piper_real_robot_handoff.md)：真机资料、实验室实拍、实测、安全边界与待确认项总账。
 - [repo_audit_progress.md](repo_audit_progress.md)：本次整理和原始验证记录。
 
 ### 4.2 已有真实能力与当前待复核项
@@ -158,7 +159,7 @@ core/perception.py
 3. **桌面平面与基座/共享世界标定**及独立误差验证。
 4. 机械臂、夹爪、相机、CAN、ArmRobot/驱动和配置参数的**当前状态**；历史快照不能替代本次复核。
 
-`config/calibration.json` 当前仍为 `unfilled`，所以离线标定入口和 `RealSenseSource` 的存在不等于世界坐标已可信，也不等于真机自主抓取已验收。
+`config/calibration.json` 记录的是本实验室工位的一次标定结果（`_status=done`），**换电脑/换工位必须重新标定**；离线标定入口和 `RealSenseSource` 的存在不等于任何机器的世界坐标都可信，也不等于真机自主抓取已验收。
 
 ## 5. 历史证据
 
@@ -167,8 +168,8 @@ core/perception.py
 | [2026-11-25 PiPER 快照](handoffs/2026-11-25_piper_snapshot.md) | 当时空载运动、夹爪阈值、三相机 SN/内参和代码状态；正文路径与“当前”均属于该日期。 |
 | [2026-11-25 运行故障](incidents/2026-11-25_piper_runtime_fault.md) | CAN 反馈冲突、急停下坠和修复过程，仅作事故复盘。 |
 | [Forceps Spec](forceps_fix/spec.md) / [任务记录](forceps_fix/tasks.md) | 专项修复及当时 rule/BC 矩阵。 |
-| [真实识别方案](real_tool_recognition_plan.md) / [改进与数据需求](improvement_plan_and_data_requirements.md) | 各自编写时期的分析和方案，不覆盖当前能力清单。 |
-| [阶段总结](summary_for_ppt.md) / [PPT 提纲](ppt_outline.md) | 汇报材料。 |
+| [真实识别方案](real-robot/real_tool_recognition_plan.md) / [改进与数据需求](improvement_plan_and_data_requirements.md) | 各自编写时期的分析和方案，不覆盖当前能力清单。 |
+| [阶段总结](presentation/summary_for_ppt.md) / [PPT 提纲](presentation/ppt_outline.md) | 汇报材料。 |
 | `docs/assets/piper_real_robot_handoff/` | 厂商资料与实验室实拍附件。 |
 
 ## 6. 数据、日志与归档

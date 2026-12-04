@@ -1,0 +1,17 @@
+@use './styles/theme.scss' as *;
+@use './styles/variables.scss' as *;
+
+page {
+  background-color: $color-bg-page;
+  color: $color-text-primary;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  min-height: 100vh;
+}
+
+view, text {
+  box-sizing: border-box;
+}
+
+image {
+  display: block;
+}

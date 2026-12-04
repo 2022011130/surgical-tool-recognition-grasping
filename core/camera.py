@@ -16,6 +16,9 @@ JSON 字段（全部可选，缺省即用内置默认）：
 import json
 import math
 import os
+import subprocess
+import sys
+import threading
 
 import cv2
 import numpy as np
@@ -115,20 +118,69 @@ def reload(path=None):
     return cfg
 
 
+_ENUM_CODE = (
+    "import json, os\n"
+    "try:\n"
+    "    import pyrealsense2 as rs\n"
+    "    print(json.dumps([[d.get_info(rs.camera_info.serial_number),\n"
+    "                       d.get_info(rs.camera_info.name)]\n"
+    "                      for d in rs.context().query_devices()]), flush=True)\n"
+    "except Exception:\n"
+    "    print('[]', flush=True)\n"
+    # 枚举成功后不再跑 Python/SDK 析构：部分机型拔插后析构会卡在
+    # librealsense 内部，导致子进程超时、调用方永远拿不到刚打印的结果。
+    "os._exit(0)\n"
+)
+
+
 def list_cameras():
-    """枚举已连接的 RealSense 设备：[(serial, name)]；SDK 不可用时返回 []。"""
+    """枚举已连接的 RealSense 设备：[(serial, name)]；SDK 不可用时返回 []。
+
+    枚举放在子进程并加超时：RealSense SDK 在设备拔插或驱动异常时会阻塞在
+    C 调用里（不放 GIL），直接调用会把整个进程（包括 Tk 界面）卡死。
+    """
     try:
-        import pyrealsense2 as rs
+        out = subprocess.run([sys.executable, "-c", _ENUM_CODE],
+                             capture_output=True, text=True, timeout=6)
+        lines = (out.stdout or "").strip().splitlines()
+        data = json.loads(lines[-1]) if lines else []
+        return [(str(s), str(n)) for s, n in data]
     except Exception:
         return []
-    out = []
+
+
+def configured_serial():
+    """config/camera.json 里记录的相机 SN（标定外参对应那台）；未记录返回 None。"""
+    p = resolve_path()
+    if not p or not os.path.exists(p):
+        return None
     try:
-        for dev in rs.context().query_devices():
-            out.append((dev.get_info(rs.camera_info.serial_number),
-                        dev.get_info(rs.camera_info.name)))
+        with open(p, "r", encoding="utf-8") as f:
+            raw = json.load(f)
     except Exception:
-        pass
-    return out
+        return None
+    sn = raw.get("_sn")
+    return str(sn) if sn else None
+
+
+def resolve_serial(serial=None, devices=None):
+    """决定用哪台 RealSense：显式参数 > REAL_CAMERA_SERIAL > REAL_SERIAL > 唯一设备。
+
+    多台相机同时接入且未指定 SN 时直接报错，避免静默打开未标定的那台
+    （外参是绑在具体相机安装位置上的，选错相机世界坐标会整体偏）。
+    devices 仅用于测试注入，形如 [(sn, name)]；None 时实时枚举。
+    """
+    sn = serial or os.environ.get("REAL_CAMERA_SERIAL") or os.environ.get("REAL_SERIAL")
+    if sn:
+        return str(sn)
+    devs = list_cameras() if devices is None else list(devices)
+    if len(devs) > 1:
+        detail = "\n".join("  %s  %s" % (s, n) for s, n in devs)
+        raise RuntimeError(
+            "检测到 %d 台 RealSense 相机，未指定使用哪一台：\n%s\n"
+            "请设置环境变量 REAL_CAMERA_SERIAL=<SN>（healthcheck 也接受 REAL_SERIAL），"
+            "或拔掉不用的相机后重试。" % (len(devs), detail))
+    return devs[0][0] if devs else None
 
 
 def focal(width=None, height=None):
@@ -173,6 +225,55 @@ def undistort(rgb, depth=None):
     return rgb_u, depth_u
 
 
+# ---------------- 颜色校正：修复 D435 在当前灯光下偏绿（AWB 收敛不足） ----------------
+def estimate_color_gain(bgr, clip=(0.8, 1.25)):
+    """估计 BGR 三通道增益（white-patch + 亮度保持）。
+
+    D435 的自动白平衡在荧光/LED 灯下常残留绿色通道偏高，画面发绿。
+    取画面里高亮、低饱和的近白像素作白点，把它校到自身平均亮度
+    （只调色度、不改变整体曝光），避免 naive white-patch 把整图拉亮、
+    R 通道过饱和。返回 [gain_b, gain_g, gain_r]。
+
+    找不到可靠白区（如腕部相机几乎全是绿色本子）时返回 [1,1,1] 不校正：
+    gray-world 会拿整图平均补偿，在单色场景过校、把白色拉成品红，失真比
+    偏绿更糟，所以宁可保持原色关系正确。
+    """
+    img = np.asarray(bgr, dtype=np.float32)
+    if img.ndim != 3 or img.shape[2] < 3:
+        return [1.0, 1.0, 1.0]
+    b, g, r = img[..., 0], img[..., 1], img[..., 2]
+    mx = np.maximum(np.maximum(b, g), r)
+    mn = np.minimum(np.minimum(b, g), r)
+    chroma = mx - mn
+    lum = (b + g + r) / 3.0
+    # 白点阈值随画面自适应：取低饱和像素亮度的 70 分位，避免固定阈值在
+    # 偏暗画面漏检、或在偏亮画面混入非白像素。
+    low_chroma = chroma < 30
+    if low_chroma.sum() > 200:
+        bright_thresh = float(np.percentile(lum[low_chroma], 70))
+    else:
+        bright_thresh = 110.0
+    mask = (chroma < 25) & (lum > max(110.0, bright_thresh))
+    if mask.sum() < 200:
+        return [1.0, 1.0, 1.0]
+    Wb, Wg, Wr = float(b[mask].mean()), float(g[mask].mean()), float(r[mask].mean())
+    target = (Wb + Wg + Wr) / 3.0
+    gain = [target / Wb, target / Wg, target / Wr]
+    lo, hi = clip
+    return [min(max(float(x), lo), hi) for x in gain]
+
+
+def apply_color_gain(bgr, gain):
+    """对 BGR 图应用三通道增益（增益在 BGR 域，与 RealSense bgr8 输出一致）。"""
+    if gain is None:
+        return bgr
+    out = np.asarray(bgr, dtype=np.float32)
+    out[..., 0] *= gain[0]
+    out[..., 1] *= gain[1]
+    out[..., 2] *= gain[2]
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 class RealSenseSource(object):
     """Intel RealSense 采集封装，对外只给 (RGB uint8, 米制深度 float32)。
 
@@ -192,37 +293,78 @@ class RealSenseSource(object):
         self._pipe = None
         self.depth_scale = 0.001
         self.color_intrinsics = None
+        # 颜色校正：REAL_CAMERA_COLOR_CORRECT=0 可关闭（默认开）
+        self._color_correct = os.environ.get(
+            "REAL_CAMERA_COLOR_CORRECT", "1") not in ("0", "false", "False", "")
+        self._color_gain = None
+        # 抓取主线程与监控广播线程会同时取流：串行化，避免 pipeline 并发崩溃
+        self._grab_lock = threading.Lock()
 
     def start(self):
         """启动取流，返回彩色内参 dict(fx, fy, cx, cy)。"""
         import pyrealsense2 as rs
         self._rs = rs
+        # 多相机场景必须先锁定 SN，否则 pipeline 会静默打开枚举到的第一台
+        serial = resolve_serial(self.serial)
+        self.serial = serial
         cfg = rs.config()
-        if self.serial:
-            cfg.enable_device(self.serial)
+        if serial:
+            cfg.enable_device(serial)
         cfg.enable_stream(rs.stream.depth, self.width, self.height,
                           rs.format.z16, self.fps)
         cfg.enable_stream(rs.stream.color, self.width, self.height,
                           rs.format.bgr8, self.fps)
         self._pipe = rs.pipeline()
         prof = self._pipe.start(cfg)
+        # 标定外参绑定在具体相机上：SN 与配置不一致时明确警告，不静默继续
+        try:
+            dev_sn = prof.get_device().get_info(rs.camera_info.serial_number)
+        except Exception:
+            dev_sn = None
+        want_sn = configured_serial()
+        if want_sn and dev_sn and want_sn != dev_sn:
+            print(f"  [相机] 警告：当前使用 SN={dev_sn}，但 config/camera.json "
+                  f"记录的是 {want_sn}（外参对应该台）。世界坐标可能不可信，"
+                  f"换回原相机或重新标定。")
         # 深度对齐到彩色：D435 深度 fx≈389、彩色 fx≈605，不对齐就用彩色内参
         # 反投影深度会系统性偏移（越靠边越严重）。
         self._align = rs.align(rs.stream.color)
         self.depth_scale = prof.get_device().first_depth_sensor().get_depth_scale()
         ci = prof.get_stream(rs.stream.color).as_video_stream_profile().get_intrinsics()
         self.color_intrinsics = {"fx": ci.fx, "fy": ci.fy, "cx": ci.ppx, "cy": ci.ppy}
+        # 自动曝光/白平衡稳定后再把帧交给检测；首帧直接检测会出现偶发空候选。
+        for _ in range(12):
+            self._align.process(self._pipe.wait_for_frames(2000))
+        # 启动时估计一次色彩校正增益并固定：D435 自动白平衡在当前灯光下残留
+        # 偏绿，这里用前几帧估计通道增益，运行中不重算 → 画面稳定不闪烁。
+        if self._color_correct:
+            try:
+                gains = []
+                for _ in range(3):
+                    cf = self._align.process(
+                        self._pipe.wait_for_frames(2000)).get_color_frame()
+                    if cf:
+                        gains.append(estimate_color_gain(
+                            np.asanyarray(cf.get_data())))
+                if gains:
+                    self._color_gain = [
+                        float(np.mean([g[i] for g in gains])) for i in range(3)]
+            except Exception:
+                self._color_gain = None
         return self.color_intrinsics
 
     def grab(self):
         """返回 (RGB uint8[H,W,3], 深度 float32[H,W] 米)。"""
         if self._pipe is None:
             raise RuntimeError("RealSenseSource 未启动：先调用 start()")
-        fs = self._pipe.wait_for_frames()
-        fs = self._align.process(fs)
-        color = np.asanyarray(fs.get_color_frame().get_data())
-        depth = (np.asanyarray(fs.get_depth_frame().get_data()).astype(np.float32)
-                 * self.depth_scale)
+        with self._grab_lock:
+            fs = self._pipe.wait_for_frames()
+            fs = self._align.process(fs)
+            color = np.asanyarray(fs.get_color_frame().get_data())
+            if self._color_gain is not None:
+                color = apply_color_gain(color, self._color_gain)
+            depth = (np.asanyarray(fs.get_depth_frame().get_data()).astype(np.float32)
+                     * self.depth_scale)
         return cv2.cvtColor(color, cv2.COLOR_BGR2RGB), depth
 
     def stop(self):

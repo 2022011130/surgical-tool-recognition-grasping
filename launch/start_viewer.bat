@@ -1,4 +1,7 @@
 @echo off
+
+chcp 65001 >nul
+
 setlocal
 REM 解释器探测：优先 PYTHON_EXE，其次常见 conda 路径，最后 PATH 中的 python
 set "PY=%PYTHON_EXE%"

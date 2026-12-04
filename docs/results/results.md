@@ -20,7 +20,7 @@
 
 | 检查 | 当前结果 | 证据 |
 |---|---|---|
-| 冒烟 / 契约测试 | **165/165** | `python scripts/ci/check.py --skip-e2e` |
+| 冒烟 / 契约测试 | **169/169** | `python scripts/ci/check.py --skip-e2e` |
 | 快速端到端（scalpel seed1，无头） | **PURE_PHYSICAL** | `logs/verify_after_fix.log` |
 | 安全层验收 | **5/5**（2026-11-29 历史复测） | `logs/repo_audit_20261129_004113/` |
 | 标定链自检 | **3/3** | 同上 |
@@ -37,7 +37,7 @@
 
 forceps seed1 为"感知截断 + 下降顶滑"双重残留；三项控制实验只是把失败点换到 seed14，
 不满足"其余 19 粒零回退"，故不作为默认配置。证据与结论见
-[forceps 专项第 7/8 节](forceps_fix/spec.md)。
+[forceps 专项第 7/8 节](../forceps_fix/spec.md)。
 
 **2026-11-29 收尾重构后复核（BC，seeds 0–19）**：forceps **19/20**（败 1）、scalpel
 **18/20**（败 4/8）、hemostat **16/20**（败 1/4/7/13），合计 **53/60**，失败 seed 与上表
@@ -148,4 +148,8 @@ forceps 关力控后两种来源均 20/20（`logs/ab_forceps_force_off_full/`、
 ## 真机
 
 - 仅完成离线链路与无硬件自检；`config/calibration.json` 仍为 unfilled，未做现场标定与实时抓取验收。
-- 真机后端无 F/T 与末端真值，抓取验收只输出 **UNVERIFIED**，不会计为成功。
+  自 2026-11-30 起真机入口为标定 **fail-closed**：`scripts/real/check_calibration.py` 未 PASS
+  时拒绝驱动机械臂（应急 `ALLOW_UNCALIBRATED=1` 可降级）。步骤与阈值见
+  [真机标定 SOP](../calibration/real_calibration.md)。
+- 真机后端无 F/T；默认用视觉位姿跟踪（`REAL_TOOL_TRACKER=vision`）判定是否抬起，
+  跟踪不到时输出 **UNVERIFIED**，不会计为成功。

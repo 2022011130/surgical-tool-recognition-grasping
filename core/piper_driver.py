@@ -48,10 +48,13 @@ PHYS_LIMITS = [(-154.0, 154.0), (0.0, 195.0), (-175.0, 0.0),
 # 会读到 J2≈-2°、J3≈+2°，严格按边界校验会让"回零"永远被拒。
 LIMIT_TOL_DEG = 3.0
 
-MAX_SPEED_DEG_S = 5.0     # 速度硬上限
+# 速度硬上限（原先固定 5.0 会把上层 6°/s 静默钳回 5°/s）
+MAX_SPEED_DEG_S = float(os.environ.get("PIPER_MAX_SPEED_DEG_S", "8.0"))
 CMD_HZ = 100
-FOLLOW_ERR_DEG = 3.0      # 运动过程中的跟随误差上限（超限急停）
-SETTLE_TOL_DEG = 1.0      # 收尾到位容差
+FOLLOW_ERR_DEG = float(os.environ.get("PIPER_FOLLOW_ERR_DEG", "3.0"))  # 运动跟随误差上限（超限急停）；提速时需相应放宽
+SETTLE_TOL_DEG = float(os.environ.get("PIPER_SETTLE_TOL_DEG", "1.0"))  # 收尾到位容差
+SETTLE_STABLE = int(os.environ.get("PIPER_SETTLE_STABLE", "3"))  # 连续稳定计数（防单次抖动误判）
+MOVE_TIMEOUT_MAX_S = float(os.environ.get("PIPER_MOVE_TIMEOUT_MAX_S", "0") or "0")  # >0 时封顶整段运动超时，防止卡死位空等
 LOST_FRAMES_MAX = 10      # 连续无反馈帧上限（100Hz 下约 0.1s）
 READY_TTL = 1.0           # 使能/控制模式复检周期（秒）
 STEP_HOLD = 0.02          # 上层逐点步进时的末端保压时间
@@ -62,8 +65,8 @@ HOME = [0.0] * 6
 # 这些值（100Hz 下 5°/s 只有 0.05°）。若总线上还挂着第二台臂，两台的
 # 状态帧会用相同 ID 交替到达，表现为读数逐帧大跳 —— 这里直接报错，
 # 避免"拿另一台臂的反馈做跟随误差校验"导致乱动。
-FEEDBACK_JUMP_DEG = float(os.environ.get("PIPER_FEEDBACK_JUMP_DEG", "5.0"))
-FEEDBACK_JUMP_MM = float(os.environ.get("PIPER_FEEDBACK_JUMP_MM", "10.0"))
+FEEDBACK_JUMP_DEG = float(os.environ.get("PIPER_FEEDBACK_JUMP_DEG", "5.0"))  # 关节逐帧跳变上限；同臂重复反馈节点会产生~5°小差，真双机冲突为~99°
+FEEDBACK_JUMP_MM = float(os.environ.get("PIPER_FEEDBACK_JUMP_MM", "30.0"))
 
 
 class PiperError(RuntimeError):
@@ -421,6 +424,8 @@ class PiperDriver(object):
         duration = span / speed
         if timeout is None:
             timeout = 3 * duration + 10
+            if MOVE_TIMEOUT_MAX_S > 0:
+                timeout = min(timeout, MOVE_TIMEOUT_MAX_S)
         deadline = time.time() + timeout
         dt = 1.0 / CMD_HZ
         # 梯形曲线归一化峰值速度为 1.5，步数按峰值反算并向上取整，
@@ -449,12 +454,31 @@ class PiperDriver(object):
                     return state
                 self._send_joints(goal)
                 self._pump_checked(state, dt)
+            # 收尾阶段：hold 后再读 SETTLE_STABLE 帧，全部误差 < SETTLE_TOL_DEG
+            # 才算到位（防单次反馈抖动误判；experience 1 的 stable>=3 策略）
             if verify and not self._stopped:
-                errs = [abs(state.joints[i] - goal[i]) for i in range(6)
-                        if state.joints[i] is not None]
-                if errs and max(errs) > SETTLE_TOL_DEG:
-                    raise PiperError(
-                        f"到位误差 {max(errs):.2f}° 超过 {SETTLE_TOL_DEG}°")
+                stable = 0
+                while time.time() < deadline:
+                    self._send_joints(goal)
+                    self._pump_checked(state, dt)
+                    errs = [abs(state.joints[i] - goal[i]) for i in range(6)
+                            if state.joints[i] is not None]
+                    if errs and max(errs) <= SETTLE_TOL_DEG:
+                        stable += 1
+                        if stable >= SETTLE_STABLE:
+                            break
+                    else:
+                        stable = 0
+                    if self._poll_stop():
+                        print("[停止] 收尾稳定阶段收到停止请求")
+                        return state
+                else:
+                    errs = [abs(state.joints[i] - goal[i]) for i in range(6)
+                            if state.joints[i] is not None]
+                    if errs and max(errs) > SETTLE_TOL_DEG:
+                        raise PiperError(
+                            f"到位误差 {max(errs):.2f}° 超过 {SETTLE_TOL_DEG}°"
+                            f"（稳定计数 {stable}/{SETTLE_STABLE}）")
         except KeyboardInterrupt:
             # 不在这里发 0x150：急停会让六轴失能、机械臂在重力下掉落。
             # 停止下发后固件会保持在最后一个目标点，这才是可预期的安全停止。

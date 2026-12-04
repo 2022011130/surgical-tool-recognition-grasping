@@ -1,0 +1,29 @@
+// PiPER 监控小程序主题配色（深色科技感）
+$color-primary: #00D4FF;         // 科技蓝
+$color-primary-light: #00FFD5;   // 青蓝渐变辅助
+$color-secondary: #7C3AED;       // 紫色辅助色
+
+// 语义色
+$color-success: #00FF88;         // 安全绿
+$color-warning: #FFB800;         // 警告橙
+$color-danger: #FF6B6B;          // 错误红
+$color-info: #00D4FF;            // 信息蓝
+
+// 背景色
+$color-bg-page: #0D1117;         // 页面深底
+$color-bg-card: #161B22;         // 卡片底
+$color-bg-card-hover: #1C2333;   // 卡片悬浮
+
+// 文本色
+$color-text-primary: #E6EDF3;    // 主要文本
+$color-text-secondary: #8B949E;  // 次要文本
+$color-text-tertiary: #6E7681;   // 辅助文本
+$color-text-disabled: #484F58;   // 禁用文本
+
+// 边框色
+$color-border: #30363D;
+$color-border-light: #21262D;
+
+// 安全色专用（末端高度阈值）
+$color-safe-zone: rgba(0, 255, 136, 0.15);
+$color-danger-zone: rgba(255, 107, 107, 0.2);

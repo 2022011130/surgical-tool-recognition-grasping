@@ -157,9 +157,15 @@ archive/
 grasp_videos_25.zip
 汇报材料/
 
-# 真机采集的快照与日志（每台相机目录下为现场数据）
-real_data/camera/
-real_data/logs/
+# 真机现场数据：相机快照、采集数据集、标定原始 npz、诊断图、夜间运行记录
+# 体积大且与具体硬件/工位绑定，不入库；仓库只保留代码与文档。
+real_data/
+
+# 标定采集的中间产物（config/calibration.json 是汇总后的唯一运行时标定文件）
+config/calib_camera.json
+config/calib_table.json
+config/calib_base.json
 
 # 本地编辑器 / 智能体工作产物
 .trae/
+.screenshots/

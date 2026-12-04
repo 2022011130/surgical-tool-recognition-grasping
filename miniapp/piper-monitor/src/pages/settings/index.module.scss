@@ -1,0 +1,175 @@
+@use '@/styles/variables.scss' as *;
+@use '@/styles/theme.scss' as *;
+
+.page {
+  min-height: 100vh;
+  padding: $page-padding;
+  background: linear-gradient(180deg, #0D1117 0%, #010409 100%);
+}
+
+/* 顶部状态卡 */
+.statusCard {
+  @include card;
+  margin-bottom: $space-xl;
+  text-align: center;
+  border: 2rpx solid $color-border;
+}
+.statusOk { border-color: $color-success; }
+.statusOff { border-color: $color-border; }
+
+.statusText {
+  font-size: 44rpx;
+  font-weight: 600;
+  letter-spacing: 2rpx;
+  color: $color-text-primary;
+  display: block;
+}
+
+.statusSub {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  margin-top: $space-xs;
+  display: block;
+  font-family: 'Menlo', 'Consolas', monospace;
+}
+
+/* 通用卡片 */
+.card {
+  @include card;
+  margin-bottom: $space-lg;
+  display: flex;
+  flex-direction: column;
+  gap: $space-md;
+}
+
+.cardTitle {
+  font-size: $font-size-md;
+  font-weight: 600;
+  color: $color-text-primary;
+}
+
+.hint {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  line-height: 1.5;
+}
+
+.hintSmall {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  font-family: 'Menlo', 'Consolas', monospace;
+}
+
+/* 输入框 */
+.input {
+  background-color: $color-bg-page;
+  border: 1rpx solid $color-border;
+  border-radius: $radius-md;
+  padding: $space-md;
+  font-size: $font-size-base;
+  color: $color-text-primary;
+  font-family: 'Menlo', 'Consolas', monospace;
+}
+
+/* 按钮 */
+.btnRow {
+  display: flex;
+  flex-direction: row;
+  gap: $space-sm;
+  margin-top: $space-sm;
+}
+
+.btn {
+  @include button-reset;
+  height: 80rpx;
+  padding: 0 $space-xl;
+  border-radius: $radius-button;
+  font-size: $font-size-base;
+  font-weight: 500;
+  min-width: 160rpx;
+  transition: all $transition-base;
+  &:active { opacity: 0.85; transform: scale(0.98); }
+  &::after { border: none; }
+}
+
+.btnPrimary {
+  background: linear-gradient(135deg, $color-primary 0%, $color-primary-light 100%);
+  color: #0D1117;
+}
+
+.btnGhost {
+  background-color: transparent;
+  border: 1rpx solid $color-border;
+  color: $color-text-primary;
+}
+
+/* 步骤列表 */
+.stepList {
+  display: flex;
+  flex-direction: column;
+  gap: $space-sm;
+}
+
+.step {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  line-height: 1.5;
+  padding: $space-xs $space-md;
+  background-color: $color-bg-page;
+  border-radius: $radius-sm;
+}
+
+/* 依赖行 */
+.depRow {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: $space-sm $space-md;
+  background-color: $color-bg-page;
+  border-radius: $radius-sm;
+  gap: $space-sm;
+}
+
+.depName {
+  font-size: $font-size-sm;
+  color: $color-text-primary;
+  font-family: 'Menlo', 'Consolas', monospace;
+  flex-shrink: 0;
+}
+
+.depStatus {
+  font-size: $font-size-xs;
+  flex-shrink: 1;
+  text-align: right;
+}
+
+.depOk { color: $color-success; }
+.depWarn { color: $color-warning; }
+.depDanger { color: $color-danger; }
+
+/* 环境变量 */
+.envRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  padding: $space-sm $space-md;
+  background-color: $color-bg-page;
+  border-radius: $radius-sm;
+  border-left: 4rpx solid $color-primary;
+}
+
+.envKey {
+  font-size: $font-size-sm;
+  color: $color-primary;
+  font-family: 'Menlo', 'Consolas', monospace;
+}
+
+.envDesc {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.footer {
+  height: 120rpx;
+}

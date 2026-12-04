@@ -6,13 +6,13 @@
 
 | 文档 | 用途 |
 |---|---|
-| [README.md](README.md) | 项目入口、环境、目录、快速开始与当前仿真验收 |
-| [PiPER 真机交接总账](docs/piper_real_robot_handoff.md) | 当前硬件、实验室实拍、相机参数、实测记录、缺口与安全边界 |
+| [README.md](docs/README.md) | 项目总览入口（二次上机必读） |
+| [PiPER 真机交接总账](docs/real-robot/piper_real_robot_handoff.md) | 当前硬件、实验室实拍、相机参数、实测记录、缺口与安全边界 |
 | [docs/CONFIG.md](docs/CONFIG.md) | 环境变量与配置字段 |
 | [docs/FILES.md](docs/FILES.md) | 文件职责和脚本分类 |
 | [docs/code_structure.md](docs/code_structure.md) | 代码架构与主链路 |
 | [仓库整理进度](docs/repo_audit_progress.md) | 本次整理的实际时间、移动/清理记录与回归结果 |
-| [结果口径](docs/results.md) | 当前出厂配置与全部实测数字的单一事实源（历史数字以此为准） |
+| [仿真基线](docs/results/simulation_baseline.md) + [真机基线](docs/results/real_robot_baseline.md) | 当前出厂配置与全部实测数字的单一事实源 |
 
 ## 历史证据
 
@@ -22,10 +22,10 @@
 
 ## 方案与汇报素材
 
-- [真实器械识别方案](docs/real_tool_recognition_plan.md)：识别扩展方案记录，部分能力已落地，当前实现以 FILES 为准。
+- [真实器械识别方案](docs/real-robot/real_tool_recognition_plan.md)：识别扩展方案记录，部分能力已落地，当前实现以 FILES 为准。
 - [改进计划与数据需求](docs/improvement_plan_and_data_requirements.md)：2026-11-23 历史方案，保留当时仿真视角。
-- [PPT 汇报提纲](docs/ppt_outline.md)：早期组会结构素材，不作为当前能力清单。
-- [PPT 数据素材](docs/summary_for_ppt.md)：分阶段实验结果汇总；当前回归数字以 README 和整理进度页为准。
+- [PPT 汇报提纲](docs/presentation/ppt_outline.md)：早期组会结构素材，不作为当前能力清单。
+- [PPT 数据素材](docs/presentation/summary_for_ppt.md)：分阶段实验结果汇总；当前回归数字以 README 和整理进度页为准。
 
 ## 使用边界
 

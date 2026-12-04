@@ -10,7 +10,9 @@
 - `ui`：对话框、状态文字与约束清理回调；
 - 返回 `"continue"` 表示原 `continue` 语义（跳过本轮剩余逻辑）。
 """
+import json
 import math
+import os
 import time
 
 import numpy as np
@@ -18,6 +20,32 @@ import pybullet as p
 
 from core import contract
 from core import force_control
+
+# 真机下降安全参数（抓取中不做微调，只用固定阈值做中止判定）
+REAL_PAD_TABLE_CLEARANCE = float(
+    os.environ.get("REAL_PAD_TABLE_CLEARANCE", "0.004"))
+REAL_DESCENT_STALL_STEPS = max(
+    2, int(os.environ.get("REAL_DESCENT_STALL_STEPS", "6")))
+REAL_DESCENT_STALL_DEG = float(
+    os.environ.get("REAL_DESCENT_STALL_DEG", "0.02"))
+REAL_PREGRASP_XY_TOL_M = float(
+    os.environ.get("REAL_PREGRASP_XY_TOL_M", "0.010"))
+REAL_PREGRASP_PERP_TOL_DEG = float(
+    os.environ.get("REAL_PREGRASP_PERP_TOL_DEG", "20"))
+# 真机闭合高度 IK 用更小位置容差，避免"目标合规但实际低 10mm"压桌
+REAL_LOW_IK_POS_TOL_M = float(
+    os.environ.get("REAL_LOW_IK_POS_TOL_M", "0.003"))
+# 真机实际可抓取工作面比标定平面高：器械放在绿色本子上，本子比白桌面厚约 22mm。
+# 实测（2026-12-04 手动示教 + 同关节角 URDF FK 复核）：示教夹爪垫底在基座系
+# 51mm，标定平面在 29mm，差值 22mm，且视觉深度把器械判在标定平面高度。
+# 因此真机抓取高度以"标定平面 + 本厚度"为准，不能直接用视觉 z。
+REAL_WORK_SURFACE_OFFSET_M = float(
+    os.environ.get("REAL_WORK_SURFACE_OFFSET_MM", "22")) / 1000.0
+
+
+def real_work_surface_z(host, x, y):
+    """真机可抓取工作面高度（基座系）：标定平面 + 绿色本子厚度。"""
+    return host.real_table_height_at(x, y) + REAL_WORK_SURFACE_OFFSET_M
 
 
 def run(host, st, ui, robot, init_pose, cmd):
@@ -148,15 +176,70 @@ def run(host, st, ui, robot, init_pose, cmd):
         # 阶段1：趋近到目标抓取点正上方
         print("  [阶段1] 趋近（对准目标抓取点）...")
         j_approach = host.ik_solve_simple(robot, [tool_center[0], tool_center[1], host.APPROACH_HEIGHT], grasp_orn)
-        if j_approach is None and hasattr(robot, "flip_orn"):
-            # 器械长轴与开口轴夹角特殊时会顶到腕部限位（PiPER J6 ±170°），
-            # 绕工具轴翻转 180° 是等价抓取，通常就能解出来。
+        if hasattr(robot, "flip_orn") and (j_approach is None or host.BACKEND.is_real):
+            # 原朝向无解时翻转救回；真机即使两边都有解，也选关节行程更小者，
+            # 避免 J6 从 +170° 绕到 -140° 而多转近一整圈。
             orn_flip = robot.flip_orn(grasp_orn)
-            j_approach = host.ik_solve_simple(
+            j_flip = host.ik_solve_simple(
                 robot, [tool_center[0], tool_center[1], host.APPROACH_HEIGHT], orn_flip)
-            if j_approach is not None:
-                grasp_orn = orn_flip
-                print("  [提示] 原朝向 IK 无解 → 绕工具轴翻转 180° 重解成功")
+            if j_flip is not None:
+                choose_flip = j_approach is None
+                if j_approach is not None:
+                    seed = [p.getJointState(robot.id, j)[0]
+                            for j in robot.arm_controllable_joints]
+                    travel = max(abs(a - b) for a, b in zip(seed, j_approach))
+                    travel_flip = max(abs(a - b) for a, b in zip(seed, j_flip))
+                    choose_flip = travel_flip < travel
+                    if choose_flip:
+                        print(f"  [趋近] 等价翻转减少最大关节行程："
+                              f"{math.degrees(travel):.1f}° -> {math.degrees(travel_flip):.1f}°")
+                if choose_flip:
+                    j_approach = j_flip
+                    grasp_orn = orn_flip
+                    if not host.BACKEND.is_real:
+                        print("  [提示] 原朝向 IK 无解 → 绕工具轴翻转 180° 重解成功")
+        if j_approach is None and hasattr(robot, "arm_rest_poses"):
+            # 当前关节种子无解时，改用物理零位种子重试：臂停在任意位姿时
+            # PyBullet IK 可能收敛到错误分支而误判"无解"（离线实测零位种子 100% 可解）。
+            _orns_seed = [grasp_orn]
+            if hasattr(robot, "flip_orn"):
+                _orns_seed.append(robot.flip_orn(grasp_orn))
+            for _orn_try in _orns_seed:
+                j_approach = host.ik_solve_simple(
+                    robot, [tool_center[0], tool_center[1], host.APPROACH_HEIGHT],
+                    _orn_try, seed=list(robot.arm_rest_poses), quiet=True)
+                if j_approach is not None:
+                    grasp_orn = _orn_try
+                    print("  [趋近] 物理零位种子重解成功")
+                    break
+        if j_approach is None and host.BACKEND.is_real:
+            # 真机趋近兜底：原朝向+翻转在首选高度均无解时，放宽位置容差并遍历多个
+            # 趋近高度（趋近只需到工具正上方，下降段会精确对中），选关节行程最小者。
+            import os as _os
+            _tol = float(_os.environ.get("GRASP_APPROACH_POS_TOL", "0.025"))
+            # 0.10~0.13 对真机太低：垫底已接近桌面，交给触底保护会直接放弃
+            _hs = [h for h in (0.16, 0.18, 0.20, 0.24)
+                   if abs(h - host.APPROACH_HEIGHT) > 1e-6]
+            _best = None
+            _orns = [grasp_orn]
+            if hasattr(robot, "flip_orn"):
+                _orns.append(robot.flip_orn(grasp_orn))
+            _seed_list = [None]
+            if hasattr(robot, "arm_rest_poses"):
+                _seed_list.append(list(robot.arm_rest_poses))
+            for _h in _hs:
+                for _orn in _orns:
+                    for _sd in _seed_list:
+                        _j = host.ik_solve_simple(robot, [tool_center[0], tool_center[1], _h],
+                                                  _orn, pos_tol=_tol, quiet=True, seed=_sd)
+                        if _j is not None:
+                            _cur = [p.getJointState(robot.id, j)[0] for j in robot.arm_controllable_joints]
+                            _tr = max(abs(a - b) for a, b in zip(_cur, _j))
+                            if _best is None or _tr < _best[0]:
+                                _best = (_tr, _j, _orn, _h)
+            if _best is not None:
+                j_approach, grasp_orn = _best[1], _best[2]
+                print(f"  [趋近] 真机兜底：改用高度 {_best[3]:.2f}m + 位置容差{_tol*1000:.0f}mm 求解成功")
         if j_approach is None:
             print("  [错误] IK求解失败！")
             st.grasp_triggered = False
@@ -164,7 +247,27 @@ def run(host, st, ui, robot, init_pose, cmd):
                 contract.early_fail("趋近 IK 无解")
                 raise KeyboardInterrupt
             return "continue"
-        host.move_to_joints(robot, j_approach, robot.gripper_range[1], settle_steps=40, interp_steps=80)
+        # 趋近开口：不再开到最大（对 10mm 细器械会显得过大且闭合行程长），
+        # 用"工具宽+20mm"的预张开量，闭合段再分级收拢。
+        host.move_to_joints(robot, j_approach, L_preshape, settle_steps=40, interp_steps=80)
+
+        # 诊断模式：只验证"趋近高度 + 垫底离桌余量"，绝不进入下降/闭合。
+        # 放在真实抓取前做安全确认，避免再次压桌。用完必须显式关闭该环境变量。
+        if os.environ.get("GRASP_APPROACH_ONLY") == "1":
+            for _ in range(20):
+                host.reset_gripper_joints(robot, L_preshape)
+            _pad = host.get_gripper_pad_midpoint(robot)
+            _laabb = p.getAABB(robot.id, host.L_PAD_LINK)
+            _raabb = p.getAABB(robot.id, host.R_PAD_LINK)
+            _half = _pad[2] - min(_laabb[0][2], _raabb[0][2])
+            _table = (real_work_surface_z(host, tool_center[0], tool_center[1])
+                      if host.BACKEND.is_real else host.TABLE_HEIGHT)
+            print(f"  [趋近验证] 目标抓取点 z={tool_center[2]:.4f}m  "
+                  f"垫中心 z={_pad[2]:.4f}m  垫高={2*_half*1000:.1f}mm")
+            print(f"  [趋近验证] 垫底 z={_pad[2]-_half:.4f}m  桌面 z={_table:.4f}m  "
+                  f"余量={1000*(_pad[2]-_half-_table):.1f}mm  "
+                  f"（>0 表示未触桌）")
+            raise KeyboardInterrupt
 
         # 阶段2：分段下降，中途用实测残差自动对中到目标抓取点
         print("  [阶段2] 下降（分段自动对中）...")
@@ -183,15 +286,25 @@ def run(host, st, ui, robot, init_pose, cmd):
         # 抓取点可能偏离几何中心（网络学的是可行抓取区），
         # 所以高度/对中都用接口给出的目标点，不再用仿真真值
         tool_center_z = float(gp.z)
+        is_real = host.BACKEND.is_real
+        table_height = (real_work_surface_z(host, tool_center[0], tool_center[1])
+                        if is_real else host.TABLE_HEIGHT)
         pre_close_pad_z = tool_center_z
-        # 安全校验：垫底仍须高于桌面（否则退回"垫底留余量"的定位方式）
-        if pre_close_pad_z - pad_half_h < host.TABLE_HEIGHT + host.PAD_TABLE_CLEARANCE:
-            pre_close_pad_z = host.TABLE_HEIGHT + host.PAD_TABLE_CLEARANCE + pad_half_h
-            print("    [高度] 托架偏低，退回垫底留余量定位")
+        # 安全校验：垫底仍须高于桌面（真机使用标定平面在目标点的高度）。
+        # 真机余量比仿真大：镜像垫片尺寸与实物有数 mm 偏差，1.5mm 会压到桌面。
+        _clear = REAL_PAD_TABLE_CLEARANCE if is_real else host.PAD_TABLE_CLEARANCE
+        _floor_pad_z = table_height + _clear + pad_half_h
+        if pre_close_pad_z < _floor_pad_z:
+            pre_close_pad_z = _floor_pad_z
+            if is_real:
+                print(f"    [高度] 真机保守下限：垫底=桌面+{_clear*1000:.0f}mm"
+                      f"（目标抓取点偏低 {1000*(tool_center_z-_floor_pad_z):+.1f}mm）")
+            else:
+                print("    [高度] 托架偏低，退回垫底留余量定位")
         pre_close_ee_z = pre_close_pad_z - pad_offset[2]
         print(f"    [高度] 垫片高={pad_half_h*2*1000:.1f}mm 垫中心目标z={pre_close_pad_z:.4f} "
               f"垫底z={pre_close_pad_z - pad_half_h:.4f} 工具中心z={tool_center_z:.4f} "
-              f"托架顶z={host.TABLE_HEIGHT + host.REST_HEIGHT:.4f} 桌面z={host.TABLE_HEIGHT:.3f}")
+              f"托架顶z={table_height + host.REST_HEIGHT:.4f} 桌面z={table_height:.3f}")
 
         # 第一段：从趋近高度降到闭合高度上方 6cm 的中间点
         mid_pad_z = pre_close_pad_z + 0.06
@@ -214,6 +327,37 @@ def run(host, st, ui, robot, init_pose, cmd):
             j_mid = list(j_high)
             print("  [警告] 中间点 IK 无解，跳过中间段")
         descent_debug_state = {"seen": set(), "contacted": False}
+        _real_stall = {"prev": None, "n": 0}
+
+        def _real_descent_guard(label):
+            """真机下降逐段守卫：关节长时间不动（顶桌/卡死）或垫底触底立即中止。
+
+            抓取过程中不做任何位置修正，只做"停"的判定；异常向上抛，
+            由 night_campaign 的 home_arm() 统一回正。
+            """
+            joints = getattr(host.BACKEND._last, "joints", None)
+            if joints and not any(v is None for v in joints):
+                prev = _real_stall["prev"]
+                _real_stall["prev"] = list(joints)
+                if prev is not None:
+                    moved = max(abs(a - b) for a, b in zip(joints, prev))
+                    _real_stall["n"] = (_real_stall["n"] + 1
+                                        if moved < REAL_DESCENT_STALL_DEG else 0)
+                    if _real_stall["n"] >= REAL_DESCENT_STALL_STEPS:
+                        raise RuntimeError(
+                            f"下降受阻（{label}）：连续 {_real_stall['n']} 步关节最大变化"
+                            f" < {REAL_DESCENT_STALL_DEG:.2f}°，疑似顶桌/卡死，"
+                            "已停止并准备回正")
+            pad_bottom = host.get_gripper_pad_midpoint(robot)[2] - pad_half_h
+            # 工作面已包含"本子厚度"；允许 3mm 下压余量（本子是软的），
+            # 超过则视为异常下探（例如 IK 残差 10mm 级），立即中止。
+            floor = table_height - 0.003
+            if pad_bottom < floor:
+                raise RuntimeError(
+                    f"下降触底保护（{label}）：垫底 {pad_bottom:.4f}m 低于 "
+                    f"工作面 {table_height:.4f}m - 3mm，"
+                    "已停止并准备回正")
+
         half_steps = host.GRASP_STEPS // 2
         for step in range(half_steps + 1):
             s = step / half_steps
@@ -221,19 +365,33 @@ def run(host, st, ui, robot, init_pose, cmd):
             host.step_to_joints(robot, j_step, L_preshape)
             host.descent_contact_debug(robot, tool_id, tool_type, tool_spec, tc_before_descent,
                                   "high-mid", step, descent_debug_state)
+            if is_real:
+                _real_descent_guard("high-mid")
 
         # 中途实测：垫中点与目标抓取点的残差，用于第二段修正（不使用仿真真值）
         pad_now = host.get_gripper_pad_midpoint(robot)
         resid = tc_now[:2] - pad_now[:2]
-        resid = np.clip(resid, -0.03, 0.03)  # 单次修正限幅 30mm，防跳变
-        print(f"    [对中] 中间点 垫=({pad_now[0]:.3f},{pad_now[1]:.3f})  "
-              f"目标抓取点=({tc_now[0]:.3f},{tc_now[1]:.3f})  "
-              f"残差=({resid[0]*1000:.0f},{resid[1]*1000:.0f})mm")
+        if is_real:
+            # 真机：抓取过程中不微调，残差只记录不修正
+            resid = np.zeros(2)
+            print(f"    [对中] 中间点残差=({(tc_now[0]-pad_now[0])*1000:.0f},"
+                  f"{(tc_now[1]-pad_now[1])*1000:.0f})mm（真机不修正，结束前统一判定）")
+        else:
+            resid = np.clip(resid, -0.03, 0.03)  # 单次修正限幅 30mm，防跳变
+            print(f"    [对中] 中间点 垫=({pad_now[0]:.3f},{pad_now[1]:.3f})  "
+                  f"目标抓取点=({tc_now[0]:.3f},{tc_now[1]:.3f})  "
+                  f"残差=({resid[0]*1000:.0f},{resid[1]*1000:.0f})mm")
 
         # 第二段：按残差修正后降到闭合高度
         ee_low = [ee_mid[0] + resid[0], ee_mid[1] + resid[1], pre_close_ee_z]
-        j_low = host.ik_solve_simple(robot, ee_low, grasp_orn)
+        j_low = host.ik_solve_simple(
+            robot, ee_low, grasp_orn,
+            pos_tol=(REAL_LOW_IK_POS_TOL_M if is_real else None))
         if j_low is None:
+            if is_real:
+                raise RuntimeError(
+                    f"低位 IK 无满足 {REAL_LOW_IK_POS_TOL_M*1000:.0f}mm 的解，"
+                    "放弃本次并回正（避免实际落点低 10mm 压桌）")
             print("  [警告] 低位IK求解失败，沿用中间点")
             j_low = j_mid
         remaining = host.GRASP_STEPS - half_steps
@@ -243,12 +401,15 @@ def run(host, st, ui, robot, init_pose, cmd):
             host.step_to_joints(robot, j_step, L_preshape)
             host.descent_contact_debug(robot, tool_id, tool_type, tool_spec, tc_before_descent,
                                   "mid-low", step, descent_debug_state)
+            if is_real:
+                _real_descent_guard("mid-low")
 
         # 闭环高度对齐：低位 IK 的位置残差（默认容差 10mm）会让垫中心比目标高
         # 数 mm。垫片整体偏高时器械落在垫片上缘/指节处，闭合会把轻器械顶走、
         # 退化成单侧接触后打滑（seed201 手术刀）。这里用实测垫中心把 z 残差补回。
         # perception 源 + 宽器械（hemostat）不适用：下压会把器械顶走。
-        _height_align = (host.HEIGHT_ALIGN_ON
+        # 真机不在抓取过程中闭环微调高度：高度已按保守下限规划，偏差交抓前判定
+        _height_align = (host.HEIGHT_ALIGN_ON and not is_real
                          and not host._perception_legacy_target(tool_type, gp.source))
         for _ in range(2 if _height_align else 0):
             pad_z_err = pre_close_pad_z - float(host.get_gripper_pad_midpoint(robot)[2])
@@ -294,7 +455,7 @@ def run(host, st, ui, robot, init_pose, cmd):
               f"{pad_mid_dbg[2]:.3f})  "
               f"参考点=({tp_dbg[0]:.3f},{tp_dbg[1]:.3f},{tp_dbg[2]:.3f})")
         print(f"    [下降结束] 垫间距={pad_gap_dbg*1000:.1f}mm  对中误差={xy_err*1000:.1f}mm  "
-              f"垫底z={pad_bottom_dbg:.4f} 离桌面={1000*(pad_bottom_dbg-host.TABLE_HEIGHT):.1f}mm  "
+              f"垫底z={pad_bottom_dbg:.4f} 离桌面={1000*(pad_bottom_dbg-table_height):.1f}mm  "
               f"参考z={tool_center_z:.3f}")
         if tc_disp is not None:
             print(f"    [下降结束] 工具被推动={1000*tc_disp:.2f}mm  "
@@ -302,6 +463,27 @@ def run(host, st, ui, robot, init_pose, cmd):
         print(f"    [下降结束] 闭合方向={pad_angle_dbg:.0f}° 工具长轴={tool_yaw_deg:.0f}°  "
               f"线夹角={line_angle:.0f}° 垂直偏差={perpendicular_err:.0f}°  "
               f"({'✅ 垂直' if perpendicular_err < 15 else '❌ 需修正'})")
+
+        # 低位高度探测：下降到规划高度后立即停止，不闭合、不微调。
+        # 配合 REAL_PAD_TABLE_CLEARANCE 从 10mm → 4mm → 1mm 逐级验证。
+        if os.environ.get("GRASP_LOW_PROBE") == "1":
+            _pb = host.get_gripper_pad_midpoint(robot)[2] - pad_half_h
+            print(f"  [低位探测] 垫底 z={_pb:.4f}m 桌面 z={table_height:.4f}m "
+                  f"余量={1000*(_pb-table_height):.1f}mm（停止，不闭合）")
+            raise KeyboardInterrupt
+
+        # 真机抓前一次判定：偏了就放弃并回正，绝不在抓取状态微调
+        if is_real:
+            if xy_err > REAL_PREGRASP_XY_TOL_M:
+                raise RuntimeError(
+                    f"抓前对中偏差 {xy_err*1000:.1f}mm > "
+                    f"{REAL_PREGRASP_XY_TOL_M*1000:.0f}mm，放弃本次并回正")
+            if perpendicular_err > REAL_PREGRASP_PERP_TOL_DEG:
+                raise RuntimeError(
+                    f"抓前姿态垂直偏差 {perpendicular_err:.0f}° > "
+                    f"{REAL_PREGRASP_PERP_TOL_DEG:.0f}°，放弃本次并回正")
+            print(f"    [抓前判定] 对中 {xy_err*1000:.1f}mm、垂直偏差 "
+                  f"{perpendicular_err:.0f}° 在阈值内，进入闭合")
 
         # 下降终止判断：垫底不得低于"桌面+安全余量"。
         # 用运动学实测垫中心（getLinkState，与上方诊断同源）算垫底；
@@ -527,6 +709,17 @@ def run(host, st, ui, robot, init_pose, cmd):
                     print(f"  [抬起] 原地抬升不可达，改用「{label}」 "
                           f"目标=({cand[0]:.3f},{cand[1]:.3f},{cand[2]:.3f})")
                 break
+        if j_lift is None:
+            # 真机兜底：允许转腕抬升。器械离基座较远时，"工具轴保持竖直"的
+            # 抬升逆解会顶到 J5 限位（实测 70~73°/上限 75°），而人手搬运本来
+            # 就是边抬边转腕，所以这里只约束位置、放宽容态容差。
+            for k, (label, cand) in enumerate(lift_candidates):
+                j_lift = host.ik_solve_simple(
+                    robot, cand, grasp_orn, orn_tol=math.radians(180.0))
+                if j_lift is not None:
+                    print(f"  [抬起] 竖直姿态无解 → 改用允许转腕的抬升（人手搬运方式） "
+                          f"目标=({cand[0]:.3f},{cand[1]:.3f},{cand[2]:.3f})")
+                    break
         if j_lift is None:
             print("  [抬起] 所有抬升候选均 IK 无解，本次无法抬升，将按未抬起判定")
 
@@ -760,7 +953,8 @@ def run(host, st, ui, robot, init_pose, cmd):
         mode = "兜底约束" if used_constraint else "纯物理抓取"
         # 五态验收：纯物理成功必须力闭合，且探测和最终保持均无滑移。
         tag, outcome = host._classify_grasp_result(
-            lifted, used_constraint, force_closure, final_slipped)
+            lifted, used_constraint, force_closure, final_slipped,
+            verified=can_verify and final_pos is not None)
         success = tag in ("PURE_PHYSICAL", "CONSTRAINT_RESCUE")
         if success:
             print(f"  ✅ 抓取成功！工具中心 z={pos_desc}  方式={mode}")
@@ -773,11 +967,73 @@ def run(host, st, ui, robot, init_pose, cmd):
                 print(f"  [停止] 用户中止本次抓取，工具中心 z={pos_desc}")
                 ui.dialog.set_status("已停止")
                 ui.update_status_text(f"已停止: {tool_spec['name_cn']}", [0.8, 0.5, 0])
+            elif not (can_verify and final_pos is not None):
+                # 真机没有器械位姿反馈：不能确认是否抬起，也不能算失败
+                print(f"  ⚠️ 抓取未验证（无器械位姿反馈，无法确认是否抬起）"
+                      f"，工具中心 z={pos_desc}")
+                ui.dialog.set_status("⚠️ 未验证（缺器械位姿反馈）")
+                ui.update_status_text(f"未验证: {tool_spec['name_cn']}", [0.8, 0.5, 0])
+                # 未验证不是失败样本，不回流到 online_learn 的失败集
             else:
                 print(f"  ❌ 抓取失败，工具中心 z={pos_desc}  方式={mode}")
                 ui.dialog.set_status("❌ 抓取失败")
                 ui.update_status_text(f"❌ 失败: {tool_spec['name_cn']}", [0.8, 0, 0])
                 host._record_failure(gp, tool_type, "打滑" if final_slipped else "未抬起")
+        # ---- 真机放置（可选）：按示教放置点把器械搬过去并松开 ----
+        # 触发条件是"确实夹住了"（力闭合且不打滑），不依赖器械位姿跟踪：
+        # 真机没有器械本体反馈，视觉跟踪在偏暗画面下也会失败。
+        _do_place = False
+        _place_env = os.environ.get("REAL_PLACE_POINTS_JSON", "").strip()
+        # 真机夹爪扭矩噪声约 ±0.2N·m，单点扭矩阈值会时有时无；再用"开度被
+        # 器械挡住"作为夹住的旁证：实测开度明显大于目标闭合开度说明夹到了东西。
+        _fb_now = (backend_now.grip_feedback() or {}) if host.BACKEND.is_real else {}
+        _open_now = _fb_now.get("opening_mm")
+        _held_by_open = (_open_now is not None
+                         and _open_now > tool_w * 0.6 * 1000.0 + 3.0)
+        if _held_by_open and not force_closure:
+            print(f"  [夹持] 开度={_open_now:.1f}mm 大于目标闭合开度 "
+                  f"{tool_w * 0.6 * 1000:.1f}mm，判定器械挡住夹爪（按夹住处理）")
+        if (host.BACKEND.is_real and _place_env
+                and (force_closure or _held_by_open) and not final_slipped):
+            try:
+                with open(_place_env, encoding="utf-8") as _f:
+                    _places = json.load(_f)
+                _pt = _places.get(tool_type)
+            except Exception as _e:
+                _pt = None
+                print(f"  [放置] 读取放置点失败: {_e}")
+            if _pt:
+                _px, _py, _pz = (float(v) for v in _pt)
+                _open_cmd = host.opening_to_grip_len(0.05)
+                _seed = list(backend_now.joint_states())
+                print(f"  [放置] 目标 ({_px:.3f},{_py:.3f},{_pz:.3f})")
+                _ok = True
+                for _dz in (0.12, 0.06, 0.0):
+                    _j = host.ik_solve_simple(
+                        robot, [_px, _py, _pz + _dz], grasp_orn, seed=_seed)
+                    if _j is None and hasattr(robot, "flip_orn"):
+                        _j = host.ik_solve_simple(
+                            robot, [_px, _py, _pz + _dz],
+                            robot.flip_orn(grasp_orn), seed=_seed)
+                    if _j is None:
+                        print(f"  [放置] z+{_dz:.2f} 无 IK 解，放弃放置、保持夹持")
+                        _ok = False
+                        break
+                    backend_now.move_joints(list(_j), grip_safe)
+                    _seed = list(_j)
+                    if backend_now.is_stopped():
+                        _ok = False
+                        break
+                if _ok:
+                    _do_place = True
+                    backend_now.move_joints(list(_seed), _open_cmd)
+                    time.sleep(1.2)
+                    _jr = host.ik_solve_simple(
+                        robot, [_px, _py, _pz + 0.10], grasp_orn, seed=_seed)
+                    if _jr is not None:
+                        backend_now.move_joints(list(_jr), _open_cmd)
+                    print(f"  [放置] 已放下 {tool_spec['name_cn']} 并张开夹爪")
+
         if backend_now.is_stopped():
             contract.aborted()
         else:
@@ -790,7 +1046,7 @@ def run(host, st, ui, robot, init_pose, cmd):
 
         # 真机：失败/中止后软停夹爪，避免持续高扭矩空夹或夹着器械。
         # 成功时不能软停——effort 归零会让已夹住的器械松脱。
-        if not success:
+        if not success and not _do_place:
             host._release_gripper(robot)
         host._record_stop(success, tag)
         st.grasp_triggered = False

@@ -62,7 +62,7 @@
 | PiPER 真机初步运行 | **有回初始位姿相关记录，但不是三类器械抓取验收** | [日志] |
 | RealSense 真实 RGB-D 接入 | **代码存在，并有少量相机快照** | [代码][日志] |
 | 真实手术刀/止血钳/镊子稳定识别 | **未完成真实数据训练与达标验收** | [代码][日志][待验证] |
-| 相机外参/桌面/基座标定 | **配置仍为 `unfilled`** | [代码] |
+| 相机外参/桌面/基座标定 | **配置仍为 `unfilled`**；真机入口已 fail-closed（未 PASS 拒绝驱动） | [代码] |
 | 真机自主“识别并抓取” | **当前不能认定已具备可靠能力，不能无人监督运行** | 综合结论 |
 
 ### 当前最准确的阶段定位
@@ -557,6 +557,12 @@
 - 基座到世界变换、RMS/最大误差均为 null。
 
 因此，真机感知即使输出世界坐标，也只能用于调试，不能据此直接闭合抓取。
+
+**2026-11-30 更新**：新增 `core/calibration_check.py` 与 `scripts/real/check_calibration.py`，
+把上述缺项固化为 fail-closed 判据（`_status=done`、外参 det=-1、重投影 RMSE≤3px/max≤8px、
+桌面残差≤2mm/倾角≤2°/内点≥0.8、基座 RMS≤2mm/max≤5mm）。`demo_grasp` 真机入口在打开
+CAN 前检查，未通过直接拒绝驱动（应急 `ALLOW_UNCALIBRATED=1` 降级）；`validate_piper_setup.py`
+第 8 节同判据。采集步骤、阈值与失败对照见 `docs/real_calibration.md`。
 
 ### 7.3 真实器械识别问题
 
@@ -1176,7 +1182,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 #### 工作空间图
 
-[查看原图](assets/piper_real_robot_handoff/01_workspace_radius.png)
+[查看原图](../assets/piper_real_robot_handoff/01_workspace_radius.png)
 
 - 工作半径标注：`R626.7mm`。
 - 手册参数表为 `626.75mm`，二者可视为显示精度/四舍五入差异，不应误认为两种型号。
@@ -1185,7 +1191,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 #### 机械臂本体尺寸图
 
-[查看原图](assets/piper_real_robot_handoff/02_arm_body_dimensions.png)
+[查看原图](../assets/piper_real_robot_handoff/02_arm_body_dimensions.png)
 
 - 左视图局部宽度：`97`。
 - 右侧竖向分段：`91`、`250.75`、`285`、`123`。
@@ -1197,7 +1203,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 #### 带两指夹爪
 
-[查看原图](assets/piper_real_robot_handoff/03_arm_with_gripper_dimensions.png)
+[查看原图](../assets/piper_real_robot_handoff/03_arm_with_gripper_dimensions.png)
 
 可读标注包括：
 
@@ -1208,7 +1214,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 #### 带示教器
 
-[查看原图](assets/piper_real_robot_handoff/05_arm_with_teach_pendant_dimensions.png)
+[查看原图](../assets/piper_real_robot_handoff/05_arm_with_teach_pendant_dimensions.png)
 
 可读标注包括：
 
@@ -1221,7 +1227,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 ### 19.4 末端安装面/法兰图
 
-[查看原图](assets/piper_real_robot_handoff/06_end_mounting_flange.png)
+[查看原图](../assets/piper_real_robot_handoff/06_end_mounting_flange.png)
 
 图中文字与标注：
 
@@ -1240,7 +1246,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 #### 夹爪外形图
 
-[查看原图](assets/piper_real_robot_handoff/07_gripper_dimensions.png)
+[查看原图](../assets/piper_real_robot_handoff/07_gripper_dimensions.png)
 
 可读标注：`Ø57`、`50.5`、`164`、`19`、`73`、`110.5`、`102.5`、`15`、`R33`、`Ø27`、`56`、`12`、`2×M3 铜螺母`、`6×Ø3.4`、`Ø6.72×90°`。
 
@@ -1248,19 +1254,19 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 #### 示教器外形图
 
-[查看原图](assets/piper_real_robot_handoff/08_teach_pendant_dimensions.png)
+[查看原图](../assets/piper_real_robot_handoff/08_teach_pendant_dimensions.png)
 
 可读标注：`20.94`、`12`、`4`、`40`、`50`、`Ø20`、`Ø30`、`145`、`150`、`170.46`、`Ø57`、`6.5`、`67`、`77`，以及 `M3 镶嵌铜螺母`。
 
 #### 固定板/安装板图
 
-[查看原图](assets/piper_real_robot_handoff/09_mounting_plate_dimensions.png)
+[查看原图](../assets/piper_real_robot_handoff/09_mounting_plate_dimensions.png)
 
 可读标注：外形约 `260×100`，厚度 `12`；`8×Ø5.5`、沉孔 `Ø10 ↓5.7`、`4×M5`、`6×56`；其余定位尺寸 `70`、`80`、`90`、`140`、`230`。中央圆孔和槽孔的具体用途应按原配件资料确认。
 
 ### 19.6 100mm 夹爪爆炸图
 
-[查看原图](assets/piper_real_robot_handoff/10_gripper_100mm_exploded.png)
+[查看原图](../assets/piper_real_robot_handoff/10_gripper_100mm_exploded.png)
 
 可辨识的装配标注包括：
 
@@ -1273,7 +1279,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 ### 19.7 上位机零位截图
 
-[查看原图](assets/piper_real_robot_handoff/11_host_joint_zero.png)
+[查看原图](../assets/piper_real_robot_handoff/11_host_joint_zero.png)
 
 截图可见：
 
@@ -1294,7 +1300,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 ### 19.8 关节详细状态截图
 
-[查看原图](assets/piper_real_robot_handoff/12_host_joint_status.png)
+[查看原图](../assets/piper_real_robot_handoff/12_host_joint_status.png)
 
 截图示例中：
 
@@ -1313,7 +1319,7 @@ MIT 是直接控制关节电机的阻抗控制模式，输入五个参数：
 
 ### 19.9 模式拓扑图
 
-[查看原图](assets/piper_real_robot_handoff/13_mode_topology.png)
+[查看原图](../assets/piper_real_robot_handoff/13_mode_topology.png)
 
 图中链路为：
 
@@ -1941,7 +1947,7 @@ candump can0 | grep 2A1
 
 ### 25.1 实际负载与计算负载不一致
 
-[查看原图](assets/piper_real_robot_handoff/14_actual_vs_model_payload.png)
+[查看原图](../assets/piper_real_robot_handoff/14_actual_vs_model_payload.png)
 
 - 左图是装有实际末端工具的 PiPER，标注“实际负载”。
 - 右图是模型界面，末端没有相应工具，标注“无负载”。
@@ -1949,7 +1955,7 @@ candump can0 | grep 2A1
 
 ### 25.2 缺少 007/010 节点示例
 
-[查看原图](assets/piper_real_robot_handoff/15_missing_gripper_nodes.png)
+[查看原图](../assets/piper_real_robot_handoff/15_missing_gripper_nodes.png)
 
 截图可见：
 
@@ -1963,7 +1969,7 @@ candump can0 | grep 2A1
 
 ### 25.3 `SEND_MESSAGE_FAILED(100017)` 示例
 
-[查看原图](assets/piper_real_robot_handoff/16_send_message_failed.webp)
+[查看原图](../assets/piper_real_robot_handoff/16_send_message_failed.webp)
 
 Ubuntu 终端中重复出现：
 
@@ -1975,7 +1981,7 @@ EnableArm send failed: SendCanMessage(SEND_MESSAGE_FAILED(100017))
 
 ### 25.4 `CAN port can0 is not UP` / `ConnectionError` 示例
 
-[查看原图](assets/piper_real_robot_handoff/17_can_port_not_up.webp)
+[查看原图](../assets/piper_real_robot_handoff/17_can_port_not_up.webp)
 
 截图先出现：
 
@@ -1993,7 +1999,7 @@ ConnectionError: ['can0' ERROR]
 
 ### 25.5 正常 `candump 2A1` 示例
 
-[查看原图](assets/piper_real_robot_handoff/18_candump_2A1.webp)
+[查看原图](../assets/piper_real_robot_handoff/18_candump_2A1.webp)
 
 截图反复收到：
 
@@ -2268,8 +2274,8 @@ can0  2A1  [8]  00 00 01 00 00 00 00 00
 
 原图：
 
-- [19_firmware_v2_nodes.png](assets/piper_real_robot_handoff/19_firmware_v2_nodes.png)
-- [20_firmware_v2_nodes_duplicate.png](assets/piper_real_robot_handoff/20_firmware_v2_nodes_duplicate.png)
+- [19_firmware_v2_nodes.png](../assets/piper_real_robot_handoff/19_firmware_v2_nodes.png)
+- [20_firmware_v2_nodes_duplicate.png](../assets/piper_real_robot_handoff/20_firmware_v2_nodes_duplicate.png)
 
 两份文件 SHA-256 完全相同，属于重复上传，仍保留以追溯来源。
 
@@ -2286,7 +2292,7 @@ can0  2A1  [8]  00 00 01 00 00 00 00 00
 
 ### 30.2 夹爪开合范围异常示例
 
-[查看原图](assets/piper_real_robot_handoff/21_gripper_zero_range_abnormal.png)
+[查看原图](../assets/piper_real_robot_handoff/21_gripper_zero_range_abnormal.png)
 
 截图可见：
 

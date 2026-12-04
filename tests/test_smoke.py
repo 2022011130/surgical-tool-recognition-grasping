@@ -155,26 +155,30 @@ class TestCameraConfig(unittest.TestCase):
     """相机参数外部化后，默认值必须与原硬编码逐位一致。"""
 
     def test_defaults_match_hardcoded(self):
-        self.assertEqual(camera.EYE, [0.72, 0.50, 1.10])
-        self.assertEqual(camera.TARGET, [0.50, 0.50, 0.15])
-        self.assertEqual(camera.UP, [0.0, 1.0, 0.0])
-        self.assertEqual(camera.FOV_Y, 55.0)
-        self.assertEqual((camera.WIDTH, camera.HEIGHT), (640, 480))
-        self.assertEqual((camera.NEAR, camera.FAR), (0.05, 3.0))
-        # 数组类型保持 list（与在线渲染接口一致）
-        self.assertIsInstance(camera.EYE, list)
-        self.assertIsInstance(camera.TARGET, list)
-        self.assertIsInstance(camera.UP, list)
-        # 仿真相关参数保持默认；fx/fy/cx/cy 是接入真实相机用的实测值，
-        # 仿真渲染与反投影都不读它们（见 test_sim_ignores_configured_principal_point）。
-        self.assertEqual((camera.K1, camera.K2), (0.0, 0.0))
-        # perception 顶层常量取自 camera
-        self.assertEqual(perception.CAM_EYE, [0.72, 0.50, 1.10])
-        self.assertEqual(perception.CAM_TARGET, [0.50, 0.50, 0.15])
-        self.assertEqual(perception.CAM_UP, [0.0, 1.0, 0.0])
-        self.assertEqual(perception.FOV_Y, 55.0)
-        self.assertEqual((perception.IMG_W, perception.IMG_H), (640, 480))
-        self.assertEqual((perception.NEAR, perception.FAR), (0.05, 3.0))
+        # 隔离现场 camera.json：这里只验证无配置时的内置默认值。
+        with mock.patch.object(camera, "resolve_path", return_value=None):
+            defaults, source = camera.load()
+        self.assertEqual(source, "default")
+        self.assertEqual(defaults["eye"], [0.72, 0.50, 1.10])
+        self.assertEqual(defaults["target"], [0.50, 0.50, 0.15])
+        self.assertEqual(defaults["up"], [0.0, 1.0, 0.0])
+        self.assertEqual(defaults["fov_y"], 55.0)
+        self.assertEqual((defaults["width"], defaults["height"]), (640, 480))
+        self.assertEqual((defaults["near"], defaults["far"]), (0.05, 3.0))
+        self.assertEqual((defaults["k1"], defaults["k2"]), (0.0, 0.0))
+        # 数组类型保持 list（与在线渲染接口一致）。
+        for key in ("eye", "target", "up"):
+            self.assertIsInstance(defaults[key], list)
+            self.assertIsInstance(camera.CFG[key], list)
+        # 现场模块值可不同，但 camera 与 perception 必须来自同一份已加载配置。
+        self.assertEqual(perception.CAM_EYE, camera.CFG["eye"])
+        self.assertEqual(perception.CAM_TARGET, camera.CFG["target"])
+        self.assertEqual(perception.CAM_UP, camera.CFG["up"])
+        self.assertEqual(perception.FOV_Y, camera.CFG["fov_y"])
+        self.assertEqual((perception.IMG_W, perception.IMG_H),
+                         (camera.CFG["width"], camera.CFG["height"]))
+        self.assertEqual((perception.NEAR, perception.FAR),
+                         (camera.CFG["near"], camera.CFG["far"]))
 
     def test_focal_matches_fov(self):
         """仿真焦距必须由 fov_y 推算，不能读配置里的真实相机 fx。"""
@@ -235,6 +239,41 @@ class TestCameraConfig(unittest.TestCase):
                 perception._cam_basis()
         finally:
             perception.clear_source()
+
+    def test_camera_serial_env_fallback(self):
+        """多相机场景：显式 SN 优先，其次 REAL_CAMERA_SERIAL / REAL_SERIAL。"""
+        old = {k: os.environ.get(k) for k in ("REAL_CAMERA_SERIAL", "REAL_SERIAL")}
+        try:
+            os.environ.pop("REAL_CAMERA_SERIAL", None)
+            os.environ.pop("REAL_SERIAL", None)
+            self.assertEqual(camera.resolve_serial("SN-A", [("SN-A", "D435")]), "SN-A")
+            os.environ["REAL_SERIAL"] = "SN-B"
+            self.assertEqual(camera.resolve_serial(None, [("SN-B", "D435")]), "SN-B")
+            os.environ["REAL_CAMERA_SERIAL"] = "SN-C"
+            self.assertEqual(camera.resolve_serial(None, [("SN-B", "D435")]), "SN-C")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_camera_serial_required_when_multiple(self):
+        """多台相机且未指定 SN 时必须报错，不能静默选枚举到的第一台。"""
+        old = {k: os.environ.get(k) for k in ("REAL_CAMERA_SERIAL", "REAL_SERIAL")}
+        try:
+            os.environ.pop("REAL_CAMERA_SERIAL", None)
+            os.environ.pop("REAL_SERIAL", None)
+            with self.assertRaises(RuntimeError):
+                camera.resolve_serial(None, [("SN-1", "D435"), ("SN-2", "D435")])
+            # 只有一台时自动选中，无需配置
+            self.assertEqual(camera.resolve_serial(None, [("SN-1", "D435")]), "SN-1")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
 
 class TestGripperContract(unittest.TestCase):
@@ -309,6 +348,62 @@ class TestGraspAcceptance(unittest.TestCase):
                          "FAIL_SLIP")
         self.assertEqual(dg._classify_grasp_result(True, True, True, False)[0],
                          "CONSTRAINT_RESCUE")
+        # 真机无器械位姿反馈：既不能算成功，也不能算失败
+        self.assertEqual(
+            dg._classify_grasp_result(False, False, True, False, verified=False)[0],
+            "UNVERIFIED")
+
+
+class TestCalibrationCheck(unittest.TestCase):
+    """真机标定 fail-closed 判据（core.calibration_check）。"""
+
+    def setUp(self):
+        from core import calibration_check as cc
+        self.cc = cc
+        rot = np.array([[1.0, 0.0, 0.0],
+                        [0.0, -1.0, 0.0],
+                        [0.0, 0.0, 1.0]])
+        self.good = {
+            "_status": "done",
+            "camera_extrinsics": {
+                "rotation": rot.tolist(), "translation": [0.68, 0.50, 1.08],
+                "reprojection_rmse_px": 1.2, "reprojection_max_px": 3.0,
+                "intrinsics": {"fx": 605.35, "fy": 604.22,
+                               "cx": 320.76, "cy": 248.40},
+            },
+            "table": {"table_height": 0.173, "sim_table_height": 0.173,
+                      "tilt_deg": 0.3, "residual_rms_mm": 0.8,
+                      "inlier_ratio": 0.96},
+            "base_alignment": {
+                "rotation_world_from_base": np.eye(3).tolist(),
+                "translation_world_from_base": [0.42, 0.51, 0.08],
+                "rms_mm": 0.6, "max_mm": 1.8,
+            },
+        }
+
+    def test_complete_calibration_passes(self):
+        res = self.cc.check_calibration(self.good)
+        self.assertTrue(res["ok"], res["errors"])
+        self.assertEqual(res["errors"], [])
+
+    def test_unfilled_and_out_of_tolerance_rejected(self):
+        import copy
+        unfilled = copy.deepcopy(self.good)
+        unfilled["_status"] = "unfilled"
+        self.assertFalse(self.cc.check_calibration(unfilled)["ok"])
+
+        bad_cam = copy.deepcopy(self.good)
+        bad_cam["camera_extrinsics"]["reprojection_rmse_px"] = 9.0
+        self.assertFalse(self.cc.check_calibration(bad_cam)["ok"])
+
+        bad_table = copy.deepcopy(self.good)
+        bad_table["table"]["residual_rms_mm"] = 4.0
+        self.assertFalse(self.cc.check_calibration(bad_table)["ok"])
+
+        mirrored = copy.deepcopy(self.good)
+        mirrored["base_alignment"]["rotation_world_from_base"] = \
+            np.diag([1.0, 1.0, -1.0]).tolist()
+        self.assertFalse(self.cc.check_calibration(mirrored)["ok"])
 
 
 class TestRobotControl(unittest.TestCase):
@@ -920,11 +1015,13 @@ class TestCalibrationChain(unittest.TestCase):
         self.assertAlmostEqual(pt2[1], -0.2)
 
     def test_unfilled_template_raises(self):
-        import json
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "config", "calibration.json"),
-                  encoding="utf-8") as f:
-            template = json.load(f)
+        # 使用明确的未标定 fixture，不依赖现场 calibration.json 的完成状态。
+        template = {
+            "_status": "unfilled",
+            "camera_extrinsics": {"rotation": None, "translation": None},
+            "base_alignment": {"rotation_world_from_base": None,
+                               "translation_world_from_base": None},
+        }
         with self.assertRaises(ValueError):
             cc.CalibrationChain.from_dict(template)
 
@@ -1074,7 +1171,8 @@ class _FakePiperDriver(object):
         self.calls.append(("read", settle))
         return self.state
 
-    def move_joints(self, target_deg, speed=None, hold=0.35, refresh=True):
+    def move_joints(self, target_deg, speed=None, hold=0.35, refresh=True,
+                    verify=True):
         self.calls.append(("move_joints", list(target_deg)))
         self.state.joints = list(target_deg)
         return self.state
@@ -1481,11 +1579,18 @@ class TestRealExtrinsics(unittest.TestCase):
         np.testing.assert_allclose(t, camera.EYE, atol=1e-12)
         np.testing.assert_allclose(R.T @ R, np.eye(3), atol=1e-12)
 
-    def test_repo_template_stays_uncalibrated(self):
-        """仓库自带模板必须保持未标定，防止仿真位姿被当成真机外参。"""
+    def test_repo_calibration_status_matches_validity(self):
+        """标为 done 的现场标定必须过门禁；未标定模板仍须被拒绝。"""
         data = camera.load_calibration()
         self.assertIsNotNone(data)
-        self.assertNotEqual(str(data.get("_status", "")).strip().lower(), "done")
+        if str(data.get("_status", "")).strip().lower() == "done":
+            from core import calibration_check
+            report = calibration_check.check_calibration(data)
+            self.assertTrue(report["ok"], report["errors"])
+            cc.CalibrationChain.from_dict(data)
+        else:
+            with self.assertRaises(ValueError):
+                cc.CalibrationChain.from_dict(data)
 
 
 class TestOpenVocab(unittest.TestCase):
@@ -1904,7 +2009,7 @@ class TestRepoConsistency(unittest.TestCase):
         launch_dir = self._root("launch")
         bats += [os.path.join(launch_dir, n) for n in sorted(os.listdir(launch_dir))
                  if n.endswith(".bat")]
-        self.assertEqual(len(bats), 9)
+        self.assertEqual(len(bats), 12)
         for path in bats:
             with open(path, "r", encoding="utf-8") as f:
                 text = f.read()
@@ -1967,6 +2072,15 @@ class TestRepoConsistency(unittest.TestCase):
         self.assertIsNotNone(refined)
         np.testing.assert_allclose(refined["pos"], expected)
         self.assertLessEqual(abs(expected[0] - 0.50), 0.5 * 0.170 - 0.020 + 1e-6)
+        # 正、负两侧越界都必须朝质心回移，不能只覆盖默认相机碰巧落在正侧的情况。
+        with mock.patch.object(dg, "_calib_samples", return_value=[]):
+            for along in (-0.10, 0.10):
+                clamped, limit_info = dg._safe_zone_adjust(
+                    np.array([0.50 + along, 0.50, 0.15]), pr, spec,
+                    "scalpel", depth, 0.5 * 0.170 - 0.020)
+                self.assertAlmostEqual(
+                    clamped[0], 0.50 + math.copysign(0.065, along))
+                self.assertLess(limit_info["limit_mm"] * along, 0.0)
 
     def test_safe_zone_adjust_mirror_picks_narrow_side(self):
         depth = np.ones((12, 12), np.float32)

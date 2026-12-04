@@ -117,7 +117,8 @@
 - **回归护栏**：新增 `TestRepoConsistency`（默认开关、启动器路径、CONFIG 覆盖、裁剪居中、限位/镜像几何、注册表提示词与几何一致性），单测 136 → **160**。
 - **验证**：`python -m unittest discover -s tests` **160/160**；无头端到端 scalpel seed1 `PURE_PHYSICAL`；forceps BC seed1 FAIL / seed14 SUCCESS（与出厂参考一致）。
 - **重构零漂移复核（2026-11-29 收尾）**：rule 链路 `seeds 1–20 × 3 器械` 本次 **52/60**，与 2026-11-29 perception 基线逐项一致（差 +0，无 OK→FAIL；`logs/sweep_perception_20261129_161902/summary.json`）；BC 链路 `seeds 0–19` 合计 **53/60**，失败集合 forceps{1}、scalpel{4,8}、hemostat{1,4,7,13}，与基线逐 seed 一致（`logs/regression_bc_*.log`）。
-- **仍未解决（如实保留）**：forceps BC seed1 的物理顶滑残留；perception 59/60（仅 hemostat seed14 顶滑残留，见文末专项）；真机无 F/T 与真值，验收只能输出 UNVERIFIED；`config/calibration.json` 仍为 unfilled，真机链路待现场标定。
+- **仍未解决（如实保留）**：forceps BC seed1 的物理顶滑残留；perception 59/60（仅 hemostat seed14 顶滑残留，见文末专项）；`config/calibration.json` 仍为 unfilled，真机链路待现场标定。
+  **2026-11-30 更新**：真机入口已改为标定 fail-closed（未 PASS 拒绝驱动），无位姿反馈时验收输出 UNVERIFIED（不再误判 FAIL）；默认视觉位姿跟踪 `REAL_TOOL_TRACKER=vision`。步骤见 `docs/real_calibration.md`。
 
 ## perception 8 项回退专项（2026-11-29）
 

@@ -1,4 +1,7 @@
 @echo off
+
+chcp 65001 >nul
+
 setlocal
 REM ============================================================
 REM  Simulation GUI demo launcher (PyBullet visible window)

@@ -218,8 +218,14 @@ def capture():
         return rgb, depth
     view = p.computeViewMatrix(CAM_EYE, CAM_TARGET, CAM_UP)
     proj = p.computeProjectionMatrixFOV(FOV_Y, IMG_W / IMG_H, NEAR, FAR)
-    _, _, rgb, dep, _ = p.getCameraImage(IMG_W, IMG_H, view, proj,
-                                         renderer=p.ER_TINY_RENDERER)
+    # 默认 TINY_RENDERER（与训练数据渲染器一致）。新版 PyBullet 下 TINY 对
+    # urdf 材质颜色渲染失真/偏灰，会导致仿真视觉识别失败；此时设
+    # SIM_CAM_RENDERER=hw 改用硬件 OpenGL（需 GUI 连接）即可恢复彩色。
+    # 真机不受影响（走真实相机分支，不经过这里）。
+    _rend = (p.ER_BULLET_HARDWARE_OPENGL
+             if os.environ.get("SIM_CAM_RENDERER", "").lower() in ("hw", "hardware", "gl")
+             else p.ER_TINY_RENDERER)
+    _, _, rgb, dep, _ = p.getCameraImage(IMG_W, IMG_H, view, proj, renderer=_rend)
     rgb = np.reshape(np.array(rgb, dtype=np.uint8), (IMG_H, IMG_W, 4))[:, :, :3]
     dep = np.reshape(np.array(dep, dtype=np.float32), (IMG_H, IMG_W))
     lin = FAR * NEAR / (FAR - (FAR - NEAR) * dep)
@@ -529,6 +535,33 @@ def _robot_mask():
     return cv2.dilate(m, np.ones((3, 3), np.uint8))
 
 
+def image_quality(rgb):
+    """图像亮度 / 对比度估计，返回 (mean_luma, std_luma)。"""
+    if rgb is None or getattr(rgb, "size", 0) == 0:
+        return 0.0, 0.0
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    return float(gray.mean()), float(gray.std())
+
+
+def _enhance_low_light(rgb):
+    """可选 CLAHE 低光增强；默认关闭，避免改变历史基线。"""
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+    l, a, b = cv2.split(lab)
+    l = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(l)
+    return cv2.cvtColor(cv2.merge([l, a, b]), cv2.COLOR_LAB2RGB)
+
+
+def _warn_image_quality(rgb):
+    """真机画面偏暗 / 低对比时打印告警；只提示，不改变识别结果。"""
+    mean, std = image_quality(rgb)
+    dark = float(os.environ.get("PERCEPTION_DARK_MEAN", "45"))
+    low = float(os.environ.get("PERCEPTION_LOW_CONTRAST_STD", "18"))
+    if mean < dark or std < low:
+        print(f"  [感知] 画面质量偏低：亮度={mean:.1f} 对比度={std:.1f}"
+              f"（阈值 {dark:.0f}/{low:.0f}）；偏暗/偏绿可能导致整帧漏检，"
+              f"可开 PERCEPTION_AUTO_CLAHE=1 或改用量测 JSON 兜底", flush=True)
+
+
 def detect_tools(source=None, query=None):
     """识别桌面上的工具。返回 {类别: {pos, yaw, length, width, pixels, mask, depth_ratio, conf, score?, fail_tag?}}。
 
@@ -548,6 +581,12 @@ def detect_tools(source=None, query=None):
     source = source or SEG_SOURCE
 
     rgb, depth = capture()
+    if is_real_camera():
+        _warn_image_quality(rgb)
+        if os.environ.get("PERCEPTION_AUTO_CLAHE", "0") == "1":
+            rgb = _enhance_low_light(rgb)
+            print("  [感知] 已应用 CLAHE 低光增强（PERCEPTION_AUTO_CLAHE=1）",
+                  flush=True)
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     gate = _z_gate(depth)
     self_mask = _robot_mask()
@@ -558,13 +597,38 @@ def detect_tools(source=None, query=None):
         from core import open_vocab
         # 规则回退用哪种底层掩码：真机默认网络，仿真默认颜色
         _fallback = "net" if os.environ.get("ARM_BACKEND", "").lower() == "real" else "color"
+        _per_class = os.environ.get("OPEN_VOCAB_PER_CLASS", "0") == "1"
         try:
-            _res = open_vocab.detect(rgb, depth, query or "", mask_source=_fallback)
-        except Exception as exc:   # 第三方模型推理异常不应打断抓取主循环
+            if _per_class:
+                # 【实验路径，默认关闭】逐类单 query：能提高召回，但破坏了 gdino 的
+                # 类间区分，实测张冠李戴（scalpel 检出止血钳、forceps 检出手术刀）。
+                # 真机勿用，仅保留作对照实验。默认走下方组合区分性多短语。
+                _saved_allc = os.environ.get("OPEN_VOCAB_ALL_CLASSES")
+                os.environ["OPEN_VOCAB_ALL_CLASSES"] = "0"
+                _res = []
+                for _cls in ("scalpel", "hemostat", "forceps"):
+                    _r = open_vocab.detect(rgb, depth, _cls, mask_source=_fallback)
+                    if _r:
+                        _res.extend(_r)
+                if _saved_allc is None:
+                    os.environ.pop("OPEN_VOCAB_ALL_CLASSES", None)
+                else:
+                    os.environ["OPEN_VOCAB_ALL_CLASSES"] = _saved_allc
+            else:
+                # 默认：组合区分性多短语（ALL_CLASSES=1）。gdino 一次送入三类区分性
+                # 描述，内部做文本-区域对齐与类间区分，类别对应准确（真机叠加图验证：
+                # scalpel→深色柄手术刀、hemostat→双指环止血钳均正确）。
+                os.environ["OPEN_VOCAB_ALL_CLASSES"] = "1"
+                _res = open_vocab.detect(rgb, depth, query or "", mask_source=_fallback)
+        except Exception as exc:
+            if is_real_camera():
+                raise RuntimeError(f"真机 open-vocab 后端异常，拒绝静默回退：{exc}") from exc
             print(f"  [开放词汇] 后端异常({exc})，回退 {_fallback}", flush=True)
             _res = None
         if _res is None:
-            # 后端不可用：回退到原默认来源，主流程不中断
+            if is_real_camera():
+                raise RuntimeError("真机 open-vocab 后端不可用，拒绝回退到其他视觉源")
+            # 仿真仍允许回退；真机显式 open-vocab 必须 fail-closed。
             source = _fallback
         else:
             cands = [(it["label"], it["mask"], None, float(it.get("score", 0.0)))
@@ -628,7 +692,12 @@ def detect_tools(source=None, query=None):
         pose = _pose_from_mask(blob, depth_filled, min_px=COLOR_MIN_AREA)
         reason = ""
         fail_tag = None
-        if conf is not None and conf < MIN_CONF:
+        # 每类置信度下限：forceps 细镊子是分割网络最强检出（实测 conf~0.75、像素最多、
+        # 质心位置正确），但全局 MIN_CONF=0.80 会误滤；forceps 单独放宽，其余类仍用 MIN_CONF。
+        _min_conf = MIN_CONF
+        if cls == "forceps":
+            _min_conf = float(os.environ.get("PERCEPTION_FORCEPS_MIN_CONF", "0.70"))
+        if conf is not None and conf < _min_conf:
             reason = f"置信度低{conf:.2f}"
             fail_tag = FAIL_VISION_LOWCONF
         elif pose is None:

@@ -48,6 +48,7 @@
 | `__init__.py` | `core` 包标记。 |
 | `contract.py` | `[验收结果]` / `[策略验收]` 的唯一输出出口，保持机读格式逐字节不变。 |
 | `settings.py` | 抓取/BC 环境变量的统一读取与取值校验（`env_bool/float/int/list`）。 |
+| `calibration_check.py` | 真机标定完整性与残差判据（`_status=done`、外参 det=-1、重投影/桌面/基座阈值）；真机入口 fail-closed 的唯一依据。 |
 
 ### 1.3 `scripts/sim/` 仿真入口
 
@@ -86,6 +87,12 @@
 | `calib_camera_extrinsics.py` | 由世界点、像素和可选深度求相机外参，支持合成 `--selftest`。 |
 | `calib_table_plane.py` | 世界点云桌面平面拟合与桌高/残差输出，支持合成 `--selftest`。 |
 | `calib_base_alignment.py` | 基座系与世界系刚体对齐及误差输出，支持合成 `--selftest`。 |
+| `calib_collect_common.py` | 现场采集共用工具：RealSense 取流、点击取样、深度中值、外参读取。 |
+| `calib_collect_camera.py` | 外参数据采集：控制台输入世界坐标 + 窗口点击像素 -> `cam_pts.npz`。 |
+| `calib_collect_table.py` | 桌面点云采集：ROI 框选 + 深度反投影（需外参）-> `table.npz`。 |
+| `calib_collect_base.py` | 基座对齐采集（全程只读，不发运动指令）：真机 FK + 同一物理点世界坐标 -> `base_world.npz`；支持 `--tool-offset` / `--manual`。 |
+| `check_calibration.py` | 检查 `config/calibration.json` 三份标定与残差阈值，未通过退出码 1；真机入口同判据。 |
+| `calib_selftest.py` | 一键跑四个求解器 + 端到端链 + 阈值判据的合成数据自检。 |
 | `piper_can_monitor.py` | CAN 原始帧只读监听与统计，不发送数据。 |
 | `piper_read_state.py` | PiPER 状态帧只读解析与周期打印，不发送数据。 |
 | `validate_piper_setup.py` | 上电后的环境、CAN、关节、反馈和安全门自检；启动器默认禁用夹爪动作。 |
@@ -99,6 +106,25 @@
 | `validate_piper_dh.py` | 纯数学验证 Modified DH 零位正运动学。 |
 | `test_piper_urdf.py`、`test_piper_urdf_v2.py` | PyBullet DIRECT 下核对 PiPER URDF、零位 FK 和关节换算，不连接真机。 |
 | `test_piper_grasp.py` | PyBullet DIRECT 下运行 PiPER 仿真抓取测试；虽位于 `real/`，不是硬件脚本。 |
+| `arm_logger.py` | 真机手动示教记录器（只读、不发运动）：20Hz 记录关节/末端/夹爪开度与力矩，输出 CSV 供高度与对中微调。 |
+| `analyze_manual_holds.py` | 示教 CSV 分段统计：识别手停住的三段保持，输出各段末端/夹爪均值。 |
+| `analyze_reachability.py` | 离线可达性分析：对抓取/抬升/放置候选做 IK 扫描，输出各点残差与关节值到 `real_data/logs/reachability/`。 |
+| `measure_tools_dark.py` | 偏暗场景器械位姿量测（金属掩码→长轴/尖端→抓取点），输出 `measured_tools.json`，是 `REAL_PERCEIVED_JSON` 的数据来源。 |
+| `preview_grasp_points.py` | 抓取点只读预览：在相机画面上叠加掩码、长轴、候选点与示教抓取/放置点。 |
+| `perception_eval_offline.py` | 固定帧离线识别评估（net / open-vocab，raw/corr 对比，检出率与位置稳定性）。 |
+| `perception_eval_clean.py` | 干净视野帧的 open-vocab 多阈值评估（forceps 0% 根因定位用）。 |
+| `night_perception.py` | 纯感知预检：重复识别统计检出率与 xy 标准差，不碰 CAN。 |
+| `night_ik_check.py` | 抓取前离线 IK 多高度预检，选出余量最大的趋近高度，不碰 CAN。 |
+| `night_campaign.py` | 通宵抓取编排器：感知预检→IK 预检→抓取→回零→解析日志→自适应调参，含 ESTOP 与全程 fail-closed。 |
+| `motion_selftest.py` | 真机运动自检（拔插/重启后必测）：逐关节小角度往返，验证跟随误差链路。 |
+| `real_dryrun.py` | 真机安全链离线 dry-run：不打开 CAN/相机/PyBullet，纯逻辑验收。 |
+| `start_demo.py` | 真机演示单入口：统一设置环境变量与安全门后调起 `demo_grasp.py`。 |
+| `healthcheck.py` | 真机二次上机前一键安全预检（fail-closed，不发运动、不使能）。 |
+| `dashboard.py` | 本地 Web 可视化（HTTP 8899），订阅 `runtime_broadcast`。 |
+| `estop_button.py` | 桌面急停按钮，与 `real_data/ESTOP` 文件联动。 |
+| `calib_collect_camera_auto.py` | 棋盘格自动采集相机外参点（无 GUI）。 |
+| `preflight.ps1` | 上机前一键预检：标定/CAN/相机/广播依赖/夹爪/限位/安全兜底。 |
+| `run_calibration.ps1` | 标定一键闭环（Phase 0→4 交互执行）。 |
 
 `scripts/launcher_hub.py` 见下一节；`scripts/__init__.py` 为包标记。`sim/`、`real/` 入口均注入项目根，可从仓库根直接运行对应 Python 路径。脚本存在不等于已在当前硬件验收；使能、运动、夹爪、零点/固件写入及实时相机操作均需单独现场确认。
 
@@ -106,7 +132,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| `check.py` | 本地 CI：语法编译 + 单测 + pyflakes + 1 条 seed 纯物理 e2e；远程为 GitCode 镜像，不依赖 GitHub Actions。 |
+| `check.py` | 本地 CI：语法编译 + 单测 + pyflakes + 标定自检（+ 可选 1 条 seed 纯物理 e2e）；远程为 GitCode 镜像，不依赖 GitHub Actions。 |
 | `clean_logs.py` | 按 `--keep-days` 清理 `logs/` 旧产物，默认支持 `--dry-run` 先看清单。 |
 
 ## 2. 启动器
@@ -122,18 +148,21 @@
 | `launch/start_viewer.bat` | 启动多相机查看器。 |
 | `launch/start_setup_check.bat` | 启动 PiPER 自检，并设 `VALIDATE_GRIPPER=0`。 |
 | `launch/start_real_grasp.bat` | 设置 PiPER 真机后端与硬守卫后启动 `demo_grasp.py`；会进入真实硬件链路，不是仿真启动器。 |
+| `launch/start_monitor_follow.bat` | 监控台跟随模式：订阅抓取进程的 WS 广播，显示关节与相机画面，不占用 CAN/相机。 |
+| `launch/start_calib.bat` | 相机外参采集（标定第 1 步），采集 12~20 点后求解 `config/calib_camera.json`。 |
+| `launch/estop.bat` | 启动桌面急停按钮（`scripts/real/estop_button.py`），与 `real_data/ESTOP` 联动。 |
 
 ## 3. 测试与验证证据
 
 | 路径 | 当前职责/结果 |
 |---|---|
-| `tests/test_smoke.py` | 标准库 `unittest`：数学、感知、网络、机器人、安全、真实后端、开放词汇、模仿学习、标定及仓库布局/启动器/交接链接契约。 |
-| `logs/repo_audit_20261129_final/unittest.log` | 当前实测 **160/160 通过**（新增 `TestRepoConsistency` 7 项：默认开关、启动器路径、CONFIG 覆盖、裁剪居中、限位/镜像几何、注册表一致性）。 |
-| `logs/repo_audit_20261129_004113/final_static_compile.log` | 历史静态语法检查覆盖 **73 个 Python 文件**。当前全仓口径为 **161 个 .py**（见 `docs/code_structure.md`）。 |
+| `tests/test_smoke.py` | 标准库 `unittest`：数学、感知、网络、机器人、安全、真实后端、开放词汇、模仿学习、标定、契约/配置及仓库布局/启动器/交接链接契约。 |
+| `python scripts/ci/check.py --skip-e2e` | 当前实测 **169/169 通过**（含新增 `TestCalibrationCheck`、`TestContractAndSettings` 与 `.py` 个人路径扫描）。 |
+| `python scripts/ci/check.py --skip-e2e` | CI 口径覆盖 **110 个 .py**（排除 `.venv`/`archive`/`docs`/`data`），语法编译 + pyflakes 全过。 |
 | `logs/repo_audit_20261129_004113/final_diag_e2e.log` | 快速端到端 **3/3 PURE_PHYSICAL**。 |
 | `logs/repo_audit_20261129_004113/final_diag_safety.log` | 安全验收 **5/5 通过**。 |
-| `logs/repo_audit_20261129_004113/final_calibration_selftests.log` | 三个标定合成自检 **3/3 通过**。 |
-| `logs/repo_audit_20261129_004113/perception_sweep/summary.json` | 当前 perception **52/60**；相对 2026-11-27 旧算法基线有 8 项 OK→FAIL，不能写成全部通过。 |
+| `python scripts/real/calib_selftest.py` | 标定合成数据自检 **5/5 通过**（外参/桌面/基座/端到端链/阈值判据）。 |
+| `logs/stats/perception_r*/summary.json` | 当前 perception **59/60**（seeds 1-20，仅 hemostat seed14）；三轮重复结果见 `docs/results.md`。 |
 
 完整逐 seed 结果、差异归因边界与未测项见 [整理进度](repo_audit_progress.md)。端到端、多种子和真机脚本不因单元测试通过而自动视为已复测；历史回归结果只按当时命令、seed 和管线解读。
 
@@ -145,7 +174,9 @@
 | [HANDOFF.md](../HANDOFF.md) | 当前短交接索引，指向事实源与历史证据。 |
 | [CONFIG.md](CONFIG.md) | 环境变量与配置字段。 |
 | [code_structure.md](code_structure.md) | 活跃架构、主链路和验证口径。 |
-| [piper_real_robot_handoff.md](piper_real_robot_handoff.md) | PiPER、RealSense、实验室资料、实测记录、安全边界和现场缺口总账。 |
+| [calibration/real_calibration.md](calibration/real_calibration.md) | 真机三份标定 SOP：采集命令、残差阈值、失败对照与安全边界。 |
+| [calibration/calib_acceptance_report_template.md](calibration/calib_acceptance_report_template.md) | 真机标定验收报告模板（报告信息、指标表、异常记录、签署与附件）。 |
+| [real-robot/piper_real_robot_handoff.md](real-robot/piper_real_robot_handoff.md) | PiPER、RealSense、实验室资料、实测记录、安全边界和现场缺口总账。 |
 | [repo_audit_progress.md](repo_audit_progress.md) | 本次仓库整理的阶段和原始验证日志索引。 |
 
 ## 5. 历史证据与方案材料
@@ -155,8 +186,8 @@
 | [2026-11-25 PiPER 状态快照](handoffs/2026-11-25_piper_snapshot.md) | 当时真机空载记录、夹爪阈值及三台 RealSense 的 SN/内参；不是当前状态或操作指南。 |
 | [2026-11-25 运行故障记录](incidents/2026-11-25_piper_runtime_fault.md) | CAN 双反馈、急停下坠与修复证据，仅用于复盘。 |
 | [Forceps 修复 Spec](forceps_fix/spec.md)、[任务记录](forceps_fix/tasks.md) | 专项修复、当时 rule/BC 回归矩阵及验收口径。 |
-| [真实识别方案](real_tool_recognition_plan.md)、[改进与数据需求](improvement_plan_and_data_requirements.md) | 方案与当时问题分析；其中“现状”、数量和硬件描述属于各自编写时期。 |
-| [阶段总结](summary_for_ppt.md)、[PPT 提纲](ppt_outline.md) | 汇报素材，不覆盖当前事实源。 |
+| [真实识别方案](real-robot/real_tool_recognition_plan.md)、[改进与数据需求](improvement_plan_and_data_requirements.md) | 方案与当时问题分析；其中“现状”、数量和硬件描述属于各自编写时期。 |
+| [阶段总结](presentation/summary_for_ppt.md)、[PPT 提纲](presentation/ppt_outline.md) | 汇报素材，不覆盖当前事实源。 |
 | `docs/assets/piper_real_robot_handoff/` | 厂商资料文本与实验室实拍等证据附件。 |
 
 ## 6. 数据、日志与归档

@@ -1,0 +1,165 @@
+@use '@/styles/variables.scss' as *;
+@use '@/styles/theme.scss' as *;
+
+.page {
+  min-height: 100vh;
+  padding: $page-padding;
+  background: linear-gradient(180deg, #0D1117 0%, #010409 100%);
+}
+
+/* 顶部连接状态条 */
+.statusBar {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: $space-lg;
+}
+
+.connPill {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: $space-sm;
+  padding: $space-xs $space-md;
+  background-color: $color-bg-card;
+  border-radius: $radius-button;
+  border: 1rpx solid $color-border;
+}
+
+.connDot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: $radius-round;
+  box-shadow: 0 0 8rpx currentColor;
+}
+
+.connText {
+  font-size: $font-size-sm;
+  color: $color-text-primary;
+  font-weight: 500;
+}
+
+.calibTag {
+  font-size: $font-size-xs;
+  padding: $space-xs $space-sm;
+  border-radius: $radius-sm;
+}
+
+.calibDone {
+  color: $color-success;
+  background-color: rgba($color-success, 0.1);
+}
+
+.calibWarn {
+  color: $color-warning;
+  background-color: rgba($color-warning, 0.1);
+}
+
+/* 通用卡片 */
+.card {
+  @include card;
+  margin-bottom: $space-lg;
+  display: flex;
+  flex-direction: column;
+  gap: $space-md;
+}
+
+.cardTitle {
+  font-size: $font-size-md;
+  font-weight: 600;
+  color: $color-text-primary;
+  letter-spacing: 1rpx;
+}
+
+/* 相机画面 */
+.camera {
+  width: 100%;
+  height: 360rpx;
+  border-radius: $radius-md;
+  background-color: $color-bg-page;
+  border: 1rpx solid $color-border-light;
+}
+
+.cameraPlaceholder {
+  width: 100%;
+  height: 360rpx;
+  border-radius: $radius-md;
+  background-color: $color-bg-page;
+  border: 1rpx dashed $color-border;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space-xs;
+}
+
+.placeholderText {
+  font-size: $font-size-base;
+  color: $color-text-tertiary;
+}
+
+.placeholderSub {
+  font-size: $font-size-xs;
+  color: $color-text-disabled;
+}
+
+/* 指标行 */
+.metricsRow {
+  margin-bottom: $space-lg;
+}
+
+.metricsRowThree {
+  display: flex;
+  flex-direction: row;
+  gap: $space-sm;
+  margin-bottom: $space-lg;
+}
+
+/* 关节 6 轴 */
+.jointsGrid {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 识别列表 */
+.detectList {
+  display: flex;
+  flex-direction: column;
+  gap: $space-sm;
+}
+
+.detectItem {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: $space-sm;
+  padding: $space-sm $space-md;
+  background-color: $color-bg-page;
+  border-radius: $radius-md;
+  border-left: 4rpx solid $color-primary;
+}
+
+.detectTag {
+  font-size: $font-size-base;
+  font-weight: 500;
+  color: $color-text-primary;
+  min-width: 120rpx;
+}
+
+.detectScore {
+  font-size: $font-size-sm;
+  color: $color-primary;
+  font-family: 'Menlo', 'Consolas', monospace;
+}
+
+.detectPos {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  font-family: 'Menlo', 'Consolas', monospace;
+  margin-left: auto;
+}
+
+.footer {
+  height: 120rpx;
+}

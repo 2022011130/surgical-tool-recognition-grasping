@@ -191,6 +191,22 @@ def main():
     except Exception as e:
         _check("起始姿态检查", False, f"异常: {e}")
 
+    # ---- 8. 标定完整性（与真机入口同一套 fail-closed 判据）----
+    _section("8. 相机 / 桌面 / 基座标定")
+    try:
+        from core import calibration_check
+        cal_res = calibration_check.check_calibration_file()
+        _check("标定三份齐全且残差达标", cal_res["ok"],
+               f"errors={len(cal_res['errors'])} warnings={len(cal_res['warnings'])}",
+               fail_hint="运行 python scripts/real/check_calibration.py 看明细；"
+                         "真机入口默认拒绝未标定运行（ALLOW_UNCALIBRATED=1 可降级）")
+        for msg in cal_res["errors"][:3]:
+            print(f"       ↳ {msg}")
+        for msg in cal_res["warnings"]:
+            print(f"       ↳ {msg}")
+    except Exception as e:
+        _check("标定完整性检查", False, f"异常: {e}")
+
     _finish()
 
 

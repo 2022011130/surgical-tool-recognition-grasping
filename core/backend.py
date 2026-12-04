@@ -399,8 +399,12 @@ class RealBackend(ArmBackend):
         deg = [math.degrees(v) for v in self._to_phys(target_joints)]
         self._precheck_ee_z(deg, "snap_joints")
         self._hold_step_prechecked = False
+        # verify=False：逐点步进时不在每小步原地等待到位。若在桌面受阻，
+        # verify=True 会每步反复下发目标~10s（持续顶桌）；改为由上层
+        # grasp_pipeline 的真机下降守卫判定"关节不再变化"后立即中止。
         self._last = self.driver.move_joints(deg, speed=self.speed,
-                                             hold=0.02, refresh=False)
+                                             hold=0.02, refresh=False,
+                                             verify=False)
         self._sync_mirror(self._last)
         self._notify_safety(prev, self._urdf_now(), time.time() - t0)
         self.set_gripper(gripper_cmd, reset=True)
