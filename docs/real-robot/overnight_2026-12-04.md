@@ -665,6 +665,60 @@ PIPER_CAN_CHANNEL=002B... python scripts/real/start_demo.py
 2. 再跑完整抓取（顺序：手术刀 → 止血钳 → 组织镊）。
 3. 放置步骤按白桌面高度（比抓取低 22mm），与用户描述一致。
 
+---
+
+## 15. 软件收尾与真机待复核项（2026-12-04 晚）
+
+本节把“能纯软件做完的”和“必须上真机才能验证的”分开记录，避免把未验证项写成已完成。
+
+### 15.1 已由软件完成
+
+1. **仓库规范化**：版本库移除了 376 个 `real_data/` 现场二进制文件（图片 / npy / npz /
+   夜间日志），`.gitignore` 统一排除 `real_data/` 与标定中间产物；根 README 重写为
+   下载即用结构；docs 内因目录迁移产生的坏链全部修复；提交基线 `663b100`。
+2. **识别低光兜底**：`core/perception.py` 在真机识别前检查亮度 / 对比度，偏低时打印
+   明确告警；`PERCEPTION_AUTO_CLAHE=1` 可开启 CLAHE 低光增强（默认关闭，不改变
+   历史基线）。阈值 `PERCEPTION_DARK_MEAN=45`、`PERCEPTION_LOW_CONTRAST_STD=18`。
+3. **监控台跟随模式联调**：`--selftest --no-real --no-cam` 通过；临时假广播（8766）
+   推送 state + JPEG 后，`--follow-ws` 显示「已连接（跟随）」且相机 1 出现
+   `FAKE CAM 108`，证据 `logs/monitor_selftest.png`。
+4. **本地 CI**：110 个 `.py` 语法、169 单测、pyflakes、标定自检 5/5 全绿。
+
+### 15.2 必须上真机复核（软件无法替代）
+
+1. **工作面高度（卡尺复核）**
+   - 用卡尺量绿色本子厚度（多点取平均），把毫米值写入
+     `REAL_WORK_SURFACE_OFFSET_MM`（当前默认 22mm 是估计值）。
+   - 复核后先跑 `GRASP_LOW_PROBE=1`：只下降到规划高度、不闭合，确认垫底在
+     工作面之上约 4mm、对中 ≤10mm。
+   - 视觉 z 比真机低 2~3cm 的现象需同时核对深度与桌面平面标定。
+
+2. **止血钳（J5 限位 / 可达性）**
+   - 根因是 J5 上限 75°（真机实际约 71.8°），器械 x > 233mm 时竖直抬升无解。
+   - 已验证的软件兜底是“允许转腕”抬升（`grasp_pipeline` 多高度 + 翻转候选），
+     但**真机成功率未验证**。
+   - 现场步骤：把止血钳向基座方向挪 10~30mm（或调整摆放角度）→ 先跑
+     `analyze_reachability.py` 离线扫描余量 → 再单把抓取；失败立即回零。
+
+3. **组织镊（补自动 run 日志）**
+   - 目前只有人工抓取记录，没有自动 `demo_grasp` / `night_campaign` 的完整 run 日志。
+   - 现场步骤：`TARGET_TOOL=forceps`、`SEG_SOURCE=net`（forceps 走 net 分割），
+     单把抓取一次并保留 `real_data/logs/run_*.log`；确认识别、下降、闭合、抬升
+     四个阶段都有记录后再纳入三工具演示。
+
+4. **抬升策略成功率**
+   - 对 x > 233mm 的点位，分别跑“竖直抬升”和“允许转腕”各 3 次，记录
+     `PURE_PHYSICAL / FAIL_IK / FAIL_NO_LIFT`，成功率达到演示要求后再默认开启转腕。
+
+5. **力反馈阈值**
+   - 无 F/T，仅夹爪扭矩 + 开度；扭矩噪声 ±0.2 N·m，当前阈值
+     `PIPER_TOUCH_TORQUE_NM=0.10`。现场用同一把器械空夹 / 实夹各 5 次，
+     记录 `torque_peak` 与 `grip_open_final`，确认阈值不会把“夹空”误判为“夹住”。
+
+6. **抓取后总线复核**
+   - 每次真机抓取结束、回零、释放 CAN 后，再跑 `can_scan`：`err=0x0`、
+     `joint_jump<1°`、`motion=0`，并确认无残留 Python 进程占用适配器。
+
 
 
 
