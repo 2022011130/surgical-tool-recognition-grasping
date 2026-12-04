@@ -1,0 +1,578 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "tools": [
+    "scalpel",
+    "hemostat",
+    "forceps"
+  ],
+  "jobs": 4,
+  "total": 60,
+  "pure_physical": 59,
+  "pure_physical_rate": 0.9833,
+  "elapsed_sec": 526.6,
+  "rows": [
+    {
+      "seed": 1,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.7,
+      "log": "logs\\stats\\perception_r1\\s01_scalpel.log"
+    },
+    {
+      "seed": 1,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.1,
+      "log": "logs\\stats\\perception_r1\\s01_hemostat.log"
+    },
+    {
+      "seed": 1,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.4,
+      "log": "logs\\stats\\perception_r1\\s01_forceps.log"
+    },
+    {
+      "seed": 2,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.9,
+      "log": "logs\\stats\\perception_r1\\s02_scalpel.log"
+    },
+    {
+      "seed": 2,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.5,
+      "log": "logs\\stats\\perception_r1\\s02_hemostat.log"
+    },
+    {
+      "seed": 2,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.9,
+      "log": "logs\\stats\\perception_r1\\s02_forceps.log"
+    },
+    {
+      "seed": 3,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.6,
+      "log": "logs\\stats\\perception_r1\\s03_scalpel.log"
+    },
+    {
+      "seed": 3,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.4,
+      "log": "logs\\stats\\perception_r1\\s03_hemostat.log"
+    },
+    {
+      "seed": 3,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\stats\\perception_r1\\s03_forceps.log"
+    },
+    {
+      "seed": 4,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.7,
+      "log": "logs\\stats\\perception_r1\\s04_scalpel.log"
+    },
+    {
+      "seed": 4,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.9,
+      "log": "logs\\stats\\perception_r1\\s04_hemostat.log"
+    },
+    {
+      "seed": 4,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\stats\\perception_r1\\s04_forceps.log"
+    },
+    {
+      "seed": 5,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.0,
+      "log": "logs\\stats\\perception_r1\\s05_scalpel.log"
+    },
+    {
+      "seed": 5,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.5,
+      "log": "logs\\stats\\perception_r1\\s05_hemostat.log"
+    },
+    {
+      "seed": 5,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\stats\\perception_r1\\s05_forceps.log"
+    },
+    {
+      "seed": 6,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 28.7,
+      "log": "logs\\stats\\perception_r1\\s06_scalpel.log"
+    },
+    {
+      "seed": 6,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 68.0,
+      "log": "logs\\stats\\perception_r1\\s06_hemostat.log"
+    },
+    {
+      "seed": 6,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.9,
+      "log": "logs\\stats\\perception_r1\\s06_forceps.log"
+    },
+    {
+      "seed": 7,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 28.7,
+      "log": "logs\\stats\\perception_r1\\s07_scalpel.log"
+    },
+    {
+      "seed": 7,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\stats\\perception_r1\\s07_hemostat.log"
+    },
+    {
+      "seed": 7,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.8,
+      "log": "logs\\stats\\perception_r1\\s07_forceps.log"
+    },
+    {
+      "seed": 8,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 30.2,
+      "log": "logs\\stats\\perception_r1\\s08_scalpel.log"
+    },
+    {
+      "seed": 8,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.6,
+      "log": "logs\\stats\\perception_r1\\s08_hemostat.log"
+    },
+    {
+      "seed": 8,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.8,
+      "log": "logs\\stats\\perception_r1\\s08_forceps.log"
+    },
+    {
+      "seed": 9,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.4,
+      "log": "logs\\stats\\perception_r1\\s09_scalpel.log"
+    },
+    {
+      "seed": 9,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.4,
+      "log": "logs\\stats\\perception_r1\\s09_hemostat.log"
+    },
+    {
+      "seed": 9,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 37.3,
+      "log": "logs\\stats\\perception_r1\\s09_forceps.log"
+    },
+    {
+      "seed": 10,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.4,
+      "log": "logs\\stats\\perception_r1\\s10_scalpel.log"
+    },
+    {
+      "seed": 10,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.3,
+      "log": "logs\\stats\\perception_r1\\s10_hemostat.log"
+    },
+    {
+      "seed": 10,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.0,
+      "log": "logs\\stats\\perception_r1\\s10_forceps.log"
+    },
+    {
+      "seed": 11,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 30.4,
+      "log": "logs\\stats\\perception_r1\\s11_scalpel.log"
+    },
+    {
+      "seed": 11,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.4,
+      "log": "logs\\stats\\perception_r1\\s11_hemostat.log"
+    },
+    {
+      "seed": 11,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.5,
+      "log": "logs\\stats\\perception_r1\\s11_forceps.log"
+    },
+    {
+      "seed": 12,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 28.8,
+      "log": "logs\\stats\\perception_r1\\s12_scalpel.log"
+    },
+    {
+      "seed": 12,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.0,
+      "log": "logs\\stats\\perception_r1\\s12_hemostat.log"
+    },
+    {
+      "seed": 12,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.6,
+      "log": "logs\\stats\\perception_r1\\s12_forceps.log"
+    },
+    {
+      "seed": 13,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.1,
+      "log": "logs\\stats\\perception_r1\\s13_scalpel.log"
+    },
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 71.8,
+      "log": "logs\\stats\\perception_r1\\s13_hemostat.log"
+    },
+    {
+      "seed": 13,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.4,
+      "log": "logs\\stats\\perception_r1\\s13_forceps.log"
+    },
+    {
+      "seed": 14,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.5,
+      "log": "logs\\stats\\perception_r1\\s14_scalpel.log"
+    },
+    {
+      "seed": 14,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 70.1,
+      "log": "logs\\stats\\perception_r1\\s14_hemostat.log"
+    },
+    {
+      "seed": 14,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 67.3,
+      "log": "logs\\stats\\perception_r1\\s14_forceps.log"
+    },
+    {
+      "seed": 15,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 30.5,
+      "log": "logs\\stats\\perception_r1\\s15_scalpel.log"
+    },
+    {
+      "seed": 15,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.0,
+      "log": "logs\\stats\\perception_r1\\s15_hemostat.log"
+    },
+    {
+      "seed": 15,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.5,
+      "log": "logs\\stats\\perception_r1\\s15_forceps.log"
+    },
+    {
+      "seed": 16,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.1,
+      "log": "logs\\stats\\perception_r1\\s16_scalpel.log"
+    },
+    {
+      "seed": 16,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.2,
+      "log": "logs\\stats\\perception_r1\\s16_hemostat.log"
+    },
+    {
+      "seed": 16,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.6,
+      "log": "logs\\stats\\perception_r1\\s16_forceps.log"
+    },
+    {
+      "seed": 17,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 28.8,
+      "log": "logs\\stats\\perception_r1\\s17_scalpel.log"
+    },
+    {
+      "seed": 17,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.0,
+      "log": "logs\\stats\\perception_r1\\s17_hemostat.log"
+    },
+    {
+      "seed": 17,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 37.9,
+      "log": "logs\\stats\\perception_r1\\s17_forceps.log"
+    },
+    {
+      "seed": 18,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.6,
+      "log": "logs\\stats\\perception_r1\\s18_scalpel.log"
+    },
+    {
+      "seed": 18,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.8,
+      "log": "logs\\stats\\perception_r1\\s18_hemostat.log"
+    },
+    {
+      "seed": 18,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.2,
+      "log": "logs\\stats\\perception_r1\\s18_forceps.log"
+    },
+    {
+      "seed": 19,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.6,
+      "log": "logs\\stats\\perception_r1\\s19_scalpel.log"
+    },
+    {
+      "seed": 19,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.1,
+      "log": "logs\\stats\\perception_r1\\s19_hemostat.log"
+    },
+    {
+      "seed": 19,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 35.7,
+      "log": "logs\\stats\\perception_r1\\s19_forceps.log"
+    },
+    {
+      "seed": 20,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 28.7,
+      "log": "logs\\stats\\perception_r1\\s20_scalpel.log"
+    },
+    {
+      "seed": 20,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.6,
+      "log": "logs\\stats\\perception_r1\\s20_hemostat.log"
+    },
+    {
+      "seed": 20,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.2,
+      "log": "logs\\stats\\perception_r1\\s20_forceps.log"
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    1,
+    3,
+    13
+  ],
+  "tools": [
+    "scalpel",
+    "hemostat",
+    "forceps"
+  ],
+  "total": 9,
+  "pure_physical": 9,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 299.4,
+  "rows": [
+    {
+      "seed": 1,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.3,
+      "log": "logs\\sweep_a3_check\\s01_scalpel.log"
+    },
+    {
+      "seed": 1,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.3,
+      "log": "logs\\sweep_a3_check\\s01_hemostat.log"
+    },
+    {
+      "seed": 1,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.0,
+      "log": "logs\\sweep_a3_check\\s01_forceps.log"
+    },
+    {
+      "seed": 3,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.3,
+      "log": "logs\\sweep_a3_check\\s03_scalpel.log"
+    },
+    {
+      "seed": 3,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.4,
+      "log": "logs\\sweep_a3_check\\s03_hemostat.log"
+    },
+    {
+      "seed": 3,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.4,
+      "log": "logs\\sweep_a3_check\\s03_forceps.log"
+    },
+    {
+      "seed": 13,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.6,
+      "log": "logs\\sweep_a3_check\\s13_scalpel.log"
+    },
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.8,
+      "log": "logs\\sweep_a3_check\\s13_hemostat.log"
+    },
+    {
+      "seed": 13,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 34.3,
+      "log": "logs\\sweep_a3_check\\s13_forceps.log"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    12,
+    13,
+    14
+  ],
+  "tools": [
+    "hemostat",
+    "forceps"
+  ],
+  "jobs": 4,
+  "total": 6,
+  "pure_physical": 5,
+  "pure_physical_rate": 0.8333,
+  "elapsed_sec": 97.1,
+  "rows": [
+    {
+      "seed": 12,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.0,
+      "log": "logs\\ab_guard_force_off\\s12_hemostat.log"
+    },
+    {
+      "seed": 12,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.9,
+      "log": "logs\\ab_guard_force_off\\s12_forceps.log"
+    },
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 70.3,
+      "log": "logs\\ab_guard_force_off\\s13_hemostat.log"
+    },
+    {
+      "seed": 13,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.9,
+      "log": "logs\\ab_guard_force_off\\s13_forceps.log"
+    },
+    {
+      "seed": 14,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 65.1,
+      "log": "logs\\ab_guard_force_off\\s14_hemostat.log"
+    },
+    {
+      "seed": 14,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 65.1,
+      "log": "logs\\ab_guard_force_off\\s14_forceps.log"
+    }
+  ]
+}

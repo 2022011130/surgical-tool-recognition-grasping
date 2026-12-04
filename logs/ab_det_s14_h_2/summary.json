@@ -1,0 +1,26 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    14
+  ],
+  "tools": [
+    "hemostat"
+  ],
+  "jobs": 1,
+  "total": 1,
+  "pure_physical": 0,
+  "pure_physical_rate": 0.0,
+  "elapsed_sec": 64.4,
+  "rows": [
+    {
+      "seed": 14,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 64.4,
+      "log": "logs\\ab_det_s14_h_2\\s14_hemostat.log"
+    }
+  ]
+}

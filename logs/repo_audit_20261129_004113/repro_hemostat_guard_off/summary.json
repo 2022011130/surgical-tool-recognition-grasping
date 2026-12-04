@@ -1,0 +1,86 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    19
+  ],
+  "tools": [
+    "hemostat"
+  ],
+  "jobs": 4,
+  "total": 7,
+  "pure_physical": 4,
+  "pure_physical_rate": 0.5714,
+  "elapsed_sec": 92.9,
+  "rows": [
+    {
+      "seed": 8,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.5,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_guard_off\\s08_hemostat.log"
+    },
+    {
+      "seed": 9,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.2,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_guard_off\\s09_hemostat.log"
+    },
+    {
+      "seed": 10,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.8,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_guard_off\\s10_hemostat.log"
+    },
+    {
+      "seed": 12,
+      "tool": "hemostat",
+      "tag": "FAIL_NO_CONTACT",
+      "attempts": 2,
+      "ok": false,
+      "secs": 62.2,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_guard_off\\s12_hemostat.log"
+    },
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 61.1,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_guard_off\\s13_hemostat.log"
+    },
+    {
+      "seed": 14,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 51.7,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_guard_off\\s14_hemostat.log"
+    },
+    {
+      "seed": 19,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.3,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_guard_off\\s19_hemostat.log"
+    }
+  ]
+}

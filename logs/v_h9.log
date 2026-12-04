@@ -1,0 +1,30 @@
+b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+ee_link
+  [工具生成] 在桌面上随机摆放三个手术工具...
+  [生成] 手术刀 位置=(0.324,0.501) 角度=178° 托架高=20mm
+  [生成] 止血钳 位置=(0.471,0.409) 角度=30° 托架高=20mm
+  [生成] 镊子 位置=(0.662,0.334) 角度=252° 托架高=20mm
+    [感知] forceps 感知长度偏短 73mm (阈值 101mm)，疑似掩码截断 → 标 FAIL_LENGTH_ABNORMAL
+  [视觉] RGB-D 识别（图像分割 + 深度反投影 + PCA）：
+    手术刀: pos=(0.295,0.504,0.175) yaw=-1° 长度=157mm 宽度=9.9mm 像素=365  | 评估: 位置误差=3.4mm 朝向误差=0.3°
+    止血钳: pos=(0.444,0.397,0.176) yaw=30° 长度=116mm 宽度=29.0mm 像素=366  | 评估: 位置误差=50.0mm 朝向误差=0.6°
+    [感知补正] 镊子 感知长度偏短（疑似掩码截断），抓取点将沿长轴补正（仿真由 ALONG_AXIS_GUARD 拉回中线）
+    镊子: pos=(0.643,0.278,0.172) yaw=71° 长度=73mm 宽度=11.0mm 像素=237  | 评估: 位置误差=11.1mm 朝向误差=0.2°
+  [限位] 抓取点距端部过近，沿长轴回移 25mm
+  [标定] 该处物理质量偏低，沿长轴重选 -49mm
+  [网络] 抓取点像素=(317,276) 质量=0.69 yaw=29° 宽度(网络)=8.8mm
+  [策略] BC 闭环，目标=止血钳 抓取点=(0.478,0.414,0.172)
+  [策略] 混合模式：规则接近 → 策略接管抓取相位
+  [策略] 接近完成，预张开=26.5mm，最终开度=3.3mm，策略接管
+  [策略] 步 0/1800  z=0.173  grip=0.026  |dq|max=0.116  ee_dist=378mm  close_p=0.00
+  [策略] 夹爪闭合触发 p=0.99 z=0.318 |ee-tgt|=146mm
+  [策略] 步 200/1800  z=0.173  grip=0.016  |dq|max=0.000  ee_dist=146mm  close_p=0.99
+  [策略] 步 400/1800  z=0.173  grip=0.008  |dq|max=0.000  ee_dist=146mm  close_p=0.99
+  [策略] 步 600/1800  z=0.173  grip=0.005  |dq|max=0.000  ee_dist=146mm  close_p=0.99
+  [策略] 步 800/1800  z=0.173  grip=0.003  |dq|max=0.000  ee_dist=146mm  close_p=0.99
+  [策略] 闭合完成，策略接管抬升
+    [闭合后] pad=(0.478,0.414,0.174) tool=(0.488,0.421,0.173) dxy=12mm dz=+1mm gap=12.4mm 接触=(5, 1, 52.915023932548785, 20.804875283902057)
+  [策略] 步 1000/1800  z=0.194  grip=0.003  |dq|max=0.006  ee_dist=168mm  close_p=1.00  eul=[0.0, 90.0, 208.8]
+  [策略] 抬升保持后 z=0.278（基线 0.173） 力闭合=True 接触=(2, 2, 26.19805472285136, 26.316786423100616) grip=0.003
+  [策略验收] SUCCESS  lift=104mm 力闭合=True target=hemostat

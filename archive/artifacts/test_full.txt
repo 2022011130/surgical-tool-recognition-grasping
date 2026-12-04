@@ -1,0 +1,147 @@
+pybullet build time: Oct 21 2025 12:15:52
+argv[0]=--enable_tiny_renderer
+starting thread 0
+started testThreads thread 0 with threadHandle 000000000000027C
+argc=3
+argv[0] = --unused
+argv[1] = --enable_tiny_renderer
+argv[2] = --start_demo_name=Physics Server
+ExampleBrowserThreadFunc started
+Version = 4.6.0 - Build 31.0.101.4146
+Vendor = Intel
+Renderer = Intel(R) Iris(R) Xe Graphics
+b3Printf: Selected demo: Physics Server
+starting thread 0
+started MotionThreads thread 0 with threadHandle 0000000000000738
+MotionThreadFunc thread started
+b3Printf: b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+
+b3Printf: No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frame
+b3Printf: b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+
+b3Printf: ee_link
+[jointInfo(id=0, name='world_arm_joint', type=4, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=-1.0, maxForce=0.0, maxVelocity=0.0, controllable=False), jointInfo(id=1, name='shoulder_pan_joint', type=0, damping=0.0, friction=0.0, lowerLimit=-3.14159265359, upperLimit=3.14159265359, maxForce=150.0, maxVelocity=3.15, controllable=True), jointInfo(id=2, name='shoulder_lift_joint', type=0, damping=0.0, friction=0.0, lowerLimit=-3.14159265359, upperLimit=3.14159265359, maxForce=150.0, maxVelocity=3.15, controllable=True), jointInfo(id=3, name='elbow_joint', type=0, damping=0.0, friction=0.0, lowerLimit=-3.14159265359, upperLimit=3.14159265359, maxForce=150.0, maxVelocity=3.15, controllable=True), jointInfo(id=4, name='wrist_1_joint', type=0, damping=0.0, friction=0.0, lowerLimit=-3.14159265359, upperLimit=3.14159265359, maxForce=28.0, maxVelocity=3.2, controllable=True), jointInfo(id=5, name='wrist_2_joint', type=0, damping=0.0, friction=0.0, lowerLimit=-3.14159265359, upperLimit=3.14159265359, maxForce=28.0, maxVelocity=3.2, controllable=True), jointInfo(id=6, name='wrist_3_joint', type=0, damping=0.0, friction=0.0, lowerLimit=-3.14159265359, upperLimit=3.14159265359, maxForce=28.0, maxVelocity=3.2, controllable=True), jointInfo(id=7, name='ee_fixed_joint', type=4, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=-1.0, maxForce=0.0, maxVelocity=0.0, controllable=False), jointInfo(id=8, name='robotiq_85_base_joint', type=4, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=-1.0, maxForce=0.0, maxVelocity=0.0, controllable=False), jointInfo(id=9, name='finger_joint', type=0, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=0.8, maxForce=1000.0, maxVelocity=2.0, controllable=True), jointInfo(id=10, name='left_outer_finger_joint', type=4, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=-1.0, maxForce=0.0, maxVelocity=0.0, controllable=False), jointInfo(id=11, name='left_inner_finger_joint', type=0, damping=0.0, friction=0.0, lowerLimit=-0.8757, upperLimit=0.0, maxForce=1000.0, maxVelocity=2.0, controllable=True), jointInfo(id=12, name='left_inner_finger_pad_joint', type=4, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=-1.0, maxForce=0.0, maxVelocity=0.0, controllable=False), jointInfo(id=13, name='left_inner_knuckle_joint', type=0, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=0.8757, maxForce=1000.0, maxVelocity=2.0, controllable=True), jointInfo(id=14, name='right_outer_knuckle_joint', type=0, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=0.81, maxForce=1000.0, maxVelocity=2.0, controllable=True), jointInfo(id=15, name='right_outer_finger_joint', type=4, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=-1.0, maxForce=0.0, maxVelocity=0.0, controllable=False), jointInfo(id=16, name='right_inner_finger_joint', type=0, damping=0.0, friction=0.0, lowerLimit=-0.8757, upperLimit=0.0, maxForce=1000.0, maxVelocity=2.0, controllable=True), jointInfo(id=17, name='right_inner_finger_pad_joint', type=4, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=-1.0, maxForce=0.0, maxVelocity=0.0, controllable=False), jointInfo(id=18, name='right_inner_knuckle_joint', type=0, damping=0.0, friction=0.0, lowerLimit=0.0, upperLimit=0.8757, maxForce=1000.0, maxVelocity=2.0, controllable=True)]
+
+============================================================
+  手术工具抓取系统已启动
+  - 第三人称视角 + 夹爪视角 双画面已开启
+  - 正在实时追踪手术工具坐标...
+  - 按 G 键执行抓取
+============================================================
+
+  [追踪] 工具=(0.420,0.500,0.185)  末端=(-0.355,0.449,0.571)  距离=0.868m
+  [追踪] 工具=(0.420,0.500,0.185)  末端=(-0.355,0.449,0.571)  距离=0.868m
+  [追踪] 工具=(0.420,0.500,0.185)  末端=(-0.355,0.449,0.571)  距离=0.868m
+  [自动测试] 自动触发抓取指令
+
+============================================================
+  >>> 收到抓取指令！开始闭环抓取 <<<
+============================================================
+  [阶段1] 趋近：工具上方 (0.420, 0.500, 0.450)
+  [阶段1] 抓取姿态: ['180°', '90°', '0°']
+  [阶段1] 趋近完成，XY误差=0mm
+  [阶段2] 下降到工具上方（夹爪全开 85mm）...
+    接触垫偏移 EE: (+0.002, -0.001, -0.131)m
+    下降 0/150  垫XY误差=4mm  垫z=0.326  工具=(0.420,0.500,0.185)
+    下降 30/150  垫XY误差=4mm  垫z=0.312  工具=(0.420,0.500,0.185)
+    下降 60/150  垫XY误差=4mm  垫z=0.298  工具=(0.420,0.500,0.185)
+    下降 90/150  垫XY误差=1mm  垫z=0.274  工具=(0.420,0.500,0.185)
+    下降 120/150  垫XY误差=1mm  垫z=0.259  工具=(0.420,0.500,0.185)
+  [阶段3] 闭合夹爪并下降到夹持位（每帧闭环修正XY）...
+    闭合前工具位置: (0.420, 0.500, 0.185)
+    [诊断] 夹爪实际开度=91mm  finger=0.025
+    起始垫z=0.245  目标垫z=0.185
+    闭合 0/200  开度=85mm  垫XY误差=2mm  垫z=0.245  工具=(0.420,0.500,0.185)
+    闭合 25/200  开度=73mm  垫XY误差=0mm  垫z=0.237  工具=(0.420,0.500,0.185)
+    闭合 50/200  开度=60mm  垫XY误差=0mm  垫z=0.230  工具=(0.420,0.500,0.185)
+    闭合 75/200  开度=48mm  垫XY误差=0mm  垫z=0.222  工具=(0.420,0.500,0.185)
+    闭合 100/200  开度=44mm  垫XY误差=0mm  垫z=0.215  工具=(0.420,0.500,0.185)
+    闭合 125/200  开度=44mm  垫XY误差=0mm  垫z=0.207  工具=(0.420,0.500,0.185)
+    闭合 150/200  开度=44mm  垫XY误差=0mm  垫z=0.200  工具=(0.420,0.500,0.185)
+    闭合 175/200  开度=44mm  垫XY误差=4mm  垫z=0.194  工具=(0.420,0.500,0.185)
+    [对准完成] 垫XY误差=5mm  锁定XY=(0.420,0.500)
+    夹紧 0/200  开度=44mm  垫XY误差=4mm  垫z=0.195  工具=(0.420,0.500,0.185)
+    夹紧 20/200  开度=42mm  垫XY误差=4mm  垫z=0.195  工具=(0.420,0.500,0.185)
+    夹紧 40/200  开度=41mm  垫XY误差=5mm  垫z=0.200  工具=(0.421,0.500,0.185)
+    夹紧 60/200  开度=39mm  垫XY误差=5mm  垫z=0.200  工具=(0.433,0.502,0.190)
+    [XY冻结] i=75 开度=38mm  锁定XY=(0.436,0.501)
+    夹紧 80/200  开度=38mm  垫XY误差=6mm  垫z=0.199  工具=(0.437,0.501,0.189)
+    夹紧 100/200  开度=36mm  垫XY误差=6mm  垫z=0.199  工具=(0.437,0.501,0.189)
+    夹紧 120/200  开度=34mm  垫XY误差=6mm  垫z=0.199  工具=(0.437,0.501,0.189)
+    夹紧 140/200  开度=33mm  垫XY误差=7mm  垫z=0.199  工具=(0.438,0.501,0.189)
+    夹紧 160/200  开度=31mm  垫XY误差=14mm  垫z=0.200  工具=(0.420,0.498,0.225)
+    夹紧 180/200  开度=30mm  垫XY误差=105mm  垫z=0.194  工具=(0.340,0.454,0.340)
+    [末步诊断] 垫z=0.191  实际垫间距=36mm  finger=0.556  工具直径=40mm  接触点数=0
+    [末步诊断] 关节: j9=0.556 j11=-0.556 j13=0.556 j14=0.556 j16=-0.556 j18=0.556
+    [末步诊断] 垫XY误差=139mm  工具=(0.317,0.429,0.247)
+    闭合后工具位置: (0.307, 0.419, 0.188)
+    [重新对准完成] 垫XY误差=365mm  工具=(-0.276,0.520,0.039)
+  [阶段4] 抬起物品...
+    抬起 0/400  实际间距=36mm  工具z=0.039  接触=0
+    抬起 60/400  实际间距=35mm  工具z=0.018  接触=0
+    抬起 120/400  实际间距=33mm  工具z=0.019  接触=0
+    抬起 180/400  实际间距=30mm  工具z=0.019  接触=0
+    抬起 240/400  实际间距=28mm  工具z=0.019  接触=0
+    抬起 300/400  实际间距=27mm  工具z=0.019  接触=0
+    抬起 360/400  实际间距=27mm  工具z=0.019  接触=0
+  ❌ 抓取失败，工具 z=0.019（未抬起）
+============================================================
+
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+  [追踪] 工具=(-0.304,0.501,0.019)  末端=(-0.304,0.501,0.544)  距离=0.525m
+numActiveThreads = 0
+stopping threads
+Thread with taskId 0 with handle 0000000000000738 exiting
+Thread TERMINATED
+finished
+numActiveThreads = 0
+btShutDownExampleBrowser stopping threads
+Thread with taskId 0 with handle 000000000000027C exiting
+Thread TERMINATED
+Traceback (most recent call last):
+  File "D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\surgical_grasp.py", line 354, in main
+    debug_text_id = p.addUserDebugText(info, [0.0, 0.0, 0.8],
+pybullet.error: Not connected to physics server.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\surgical_grasp.py", line 795, in <module>
+    main()
+  File "D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\surgical_grasp.py", line 791, in main
+    p.disconnect()
+pybullet.error: Not connected to physics server.

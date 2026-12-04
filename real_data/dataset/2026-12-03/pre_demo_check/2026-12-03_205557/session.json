@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-12-03T20:55:59.853787",
+  "camera_sn": "263322070776",
+  "resolution": {
+    "w": 640,
+    "h": 480
+  },
+  "depth_scale": 0.0010000000474974513,
+  "color_intrinsics": {
+    "fx": 605.3527221679688,
+    "fy": 604.21875,
+    "cx": 320.758056640625,
+    "cy": 248.3974151611328
+  },
+  "extrinsics_source": "calibration",
+  "scene": "pre_demo_home_scene",
+  "operator": "",
+  "notes": "after target arm home; camera and scene check before demo",
+  "total_frames": 1,
+  "rgb_fmt": "png",
+  "depth_fmt": "npy float32 米"
+}

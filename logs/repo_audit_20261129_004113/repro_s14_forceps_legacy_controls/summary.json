@@ -1,0 +1,26 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    14
+  ],
+  "tools": [
+    "forceps"
+  ],
+  "jobs": 1,
+  "total": 1,
+  "pure_physical": 1,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 80.8,
+  "rows": [
+    {
+      "seed": 14,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 80.8,
+      "log": "logs\\repo_audit_20261129_004113\\repro_s14_forceps_legacy_controls\\s14_forceps.log"
+    }
+  ]
+}

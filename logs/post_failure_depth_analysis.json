@@ -1,0 +1,30 @@
+{
+  "green_pad_empty_left": {
+    "samples": 79363,
+    "z_base_median_mm": 184.03833771374138,
+    "z_base_p16_p84_mm": [
+      21.65585356042663,
+      191.50855421901426
+    ]
+  },
+  "tool_current_lower_right": {
+    "samples": 64761,
+    "z_base_median_mm": 17.261881013551864,
+    "z_base_p16_p84_mm": [
+      11.284056755353653,
+      22.185771642430904
+    ]
+  },
+  "green_pad_upper_center": {
+    "samples": 65197,
+    "z_base_median_mm": 24.182422362152682,
+    "z_base_p16_p84_mm": [
+      15.21812579607476,
+      34.91574378576754
+    ]
+  },
+  "table_base_z_at_0.28_-0.301_mm": 26.41490942938735,
+  "table_base_z_at_0.278_-0.277_mm": 27.02087960216659,
+  "table_config_table_height_world_m": 0.0,
+  "hemostat_spec_height_mm": 7.0
+}

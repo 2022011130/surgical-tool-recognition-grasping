@@ -1,0 +1,26 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    8
+  ],
+  "tools": [
+    "hemostat"
+  ],
+  "jobs": 1,
+  "total": 1,
+  "pure_physical": 1,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 31.1,
+  "rows": [
+    {
+      "seed": 8,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.1,
+      "log": "logs\\repo_audit_20261129_004113\\repro_s08_guard_off\\s08_hemostat.log"
+    }
+  ]
+}

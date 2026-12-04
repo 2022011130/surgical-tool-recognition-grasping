@@ -1,0 +1,25 @@
+[hemostat seed=0] rule=FAIL bc=OK
+[hemostat seed=1] rule=FAIL bc=FAIL
+[hemostat seed=2] rule=FAIL bc=OK
+[hemostat seed=3] rule=FAIL bc=OK
+[hemostat seed=4] rule=FAIL bc=FAIL
+[hemostat seed=5] rule=FAIL bc=OK
+[hemostat seed=6] rule=FAIL bc=OK
+[hemostat seed=7] rule=FAIL bc=FAIL
+[hemostat seed=8] rule=FAIL bc=OK
+[hemostat seed=9] rule=FAIL bc=OK
+[hemostat seed=10] rule=FAIL bc=OK
+[hemostat seed=11] rule=FAIL bc=OK
+[hemostat seed=12] rule=FAIL bc=OK
+[hemostat seed=13] rule=FAIL bc=FAIL
+[hemostat seed=14] rule=FAIL bc=OK
+[hemostat seed=15] rule=FAIL bc=OK
+[hemostat seed=16] rule=FAIL bc=OK
+[hemostat seed=17] rule=FAIL bc=OK
+[hemostat seed=18] rule=FAIL bc=OK
+[hemostat seed=19] rule=FAIL bc=OK
+
+============================================================
+BC 绛栫暐鎴愬姛鐜?: 16/20 (80%)
+BC 骞冲潎鎶崌   : 88mm锛堜粎缁熻鎴愬姛骞曪級
+============================================================

@@ -1,0 +1,2 @@
+{"ts": "12:32:00", "tool": "hemostat", "tool_cn": "止血钳", "round": 1, "log": "-", "outcome": "NO_DETECT"}
+{"ts": "12:33:03", "tool": "scalpel", "tool_cn": "手术刀", "round": 1, "log": "run_20261204_123410.log", "det_rate": "1.00", "pos_std_xy": "1.1", "approach_h": "0.16", "ik_margin": "18.5", "outcome": "UNKNOWN", "torque_peak": "-", "grip_open_final": "-", "score_thr": "0.25", "touch_torque": "0.18", "pad_clearance": "0.001"}

@@ -1,0 +1,32 @@
+pybullet build time: Oct 21 2025 12:15:52
+b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+ee_link
+  [工具生成] 在桌面上随机摆放三个手术工具...
+  [生成] 手术刀 位置=(0.470,0.579) 角度=0° 托架高=20mm
+  [生成] 止血钳 位置=(0.429,0.373) 角度=33° 托架高=20mm
+  [生成] 镊子 位置=(0.561,0.470) 角度=201° 托架高=20mm
+    [感知] forceps 感知长度偏短 105mm (阈值 113mm)，疑似掩码截断 → 标 FAIL_LENGTH_ABNORMAL
+  [视觉] RGB-D 识别（图像分割 + 深度反投影 + PCA）：
+    手术刀: pos=(0.495,0.581,0.175) yaw=-0° 长度=159mm 宽度=9.6mm 像素=420  | 评估: 位置误差=2.8mm 朝向误差=0.1°
+    止血钳: pos=(0.402,0.358,0.176) yaw=33° 长度=117mm 宽度=29.1mm 像素=361  | 评估: 位置误差=51.1mm 朝向误差=0.2°
+    [感知补正] 镊子 感知长度偏短（疑似掩码截断），抓取点将沿长轴补正（仿真由 ALONG_AXIS_GUARD 拉回中线）
+    镊子: pos=(0.516,0.455,0.172) yaw=20° 长度=105mm 宽度=10.8mm 像素=285  | 评估: 位置误差=22.0mm 朝向误差=0.8°
+  [截断恢复] 镊子 掩码单侧截断，抓取点沿长轴回补 +45mm
+  [网络] 抓取点像素=(322,266) 质量=0.95 yaw=32° 宽度(网络)=8.5mm
+  [策略] BC 闭环，目标=镊子 抓取点=(0.558,0.470,0.169)
+  [策略] 混合模式：规则接近 → 策略接管抓取相位
+  [策略] 接近完成，预张开=29.5mm，最终开度=5.1mm，策略接管
+  [策略] 步 0/1800  z=0.171  grip=0.029  |dq|max=0.125  ee_dist=380mm  close_p=0.00
+  [策略] 夹爪闭合触发 p=0.98 z=0.315 |ee-tgt|=146mm
+  [策略] 步 200/1800  z=0.171  grip=0.019  |dq|max=0.000  ee_dist=146mm  close_p=0.98
+  [策略] 步 400/1800  z=0.171  grip=0.011  |dq|max=0.000  ee_dist=146mm  close_p=0.98
+  [策略] 步 600/1800  z=0.172  grip=0.007  |dq|max=0.000  ee_dist=146mm  close_p=0.98
+  [策略] 步 800/1800  z=0.172  grip=0.005  |dq|max=0.000  ee_dist=146mm  close_p=0.98
+  [策略] 闭合完成，策略接管抬升
+    [闭合后] pad=(0.557,0.472,0.170) tool=(0.496,0.444,0.173) dxy=67mm dz=-3mm gap=16.5mm 接触=(1, 11, 24.281970231236834, 21.62424648133109)
+  [策略] 步 1000/1800  z=0.176  grip=0.005  |dq|max=0.005  ee_dist=139mm  close_p=1.00  eul=[160.8, 89.6, 12.1]
+  [策略] 步 1200/1800  z=0.186  grip=0.005  |dq|max=0.006  ee_dist=134mm  close_p=1.00  eul=[0.0, 90.0, -148.9]
+  [策略] 步 1400/1800  z=0.194  grip=0.005  |dq|max=0.008  ee_dist=134mm  close_p=1.00  eul=[0.0, 90.0, -149.0]
+  [策略] 步 1600/1800  z=0.200  grip=0.005  |dq|max=0.010  ee_dist=133mm  close_p=1.00  eul=[0.0, 90.0, -149.1]
+  [策略验收] FAIL  lift=45mm 力闭合=False target=forceps

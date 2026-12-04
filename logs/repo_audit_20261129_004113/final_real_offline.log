@@ -1,0 +1,4 @@
+pybullet build time: Oct 21 2025 12:15:52
+[相机] 警告：外参来自 camera.json（尚未完成真机标定），世界坐标只能用于检查，不能直接下发真机
+[完成] 0 件器械 -> D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\logs\repo_audit_20261129_004113\final_real_offline.json
+EXPECTED_EXIT_2: existing frame contains no surgical tools; inspect JSON before treating as data limitation

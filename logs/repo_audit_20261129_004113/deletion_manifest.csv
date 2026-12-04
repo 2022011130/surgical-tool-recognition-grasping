@@ -1,0 +1,8 @@
+"Path","Files","Bytes","Action","Reason","Timestamp"
+"__pycache__","1","103605","deleted_cache_directory","regenerable CPython bytecode only","2026-11-29 01:13:14 +08:00"
+"core\__pycache__","25","263779","deleted_cache_directory","regenerable CPython bytecode only","2026-11-29 01:13:14 +08:00"
+"real_data\__pycache__","3","21188","deleted_cache_directory","regenerable CPython bytecode only","2026-11-29 01:13:14 +08:00"
+"scripts\__pycache__","38","276553","deleted_cache_directory","regenerable CPython bytecode only","2026-11-29 01:13:14 +08:00"
+"scripts\real\__pycache__","26","187037","deleted_cache_directory","regenerable CPython bytecode only","2026-11-29 01:13:14 +08:00"
+"scripts\sim\__pycache__","15","116517","deleted_cache_directory","regenerable CPython bytecode only","2026-11-29 01:13:14 +08:00"
+"tests\__pycache__","1","79531","deleted_cache_directory","regenerable CPython bytecode only","2026-11-29 01:13:14 +08:00"

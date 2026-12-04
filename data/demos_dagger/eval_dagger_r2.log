@@ -1,0 +1,12 @@
+[scalpel seed=200] rule=OK bc=FAIL
+[scalpel seed=201] rule=OK bc=FAIL
+[hemostat seed=200] rule=OK bc=FAIL
+[hemostat seed=201] rule=OK bc=FAIL
+[forceps seed=200] rule=FAIL bc=FAIL
+[forceps seed=201] rule=OK bc=FAIL
+
+============================================================
+规则原语成功率: 5/6 (83%)
+BC 策略成功率 : 0/6 (0%)
+BC 平均抬升   : 0mm（仅统计成功幕）
+============================================================

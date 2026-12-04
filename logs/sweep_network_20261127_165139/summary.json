@@ -1,0 +1,74 @@
+{
+  "source": "network",
+  "close_scale": null,
+  "seeds": [
+    1,
+    2
+  ],
+  "tools": [
+    "scalpel",
+    "hemostat",
+    "forceps"
+  ],
+  "jobs": 3,
+  "total": 6,
+  "pure_physical": 6,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 77.7,
+  "rows": [
+    {
+      "seed": 1,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 39.0,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_network_20261127_165139\\s01_scalpel.log"
+    },
+    {
+      "seed": 1,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.9,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_network_20261127_165139\\s01_hemostat.log"
+    },
+    {
+      "seed": 1,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.9,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_network_20261127_165139\\s01_forceps.log"
+    },
+    {
+      "seed": 2,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.7,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_network_20261127_165139\\s02_scalpel.log"
+    },
+    {
+      "seed": 2,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.8,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_network_20261127_165139\\s02_hemostat.log"
+    },
+    {
+      "seed": 2,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.8,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_network_20261127_165139\\s02_forceps.log"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    4
+  ],
+  "tools": [
+    "scalpel"
+  ],
+  "jobs": 1,
+  "total": 1,
+  "pure_physical": 0,
+  "pure_physical_rate": 0.0,
+  "elapsed_sec": 300.0,
+  "rows": [
+    {
+      "seed": 4,
+      "tool": "scalpel",
+      "tag": "TIMEOUT",
+      "attempts": 0,
+      "ok": false,
+      "secs": 300.0,
+      "log": "logs\\rerun_perception_scalpel4\\s04_scalpel.log"
+    }
+  ]
+}

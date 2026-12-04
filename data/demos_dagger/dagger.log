@@ -1,0 +1,7 @@
+
+===== DAgger round 1/2  policy=D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\data\policies\bc_task.pt =====
+  [dagger] expert s200_hemostat: OK
+  [dagger] expert s200_forceps: FAIL
+  [dagger] expert s201_scalpel: OK
+  [dagger] expert s201_hemostat: OK
+  [dagger] expert s201_forceps: OK

@@ -1,0 +1,10 @@
+BAT files=9, Python references=9, missing=0
+OK run_demo.bat -> demo_grasp.py
+OK launch\start_collect_data.bat -> %PROJECT_ROOT%\scripts\real\collect_real_data.py
+OK launch\start_hub.bat -> %PROJECT_ROOT%\scripts\launcher_hub.py
+OK launch\start_monitor.bat -> %PROJECT_ROOT%\scripts\real\monitor_app.py
+OK launch\start_real_detect.bat -> %PROJECT_ROOT%\scripts\real\real_detect.py
+OK launch\start_real_grasp.bat -> demo_grasp.py
+OK launch\start_setup_check.bat -> scripts\real\validate_piper_setup.py
+OK launch\start_sim_demo.bat -> demo_grasp.py
+OK launch\start_viewer.bat -> %PROJECT_ROOT%\scripts\real\rs_viewer.py

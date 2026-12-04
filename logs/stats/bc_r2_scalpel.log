@@ -1,0 +1,26 @@
+[scalpel seed=0] rule=FAIL bc=OK
+[scalpel seed=1] rule=FAIL bc=OK
+[scalpel seed=2] rule=FAIL bc=OK
+[scalpel seed=3] rule=FAIL bc=OK
+[scalpel seed=4] rule=FAIL bc=FAIL
+[scalpel seed=5] rule=FAIL bc=OK
+[scalpel seed=6] rule=FAIL bc=OK
+[scalpel seed=7] rule=FAIL bc=OK
+[scalpel seed=8] rule=FAIL bc=FAIL
+[scalpel seed=9] rule=FAIL bc=OK
+[scalpel seed=10] rule=FAIL bc=OK
+[scalpel seed=11] rule=FAIL bc=OK
+[scalpel seed=12] rule=FAIL bc=OK
+[scalpel seed=13] rule=FAIL bc=OK
+[scalpel seed=14] rule=FAIL bc=OK
+[scalpel seed=15] rule=FAIL bc=OK
+[scalpel seed=16] rule=FAIL bc=OK
+[scalpel seed=17] rule=FAIL bc=OK
+[scalpel seed=18] rule=FAIL bc=OK
+[scalpel seed=19] rule=FAIL bc=OK
+
+============================================================
+BC 策略成功率 : 18/20 (90%)
+BC 平均抬升   : 97mm（仅统计成功幕）
+============================================================
+[json] 逐 seed 结果已写入 logs/stats/bc_r2_scalpel.json

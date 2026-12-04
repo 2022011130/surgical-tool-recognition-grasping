@@ -56,7 +56,6 @@ cover/
 *.pot
 
 # Django stuff:
-*.log
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
@@ -141,41 +140,11 @@ cython_debug/
 .vscode/*
 .idea/*
 
-# 抓取网络的数据集与权重（由 collect_grasp_data.py / train_grasp_net.py 生成）
-# 整体忽略，但放行“下载即可跑仿真”所需的最小权重集合：
-#   - B 档抓取 / 分割权重（各约 0.7MB）与抓取质量标定表
-#   - BC 基线权重与 data/manifest.json（可复现 BC 基线）
-# 大型训练数据集、示教数据与 grounding-dino 模型仍不入库。
-data/*
-!data/manifest.json
-!data/policies/
-data/policies/*
-!data/policies/bc_grasp.pt
-!data/grasp_net/
-data/grasp_net/*
-!data/grasp_net/grasp_net_b.pt
-!data/seg_net/
-data/seg_net/*
-!data/seg_net/seg_net_b.pt
-!data/seg_net/seg_net_b_metal.pt
-!data/grasp_quality_calib_b.json
-
-# 运行产物 / 归档，不纳入版本库（体积大或可复现）
-logs/
-videos/
-trial_run/
-archive/
-grasp_videos_25.zip
-汇报材料/
-
-# 真机现场数据：相机快照、采集数据集、标定原始 npz、诊断图、夜间运行记录
-# 体积大且与具体硬件/工位绑定，不入库；仓库只保留代码与文档。
-real_data/
-
-# 标定采集的中间产物（config/calibration.json 是汇总后的唯一运行时标定文件）
-config/calib_camera.json
-config/calib_table.json
-config/calib_base.json
+# 数据集、权重、日志、演示视频与真机现场数据全部入库，
+# 保证老师下载后可直接复现实验与查看证据。
+# 唯一例外：grounding-dino 大模型（单文件 model.safetensors 约 657MB，
+# 超过 GitHub 100MB/文件的硬上限），需从 GitHub Releases 单独下载（见 README）。
+data/models/
 
 # 本地编辑器 / 智能体工作产物
 .trae/

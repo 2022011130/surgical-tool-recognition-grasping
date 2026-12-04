@@ -1,0 +1,10 @@
+pybullet build time: Oct 21 2025 12:15:52
+深度: 有效占比=86.7%  范围=0.380~2.497 m
+前景平均置信度: 0.593
+推理耗时 0.25s  类别: ('背景', '手术刀', '止血钳', '镊子')
+  背景           305535 px
+  手术刀             396 px
+  止血钳             771 px
+  镊子              498 px
+叠加图: logs\repo_audit_20261129_004113\final_real_seg_viz.png
+mask:  logs\repo_audit_20261129_004113\final_real_seg_mask.png

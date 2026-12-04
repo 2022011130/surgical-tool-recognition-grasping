@@ -1,0 +1,7 @@
+usage: rs_viewer.py [-h] [--sn SN] [--scale SCALE] [--selftest]
+
+options:
+  -h, --help     show this help message and exit
+  --sn SN        逗号分隔的序列号，只打开这些
+  --scale SCALE  窗口缩放比例
+  --selftest     抓帧存图后退出

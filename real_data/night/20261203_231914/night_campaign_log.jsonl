@@ -1,0 +1,13 @@
+{"ts": "23:19:20", "tool": "hemostat", "tool_cn": "止血钳", "round": 1, "log": "-", "det_rate": "1.00", "pos_std_xy": "1.5", "outcome": "IK_FAIL"}
+{"ts": "23:20:25", "tool": "scalpel", "tool_cn": "手术刀", "round": 1, "log": "run_20261203_232130.log", "det_rate": "1.00", "pos_std_xy": "0.3", "approach_h": "0.10", "ik_margin": "25.9", "outcome": "UNKNOWN", "torque_peak": "-", "grip_open_final": "-", "score_thr": "0.25", "touch_torque": "0.18", "pad_clearance": "0.001"}
+{"ts": "23:31:43", "tool": "hemostat", "tool_cn": "止血钳", "round": 2, "log": "-", "outcome": "NO_DETECT"}
+{"ts": "23:32:42", "tool": "scalpel", "tool_cn": "手术刀", "round": 2, "log": "-", "det_rate": "0.80", "pos_std_xy": "0.3", "outcome": "IK_FAIL"}
+{"ts": "23:33:45", "tool": "forceps", "tool_cn": "组织镊", "round": 1, "log": "-", "outcome": "NO_DETECT"}
+{"ts": "23:35:00", "tool": "hemostat", "tool_cn": "止血钳", "round": 3, "log": "-", "outcome": "NO_DETECT"}
+{"ts": "23:35:59", "tool": "scalpel", "tool_cn": "手术刀", "round": 3, "log": "-", "det_rate": "1.00", "pos_std_xy": "1.1", "outcome": "IK_FAIL"}
+{"ts": "23:37:02", "tool": "forceps", "tool_cn": "组织镊", "round": 2, "log": "-", "outcome": "NO_DETECT"}
+{"ts": "23:38:37", "tool": "hemostat", "tool_cn": "止血钳", "round": 4, "log": "-", "det_rate": "0.20", "pos_std_xy": "0.0", "outcome": "PERC_UNSTABLE"}
+{"ts": "23:39:35", "tool": "scalpel", "tool_cn": "手术刀", "round": 4, "log": "-", "det_rate": "1.00", "pos_std_xy": "1.6", "outcome": "IK_FAIL"}
+{"ts": "23:40:40", "tool": "forceps", "tool_cn": "组织镊", "round": 3, "log": "-", "outcome": "NO_DETECT"}
+{"ts": "23:42:06", "tool": "scalpel", "tool_cn": "手术刀", "round": 5, "log": "-", "det_rate": "0.80", "pos_std_xy": "1.8", "outcome": "IK_FAIL"}
+{"ts": "23:43:12", "tool": "forceps", "tool_cn": "组织镊", "round": 4, "log": "-", "outcome": "NO_DETECT"}

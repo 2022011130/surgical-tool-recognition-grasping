@@ -1,0 +1,1 @@
+{"ts": "11:36:30", "tool": "hemostat", "tool_cn": "止血钳", "round": 1, "log": "run_20261204_113725.log", "det_rate": "1.00", "pos_std_xy": "2.9", "approach_h": "0.10", "ik_margin": "24.4", "outcome": "UNKNOWN", "torque_peak": "-", "grip_open_final": "-", "score_thr": "0.25", "touch_torque": "0.18", "pad_clearance": "0.001"}

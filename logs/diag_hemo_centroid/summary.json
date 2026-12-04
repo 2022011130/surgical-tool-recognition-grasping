@@ -1,0 +1,85 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    1,
+    4,
+    7,
+    10,
+    13,
+    17,
+    18
+  ],
+  "tools": [
+    "hemostat"
+  ],
+  "total": 7,
+  "pure_physical": 6,
+  "pure_physical_rate": 0.8571,
+  "elapsed_sec": 291.8,
+  "rows": [
+    {
+      "seed": 1,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.4,
+      "log": "logs\\diag_hemo_centroid\\s01_hemostat.log"
+    },
+    {
+      "seed": 4,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.5,
+      "log": "logs\\diag_hemo_centroid\\s04_hemostat.log"
+    },
+    {
+      "seed": 7,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.4,
+      "log": "logs\\diag_hemo_centroid\\s07_hemostat.log"
+    },
+    {
+      "seed": 10,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.0,
+      "log": "logs\\diag_hemo_centroid\\s10_hemostat.log"
+    },
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 86.7,
+      "log": "logs\\diag_hemo_centroid\\s13_hemostat.log"
+    },
+    {
+      "seed": 17,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.6,
+      "log": "logs\\diag_hemo_centroid\\s17_hemostat.log"
+    },
+    {
+      "seed": 18,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.3,
+      "log": "logs\\diag_hemo_centroid\\s18_hemostat.log"
+    }
+  ]
+}

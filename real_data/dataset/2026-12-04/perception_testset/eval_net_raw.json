@@ -1,0 +1,44 @@
+{
+  "testset": "real_data/dataset/2026-12-04/perception_testset",
+  "meta": {
+    "camera_serial": "263322070776",
+    "gain_bgr": [
+      0.9820038554135917,
+      0.9483354481486761,
+      1.0793165748417042
+    ],
+    "n_frames": 20,
+    "ts": 1796317819.2571359
+  },
+  "n_frames": 20,
+  "variants": {
+    "net_raw": {
+      "elapsed_s": 4.2,
+      "summary": {
+        "scalpel": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        },
+        "hemostat": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        },
+        "forceps": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        }
+      },
+      "raw": {
+        "scalpel": [],
+        "hemostat": [],
+        "forceps": []
+      }
+    }
+  }
+}

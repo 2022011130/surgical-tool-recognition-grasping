@@ -1,0 +1,86 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    19
+  ],
+  "tools": [
+    "hemostat"
+  ],
+  "jobs": 4,
+  "total": 7,
+  "pure_physical": 6,
+  "pure_physical_rate": 0.8571,
+  "elapsed_sec": 125.7,
+  "rows": [
+    {
+      "seed": 8,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.7,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_legacy_controls\\s08_hemostat.log"
+    },
+    {
+      "seed": 9,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.2,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_legacy_controls\\s09_hemostat.log"
+    },
+    {
+      "seed": 10,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.1,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_legacy_controls\\s10_hemostat.log"
+    },
+    {
+      "seed": 12,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.5,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_legacy_controls\\s12_hemostat.log"
+    },
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 87.6,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_legacy_controls\\s13_hemostat.log"
+    },
+    {
+      "seed": 14,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 83.2,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_legacy_controls\\s14_hemostat.log"
+    },
+    {
+      "seed": 19,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 37.7,
+      "log": "logs\\repo_audit_20261129_004113\\repro_hemostat_legacy_controls\\s19_hemostat.log"
+    }
+  ]
+}

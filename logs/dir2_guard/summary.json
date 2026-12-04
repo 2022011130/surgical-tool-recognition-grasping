@@ -1,0 +1,35 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    16,
+    17
+  ],
+  "tools": [
+    "forceps"
+  ],
+  "total": 2,
+  "pure_physical": 1,
+  "pure_physical_rate": 0.5,
+  "elapsed_sec": 90.3,
+  "rows": [
+    {
+      "seed": 16,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 38.7,
+      "log": "logs\\dir2_guard\\s16_forceps.log"
+    },
+    {
+      "seed": 17,
+      "tool": "forceps",
+      "tag": "FAIL",
+      "attempts": 2,
+      "ok": false,
+      "secs": 51.5,
+      "log": "logs\\dir2_guard\\s17_forceps.log"
+    }
+  ]
+}

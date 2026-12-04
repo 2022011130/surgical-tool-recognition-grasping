@@ -1,0 +1,45 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    3,
+    8,
+    17
+  ],
+  "tools": [
+    "hemostat"
+  ],
+  "total": 3,
+  "pure_physical": 3,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 99.4,
+  "rows": [
+    {
+      "seed": 3,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.3,
+      "log": "logs\\ab_noshift\\s03_hemostat.log"
+    },
+    {
+      "seed": 8,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.2,
+      "log": "logs\\ab_noshift\\s08_hemostat.log"
+    },
+    {
+      "seed": 17,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.9,
+      "log": "logs\\ab_noshift\\s17_hemostat.log"
+    }
+  ]
+}

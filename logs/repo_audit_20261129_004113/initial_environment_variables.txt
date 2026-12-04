@@ -1,0 +1,8 @@
+
+Name              Value
+----              -----
+PYTHON_BASIC_REPL 1
+PYTHONIOENCODING  utf-8
+PYTHONSTARTUP     c:\Users\HP\AppData\Roaming\Trae CN\User\workspaceStorage\390ca48d4517ad5164b2e52b048d8fe7\ms-python.…
+PYTHONUTF8        1
+

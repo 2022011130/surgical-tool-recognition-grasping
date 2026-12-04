@@ -1,0 +1,150 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    19
+  ],
+  "tools": [
+    "hemostat",
+    "forceps"
+  ],
+  "jobs": 4,
+  "total": 14,
+  "pure_physical": 11,
+  "pure_physical_rate": 0.7857,
+  "elapsed_sec": 160.4,
+  "rows": [
+    {
+      "seed": 8,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.0,
+      "log": "logs\\ab_guard_on_force_off\\s08_hemostat.log"
+    },
+    {
+      "seed": 8,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.0,
+      "log": "logs\\ab_guard_on_force_off\\s08_forceps.log"
+    },
+    {
+      "seed": 9,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 65.2,
+      "log": "logs\\ab_guard_on_force_off\\s09_hemostat.log"
+    },
+    {
+      "seed": 9,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 37.3,
+      "log": "logs\\ab_guard_on_force_off\\s09_forceps.log"
+    },
+    {
+      "seed": 10,
+      "tool": "hemostat",
+      "tag": "FAIL",
+      "attempts": 2,
+      "ok": false,
+      "secs": 37.7,
+      "log": "logs\\ab_guard_on_force_off\\s10_hemostat.log"
+    },
+    {
+      "seed": 10,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\ab_guard_on_force_off\\s10_forceps.log"
+    },
+    {
+      "seed": 12,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\ab_guard_on_force_off\\s12_hemostat.log"
+    },
+    {
+      "seed": 12,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.8,
+      "log": "logs\\ab_guard_on_force_off\\s12_forceps.log"
+    },
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 65.1,
+      "log": "logs\\ab_guard_on_force_off\\s13_hemostat.log"
+    },
+    {
+      "seed": 13,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.8,
+      "log": "logs\\ab_guard_on_force_off\\s13_forceps.log"
+    },
+    {
+      "seed": 14,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\ab_guard_on_force_off\\s14_hemostat.log"
+    },
+    {
+      "seed": 14,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 64.9,
+      "log": "logs\\ab_guard_on_force_off\\s14_forceps.log"
+    },
+    {
+      "seed": 19,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\ab_guard_on_force_off\\s19_hemostat.log"
+    },
+    {
+      "seed": 19,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\ab_guard_on_force_off\\s19_forceps.log"
+    }
+  ]
+}

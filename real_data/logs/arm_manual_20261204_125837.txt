@@ -1,0 +1,22 @@
+记录文件: D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\real_data\logs\arm_manual_20261204_125837.csv
+样本数: 3594  时长: 186.6s
+摘要区间: 最终保持段(8s)  (154 样本)
+  j1: -0.852
+  j2: 3.414
+  j3: -0.187
+  j4: 4.79
+  j5: 1.77
+  j6: -9.014
+  x_mm: 61.34
+  y_mm: -0.68
+  z_mm: 208.08
+  rx_deg: -89.88
+  ry_deg: 85.77
+  rz_deg: -90.59
+  grip_mm: 55.2
+  grip_torque: 0.052
+  arm_status: 0.0
+  motion_status: 1.0
+  ctrl_mode: 1.0
+  volt_v: 23.0
+  temp_c: 29.0

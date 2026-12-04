@@ -1,0 +1,161 @@
+pybullet build time: Oct 21 2025 12:15:52
+test_real_backend_exposes_stop_gripper (test_smoke.ReleaseGripperTest) ... ok
+test_sim_backend_is_noop (test_smoke.ReleaseGripperTest) ... ok
+test_prior_compresses_bad_region (test_smoke.TestCalibrationTable) ... ok
+test_safe_shift_within_limits (test_smoke.TestCalibrationTable) ... ok
+test_samples_valid (test_smoke.TestCalibrationTable) ... ok
+test_defaults_match_hardcoded (test_smoke.TestCameraConfig) ... ok
+test_focal_matches_fov (test_smoke.TestCameraConfig)
+仿真焦距必须由 fov_y 推算，不能读配置里的真实相机 fx。 ... ok
+test_real_camera_requires_extrinsics (test_smoke.TestCameraConfig)
+启用真实相机但没给外参时必须报错，而不是拿仿真相机位姿硬算。 ... ok
+test_real_camera_uses_configured_intrinsics (test_smoke.TestCameraConfig)
+接入真实相机后，主点/焦距改用配置里的实测值。 ... ok
+test_sim_ignores_configured_principal_point (test_smoke.TestCameraConfig)
+仿真渲染的主点恒在图像中心：配置里填 cx/cy 不得影响仿真反投影。 ... ok
+test_servo_clamps_to_min (test_smoke.TestForceControl) ... ok
+test_servo_closes_when_force_low (test_smoke.TestForceControl) ... ok
+test_servo_deadband (test_smoke.TestForceControl) ... ok
+test_servo_disabled_passthrough (test_smoke.TestForceControl) ... ok
+test_servo_relieves_over_max (test_smoke.TestForceControl) ... ok
+test_slip_force_drop (test_smoke.TestForceControl) ... ok
+test_slip_needs_confirmation (test_smoke.TestForceControl) ... ok
+test_slip_reset (test_smoke.TestForceControl) ... ok
+test_grip_force_takes_single_side (test_smoke.TestForceSensor) ... ok
+test_net_force_cancels_torque_remains (test_smoke.TestForceSensor)
+左右两指对夹：合力抵消，但对腕部仍形成一对力偶。 ... ok
+test_null_sensor_is_unavailable (test_smoke.TestForceSensor) ... ok
+test_real_sensor_injection_and_tare (test_smoke.TestForceSensor) ... ok
+test_side_filter_excludes_other_links (test_smoke.TestForceSensor) ... ok
+test_wrench_add_sub (test_smoke.TestForceSensor) ... ok
+test_wrench_magnitudes (test_smoke.TestForceSensor) ... ok
+test_backproject_project_roundtrip (test_smoke.TestGeometryContract) ... ok
+test_specs_positive (test_smoke.TestGeometryContract) ... ok
+test_tool_center_finite (test_smoke.TestGeometryContract) ... ok
+test_tool_com_inside_bounds (test_smoke.TestGeometryContract) ... ok
+test_tool_com_is_mass_weighted (test_smoke.TestGeometryContract) ... ok
+test_pure_physical_requires_closure_and_no_slip (test_smoke.TestGraspAcceptance) ... ok
+test_build_prior_centered (test_smoke.TestGraspLanguage) ... ok
+test_parse_avoid_tip (test_smoke.TestGraspLanguage) ... ok
+test_parse_force (test_smoke.TestGraspLanguage) ... ok
+test_parse_middle (test_smoke.TestGraspLanguage) ... ok
+test_plain_grasp_has_no_condition (test_smoke.TestGraspLanguage) ... ok
+test_shift_clamped_by_half_safe (test_smoke.TestGraspLanguage) ... ok
+test_shift_toward_middle (test_smoke.TestGraspLanguage) ... ok
+test_vector (test_smoke.TestGraspLanguage) ... ok
+test_condition_branch_identity_at_init (test_smoke.TestGraspNetMath)
+条件分支零初始化：旧权重 + 任意 cond 输出应与无条件网络一致。 ... ok
+test_infer_candidates_accepts_cond (test_smoke.TestGraspNetMath) ... ok
+test_infer_candidates_returns_descending_scores (test_smoke.TestGraspNetMath) ... ok
+test_preprocess_shape (test_smoke.TestGraspNetMath) ... ok
+test_split_output_ranges (test_smoke.TestGraspNetMath) ... ok
+test_opening_monotonic (test_smoke.TestGripperContract) ... ok
+test_opening_roundtrip (test_smoke.TestGripperContract) ... ok
+test_action_chunk_roundtrip (test_smoke.TestImitation) ... ok
+test_action_vector_roundtrip (test_smoke.TestImitation) ... ok
+test_bc_missing_weights_unavailable (test_smoke.TestImitation) ... ok
+test_bc_train_save_load_predict (test_smoke.TestImitation) ... ok
+test_build_dataset_windows (test_smoke.TestImitation) ... ok
+test_episode_rejects_bad_schema (test_smoke.TestImitation) ... ok
+test_observation_vector_dims_and_quat_canonical (test_smoke.TestImitation) ... ok
+test_recorder_episode_roundtrip (test_smoke.TestImitation) ... ok
+test_recording_backend_delegates_and_records (test_smoke.TestImitation) ... ok
+test_rule_policy_adapter (test_smoke.TestImitation) ... ok
+test_count_holes_detects_ring (test_smoke.TestOpenVocab) ... ok
+test_detect_tools_falls_back_when_backend_unavailable (test_smoke.TestOpenVocab) ... ok
+test_detect_tools_query_returns_open_vocab_label (test_smoke.TestOpenVocab) ... ok
+test_english_prompt_maps_chinese_reference (test_smoke.TestOpenVocab) ... ok
+test_named_tool_filters_other_classes (test_smoke.TestOpenVocab) ... ok
+test_resolve_query_attribute_only (test_smoke.TestOpenVocab) ... ok
+test_resolve_query_named_with_ring (test_smoke.TestOpenVocab) ... ok
+test_ring_attribute_prefers_ringed_mask (test_smoke.TestOpenVocab) ... ok
+test_rule_backend_always_available (test_smoke.TestOpenVocab) ... ok
+test_rule_detect_uses_attributes (test_smoke.TestOpenVocab) ... ok
+test_unavailable_backend_returns_none (test_smoke.TestOpenVocab) ... ok
+test_all_too_wide_falls_back (test_smoke.TestPerceptionShaft) ... ok
+test_centroid_outside_run_shifts_to_mid (test_smoke.TestPerceptionShaft) ... ok
+test_centroid_well_inside_no_shift (test_smoke.TestPerceptionShaft) ... ok
+test_hemostat_boundary_centroid_pulled_to_mid (test_smoke.TestPerceptionShaft) ... ok
+test_hemostat_rings_pull_centroid (test_smoke.TestPerceptionShaft) ... ok
+test_short_run_excluded (test_smoke.TestPerceptionShaft) ... ok
+test_tie_prefers_centroid (test_smoke.TestPerceptionShaft) ... ok
+test_uniform_tool_no_shift (test_smoke.TestPerceptionShaft) ... ok
+test_feedback_frames_ignore_foreign_ids (test_smoke.TestPiperTrajectory)
+其它设备的帧不能掩盖关节反馈中断。 ... ok
+test_limit_rejects_far_out_of_range (test_smoke.TestPiperTrajectory) ... ok
+test_limit_tolerance_accepts_calibrated_zero (test_smoke.TestPiperTrajectory)
+实测零位 J2≈-2°、J3≈+2° 压在手册边界上，回零目标不能被拒。 ... ok
+test_trapezoid_endpoints_and_continuity (test_smoke.TestPiperTrajectory) ... ok
+test_defaults_and_capabilities (test_smoke.TestRealBackendSafety) ... ok
+test_estop_is_hardware_stop (test_smoke.TestRealBackendSafety) ... ok
+test_grip_feedback_reflects_driver_state (test_smoke.TestRealBackendSafety) ... ok
+test_hold_step_prechecks_only_once (test_smoke.TestRealBackendSafety)
+闭合/保持阶段目标关节不变，预检只应做一次，不能 240Hz 反复算 FK。 ... ok
+test_physical_to_urdf_applies_dh_offset (test_smoke.TestRealBackendSafety) ... ok
+test_precheck_allows_when_threshold_lower (test_smoke.TestRealBackendSafety) ... ok
+test_precheck_blocks_before_any_motion (test_smoke.TestRealBackendSafety) ... ok
+test_precheck_can_be_disabled (test_smoke.TestRealBackendSafety) ... ok
+test_requires_enable_flag (test_smoke.TestRealBackendSafety)
+缺少 REAL_GRASP_ENABLE 时构造即失败，且不触碰驱动（不下发任何指令）。 ... ok
+test_reject_invalid_frames (test_smoke.TestRealDataSchema) ... ok
+test_roundtrip (test_smoke.TestRealDataSchema) ... ok
+test_pose_to_extrinsics (test_smoke.TestRealExtrinsics) ... ok
+test_prefers_done_calibration (test_smoke.TestRealExtrinsics) ... ok
+test_repo_template_stays_uncalibrated (test_smoke.TestRealExtrinsics)
+仓库自带模板必须保持未标定，防止仿真位姿被当成真机外参。 ... ok
+test_unfilled_template_falls_back (test_smoke.TestRealExtrinsics) ... ok
+test_approved_layout_paths (test_smoke.TestRepositoryLayout) ... ok
+test_handoff_local_links_exist (test_smoke.TestRepositoryLayout) ... ok
+test_launcher_hub_targets_exist (test_smoke.TestRepositoryLayout) ... ok
+test_launchers_use_current_paths_and_disable_gripper (test_smoke.TestRepositoryLayout) ... ok
+test_rs_viewer_import_does_not_load_realsense (test_smoke.TestRepositoryLayout) ... ok
+test_validate_import_does_not_construct_driver (test_smoke.TestRepositoryLayout) ... ok
+b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+test_current_pose_ik_is_accepted (test_smoke.TestRobotControl) ... ok
+ee_linkb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+test_grasp_approach_ik_is_accepted (test_smoke.TestRobotControl) ... ok
+test_grasp_point_reachability_guard (test_smoke.TestRobotControl)
+ee_linkb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+摆放可达性预检：近处可达、远端超工作空间不可达，且不改关节状态。 ... ok
+ee_linkb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+test_reset_motion_uses_effective_joint_speed (test_smoke.TestRobotControl) ... ok
+ee_linkb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+test_unreachable_ik_returns_none_and_restores_state (test_smoke.TestRobotControl) ... ok
+test_disabled_is_noop (test_smoke.TestRunLogger) ... ok
+test_non_serializable_data_is_stringified (test_smoke.TestRunLogger) ... ok
+test_phase_switch_autocloses_previous (test_smoke.TestRunLogger) ... ok
+test_singleton (test_smoke.TestRunLogger) ... ok
+test_writes_structured_jsonl (test_smoke.TestRunLogger) ... ok
+test_default_allows_everything (test_smoke.TestSafety) ... ok
+test_ft_force_limit (test_smoke.TestSafety) ... ok
+test_ft_torque_limit (test_smoke.TestSafety) ... ok
+test_grip_force_limit (test_smoke.TestSafety) ... ok
+test_joint_speed_limit (test_smoke.TestSafety) ... ok
+test_min_height_limit (test_smoke.TestSafety) ... ok
+test_safety_state_keeps_external_contacts (test_smoke.TestSafety)
+机械臂与桌面的接触必须保留，只排除自身接触和目标器械接触。 ... ok
+test_ensemble_falls_back_when_metal_weight_missing (test_smoke.TestSegNetUnits) ... ok
+test_forward_and_infer_shapes (test_smoke.TestSegNetUnits) ... ok
+test_preprocess_normalizes_rgb_and_depth (test_smoke.TestSegNetUnits) ... ok
+test_save_load_roundtrip_infers_width (test_smoke.TestSegNetUnits) ... ok
+test_width_from_state (test_smoke.TestSegNetUnits) ... ok
+test_width_missing_key_warns_and_defaults (test_smoke.TestSegNetUnits) ... ok
+test_bare_tool_name_means_grasp (test_smoke.TestVlaParser) ... ok
+test_control_actions (test_smoke.TestVlaParser) ... ok
+test_count_extraction_and_clamp (test_smoke.TestVlaParser) ... ok
+test_fullwidth_and_empty (test_smoke.TestVlaParser) ... ok
+test_intent_to_cmd_bridge (test_smoke.TestVlaParser) ... ok
+test_llm_without_key_falls_back_to_rule (test_smoke.TestVlaParser) ... ok
+test_tool_aliases (test_smoke.TestVlaParser) ... ok
+
+----------------------------------------------------------------------
+Ran 130 tests in 7.957s
+
+OK
+ee_link  [安全] 停机: 关节速度 6.00rad/s 超过上限 0.01rad/s
+  [IK] 无满足限位、位置残差≤10mm 且姿态偏差≤5° 的解 target=(5.000,5.000,5.000)

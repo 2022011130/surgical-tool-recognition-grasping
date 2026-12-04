@@ -1,0 +1,77 @@
+ M HANDOFF.md
+ M README.md
+ M config/calibration.json
+ M core/backend.py
+ M core/grasp_net.py
+ M core/perception.py
+ M core/real_data.py
+ M core/safety.py
+ M core/seg_net.py
+ M core/vla.py
+ M debug-piper-runtime-fault.md
+ M demo_grasp.py
+ M docs/CONFIG.md
+ M docs/FILES.md
+ M docs/code_structure.md
+ M docs/summary_for_ppt.md
+ M real_data/rs_viewer.py
+ D real_data/start_real_grasp.bat
+ D real_data/start_setup_check.bat
+ D real_data/start_viewer.bat
+ M real_data/validate_piper_setup.py
+ D scripts/calc_piper_urdf_origins.py
+ D scripts/calc_piper_urdf_origins_v2.py
+ D scripts/calib_base_alignment.py
+ D scripts/calib_camera_extrinsics.py
+ D scripts/calib_common.py
+ D scripts/calib_table_plane.py
+ D scripts/calibrate_grasp_quality.py
+ D scripts/collect_grasp_data.py
+ D scripts/collect_seg_data.py
+ D scripts/diag_deploy.py
+ D scripts/diag_e2e.py
+ D scripts/diag_safety.py
+ D scripts/eval_grasp_net.py
+ D scripts/eval_seg_net.py
+ D scripts/grasp_seed_sweep.py
+ D scripts/offline_infer.py
+ D scripts/online_learn.py
+ D scripts/piper_can_monitor.py
+ D scripts/piper_enable.py
+ D scripts/piper_gripper_calib.py
+ D scripts/piper_gripper_test.py
+ D scripts/piper_move_joint.py
+ D scripts/piper_read_state.py
+ D scripts/piper_smoke_test.py
+ D scripts/record_grasps.py
+ D scripts/test_piper_grasp.py
+ D scripts/test_piper_urdf.py
+ D scripts/test_piper_urdf_v2.py
+ D scripts/train_grasp_net.py
+ D scripts/train_seg_net.py
+ D scripts/validate_piper_dh.py
+ D scripts/validate_piper_setup.py
+ D start_real_grasp.bat
+ D start_setup_check.bat
+ M tests/test_smoke.py
+?? .trae/
+?? config/tools.json
+?? core/force_control.py
+?? core/force_sensor.py
+?? core/grasp_language.py
+?? core/hud.py
+?? core/imitation.py
+?? core/open_vocab.py
+?? core/policy.py
+?? core/tool_registry.py
+?? core/ui_theme.py
+?? docs/assets/
+?? docs/piper_real_robot_handoff.md
+?? docs/real_tool_recognition_plan.md
+?? docs/repo_audit_progress.md
+?? launch/
+?? scripts/launcher_hub.py
+?? scripts/real/
+?? scripts/sim/
+?? spec.md
+?? tasks.md

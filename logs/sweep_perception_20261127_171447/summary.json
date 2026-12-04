@@ -1,0 +1,46 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    1
+  ],
+  "tools": [
+    "scalpel",
+    "hemostat",
+    "forceps"
+  ],
+  "jobs": 3,
+  "total": 3,
+  "pure_physical": 3,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 32.5,
+  "rows": [
+    {
+      "seed": 1,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.5,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_perception_20261127_171447\\s01_scalpel.log"
+    },
+    {
+      "seed": 1,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.5,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_perception_20261127_171447\\s01_hemostat.log"
+    },
+    {
+      "seed": 1,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.5,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_perception_20261127_171447\\s01_forceps.log"
+    }
+  ]
+}

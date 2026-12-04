@@ -1,0 +1,102 @@
+[sweep] python=C:\Users\HP\Miniconda3\envs\pybullet310\python.exe
+[sweep] source=perception  seeds=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]  tools=['scalpel', 'hemostat', 'forceps']  close_scale=default(0.6)  total=60  timeout=300s  jobs=4
+[sweep] 日志输出目录: D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\logs\sweep_perception_20261129_161902
+[1/60] seed=1   tool=scalpel   -> OK  attempts=1  28.4s
+[2/60] seed=2   tool=scalpel   -> OK  attempts=1  28.6s
+[3/60] seed=1   tool=forceps   -> OK  attempts=1  28.8s
+[4/60] seed=1   tool=hemostat  -> OK  attempts=1  29.1s
+[5/60] seed=2   tool=hemostat  -> OK  attempts=1  28.8s
+[6/60] seed=2   tool=forceps   -> OK  attempts=1  28.7s
+[7/60] seed=3   tool=scalpel   -> OK  attempts=1  28.6s
+[8/60] seed=3   tool=hemostat  -> OK  attempts=1  28.5s
+[9/60] seed=3   tool=forceps   -> OK  attempts=1  28.6s
+[10/60] seed=4   tool=forceps   -> OK  attempts=1  28.7s
+[11/60] seed=4   tool=scalpel   -> OK  attempts=1  33.7s
+[12/60] seed=4   tool=hemostat  -> OK  attempts=1  33.8s
+[13/60] seed=5   tool=scalpel   -> OK  attempts=1  29.0s
+[14/60] seed=5   tool=hemostat  -> OK  attempts=1  28.8s
+[15/60] seed=5   tool=forceps   -> OK  attempts=1  28.3s
+[16/60] seed=6   tool=scalpel   -> OK  attempts=1  28.6s
+[17/60] seed=6   tool=hemostat  -> OK  attempts=1  28.2s
+[18/60] seed=6   tool=forceps   -> OK  attempts=1  28.5s
+[19/60] seed=7   tool=scalpel   -> OK  attempts=1  28.5s
+[20/60] seed=7   tool=hemostat  -> OK  attempts=1  28.2s
+[21/60] seed=7   tool=forceps   -> OK  attempts=1  28.2s
+[22/60] seed=8   tool=scalpel   -> OK  attempts=1  28.9s
+[23/60] seed=8   tool=forceps   -> OK  attempts=1  28.4s
+[24/60] seed=8   tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  42.9s
+[25/60] seed=9   tool=scalpel   -> OK  attempts=1  28.3s
+[26/60] seed=9   tool=hemostat  -> FAIL(FAIL)  attempts=2  27.5s
+[27/60] seed=9   tool=forceps   -> OK  attempts=1  33.9s
+[28/60] seed=10  tool=scalpel   -> OK  attempts=1  28.9s
+[29/60] seed=10  tool=forceps   -> OK  attempts=1  28.1s
+[30/60] seed=11  tool=scalpel   -> OK  attempts=1  28.5s
+[31/60] seed=11  tool=hemostat  -> OK  attempts=1  28.8s
+[32/60] seed=10  tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  49.5s
+[33/60] seed=11  tool=forceps   -> OK  attempts=1  28.4s
+[34/60] seed=12  tool=scalpel   -> OK  attempts=1  28.2s
+[35/60] seed=12  tool=forceps   -> OK  attempts=1  28.7s
+[36/60] seed=13  tool=scalpel   -> OK  attempts=1  28.6s
+[37/60] seed=13  tool=hemostat  -> FAIL(FAIL)  attempts=2  28.5s
+[38/60] seed=12  tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  50.0s
+[39/60] seed=13  tool=forceps   -> OK  attempts=1  28.3s
+[40/60] seed=14  tool=scalpel   -> OK  attempts=1  28.2s
+[41/60] seed=15  tool=scalpel   -> OK  attempts=1  28.2s
+[42/60] seed=14  tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  40.5s
+[43/60] seed=15  tool=hemostat  -> OK  attempts=1  28.1s
+[44/60] seed=14  tool=forceps   -> FAIL(FAIL_SLIP)  attempts=2  47.6s
+[45/60] seed=15  tool=forceps   -> OK  attempts=1  28.1s
+[46/60] seed=16  tool=scalpel   -> OK  attempts=1  28.3s
+[47/60] seed=16  tool=hemostat  -> OK  attempts=1  28.2s
+[48/60] seed=16  tool=forceps   -> OK  attempts=1  28.6s
+[49/60] seed=17  tool=scalpel   -> OK  attempts=1  28.2s
+[50/60] seed=18  tool=scalpel   -> OK  attempts=1  28.4s
+[51/60] seed=17  tool=forceps   -> OK  attempts=1  34.1s
+[52/60] seed=17  tool=hemostat  -> OK  attempts=2  52.0s
+[53/60] seed=18  tool=hemostat  -> OK  attempts=1  28.6s
+[54/60] seed=18  tool=forceps   -> OK  attempts=1  28.5s
+[55/60] seed=19  tool=scalpel   -> OK  attempts=1  28.4s
+[56/60] seed=19  tool=hemostat  -> FAIL(FAIL)  attempts=2  28.0s
+[57/60] seed=19  tool=forceps   -> OK  attempts=1  28.6s
+[58/60] seed=20  tool=scalpel   -> OK  attempts=1  28.2s
+[59/60] seed=20  tool=hemostat  -> OK  attempts=1  28.3s
+[60/60] seed=20  tool=forceps   -> OK  attempts=1  28.1s
+
+seed    scalpel  hemostat  forceps  成功数     总数      成功率   
+----------------------------------------------------------
+1       OK       OK        OK       3       3       3/3 (100%)
+2       OK       OK        OK       3       3       3/3 (100%)
+3       OK       OK        OK       3       3       3/3 (100%)
+4       OK       OK        OK       3       3       3/3 (100%)
+5       OK       OK        OK       3       3       3/3 (100%)
+6       OK       OK        OK       3       3       3/3 (100%)
+7       OK       OK        OK       3       3       3/3 (100%)
+8       OK       FAIL_SLIP  OK       2       3       2/3 (67%)
+9       OK       FAIL      OK       2       3       2/3 (67%)
+10      OK       FAIL_SLIP  OK       2       3       2/3 (67%)
+11      OK       OK        OK       3       3       3/3 (100%)
+12      OK       FAIL_SLIP  OK       2       3       2/3 (67%)
+13      OK       FAIL      OK       2       3       2/3 (67%)
+14      OK       FAIL_SLIP  FAIL_SLIP  1       3       1/3 (33%)
+15      OK       OK        OK       3       3       3/3 (100%)
+16      OK       OK        OK       3       3       3/3 (100%)
+17      OK       OK        OK       3       3       3/3 (100%)
+18      OK       OK        OK       3       3       3/3 (100%)
+19      OK       FAIL      OK       2       3       2/3 (67%)
+20      OK       OK        OK       3       3       3/3 (100%)
+----------------------------------------------------------
+合计      20/20    13/20     19/20    52      60      52/60 (86.7%)
+
+失败标签分布：
+  FAIL_SLIP          5
+  FAIL               3
+
+[sweep] 完成：纯物理 52/60 (86.7%)  耗时 472.3s  汇总: D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\logs\sweep_perception_20261129_161902\summary.json
+
+===== 回归对比（基线 logs\repo_audit_20261129_004113\perception_sweep\summary.json）=====
+纯物理成功率：基线 52/60 (86.7%)  本次 52/60 (86.7%)  差 +0
+  scalpel   基线 20/20 (100.0%)  ->  本次 20/20 (100.0%)
+  hemostat  基线 13/20 (65.0%)  ->  本次 13/20 (65.0%)
+  forceps   基线 19/20 (95.0%)  ->  本次 19/20 (95.0%)
+逐项结果与基线完全一致。
+

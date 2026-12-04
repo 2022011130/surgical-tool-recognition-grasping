@@ -1,0 +1,190 @@
+{
+  "policy": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\data\\policies\\bc_grasp.pt",
+  "tools": [
+    "hemostat"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "rows": [
+    {
+      "tool": "hemostat",
+      "seed": 0,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 106.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 1,
+      "arm": "bc",
+      "ok": false,
+      "tag": "FAIL_POLICY",
+      "lift": 0.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 2,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 106.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 3,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 106.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 4,
+      "arm": "bc",
+      "ok": false,
+      "tag": "FAIL_POLICY",
+      "lift": 0.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 5,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 107.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 6,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 107.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 7,
+      "arm": "bc",
+      "ok": false,
+      "tag": "FAIL_POLICY",
+      "lift": 23.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 8,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 105.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 9,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 106.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 10,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 109.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 11,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 105.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 12,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 106.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 13,
+      "arm": "bc",
+      "ok": false,
+      "tag": "FAIL_POLICY",
+      "lift": 28.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 14,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 111.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 15,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 105.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 16,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 108.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 17,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 108.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 18,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 104.0
+    },
+    {
+      "tool": "hemostat",
+      "seed": 19,
+      "arm": "bc",
+      "ok": true,
+      "tag": "SUCCESS",
+      "lift": 109.0
+    }
+  ]
+}

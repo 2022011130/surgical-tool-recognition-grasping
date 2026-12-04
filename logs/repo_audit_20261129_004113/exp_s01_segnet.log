@@ -1,0 +1,28 @@
+pybullet build time: Oct 21 2025 12:15:52
+b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+ee_link
+  [工具生成] 在桌面上随机摆放三个手术工具...
+  [生成] 手术刀 位置=(0.470,0.579) 角度=0° 托架高=20mm
+  [生成] 止血钳 位置=(0.429,0.373) 角度=33° 托架高=20mm
+  [生成] 镊子 位置=(0.561,0.470) 角度=201° 托架高=20mm
+  [视觉] RGB-D 识别（图像分割 + 深度反投影 + PCA）：
+    镊子: pos=(0.514,0.455,0.172) yaw=21° 长度=105mm 宽度=12.2mm 像素=305  | 评估: 位置误差=20.0mm 朝向误差=0.0°
+    止血钳: pos=(0.407,0.361,0.176) yaw=33° 长度=120mm 宽度=28.4mm 像素=361  | 评估: 位置误差=45.0mm 朝向误差=0.2°
+  [网络] 抓取点像素=(321,274) 质量=0.96 yaw=32° 宽度(网络)=7.4mm
+  [策略] BC 闭环，目标=镊子 抓取点=(0.508,0.430,0.173)
+  [策略] 混合模式：规则接近 → 策略接管抓取相位
+  [策略] 接近完成，预张开=29.5mm，最终开度=5.1mm，策略接管
+  [策略] 步 0/1800  z=0.171  grip=0.029  |dq|max=0.119  ee_dist=376mm  close_p=0.00
+  [策略] 夹爪闭合触发 p=0.98 z=0.319 |ee-tgt|=146mm
+  [策略] 步 200/1800  z=0.156  grip=0.019  |dq|max=0.001  ee_dist=146mm  close_p=0.98
+  [策略] 步 400/1800  z=0.156  grip=0.011  |dq|max=0.001  ee_dist=146mm  close_p=0.98
+  [策略] 步 600/1800  z=0.156  grip=0.007  |dq|max=0.001  ee_dist=146mm  close_p=0.98
+  [策略] 步 800/1800  z=0.156  grip=0.005  |dq|max=0.001  ee_dist=146mm  close_p=0.98
+  [策略] 闭合完成，策略接管抬升
+    [闭合后] pad=(0.503,0.438,0.176) tool=(0.497,0.438,0.156) dxy=6mm dz=+20mm gap=30.8mm 接触=(0, 0, 0.0, 0.0)
+  [策略] 步 1000/1800  z=0.156  grip=0.005  |dq|max=0.000  ee_dist=145mm  close_p=1.00  eul=[0.0, 90.0, 212.4]
+  [策略] 步 1200/1800  z=0.155  grip=0.005  |dq|max=0.001  ee_dist=145mm  close_p=1.00  eul=[0.0, 90.0, -147.6]
+  [策略] 步 1400/1800  z=0.156  grip=0.005  |dq|max=0.001  ee_dist=144mm  close_p=1.00  eul=[0.0, 90.0, -147.6]
+  [策略] 步 1600/1800  z=0.156  grip=0.005  |dq|max=0.001  ee_dist=144mm  close_p=1.00  eul=[0.0, 90.0, -147.6]
+  [策略验收] FAIL  lift=2mm 力闭合=False target=forceps

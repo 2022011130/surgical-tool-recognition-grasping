@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "timestamp": 1796301695.5826013,
+  "datetime": "2026-12-03T20:41:35.582601",
+  "camera_sn": "263322070776",
+  "resolution": {
+    "w": 640,
+    "h": 480
+  },
+  "depth_scale": 0.0010000000474974513,
+  "depth_valid_ratio": 0.8526953125,
+  "color_intrinsics": {
+    "fx": 605.3527221679688,
+    "fy": 604.21875,
+    "cx": 320.758056640625,
+    "cy": 248.3974151611328
+  },
+  "extrinsics_source": "calibration",
+  "scene": "post_failure_hemostat",
+  "operator": "",
+  "notes": "real camera priority capture after first real grasp failure; no arm motion"
+}

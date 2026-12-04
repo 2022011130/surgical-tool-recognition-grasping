@@ -1,0 +1,24 @@
+[forceps seed=0] rule=OK bc=FAIL
+[forceps seed=1] rule=OK bc=FAIL
+[forceps seed=2] rule=OK bc=FAIL
+[forceps seed=3] rule=OK bc=FAIL
+[forceps seed=4] rule=OK bc=FAIL
+[forceps seed=5] rule=OK bc=FAIL
+[forceps seed=6] rule=OK bc=FAIL
+[forceps seed=7] rule=OK bc=FAIL
+[forceps seed=8] rule=OK bc=FAIL
+[forceps seed=9] rule=OK bc=FAIL
+[forceps seed=10] rule=OK bc=FAIL
+[forceps seed=11] rule=OK bc=FAIL
+[forceps seed=12] rule=OK bc=FAIL
+[forceps seed=13] rule=OK bc=FAIL
+[forceps seed=14] rule=OK bc=FAIL
+[forceps seed=15] rule=OK bc=FAIL
+[forceps seed=16] rule=OK bc=FAIL
+[forceps seed=17] rule=OK bc=FAIL
+[forceps seed=18] rule=FAIL bc=FAIL
+[forceps seed=19] rule=OK bc=FAIL
+
+============================================================
+规则原语成功率: 19/20 (95%)
+============================================================

@@ -1,0 +1,8 @@
+{
+  "frame": 30,
+  "timestamp": 1796284622.189068,
+  "camera_sn": "263322070776",
+  "extrinsics_source": "calibration",
+  "source": "net",
+  "tools": {}
+}

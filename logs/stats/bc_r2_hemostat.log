@@ -1,0 +1,26 @@
+[hemostat seed=0] rule=FAIL bc=OK
+[hemostat seed=1] rule=FAIL bc=FAIL
+[hemostat seed=2] rule=FAIL bc=OK
+[hemostat seed=3] rule=FAIL bc=OK
+[hemostat seed=4] rule=FAIL bc=FAIL
+[hemostat seed=5] rule=FAIL bc=OK
+[hemostat seed=6] rule=FAIL bc=OK
+[hemostat seed=7] rule=FAIL bc=FAIL
+[hemostat seed=8] rule=FAIL bc=OK
+[hemostat seed=9] rule=FAIL bc=OK
+[hemostat seed=10] rule=FAIL bc=OK
+[hemostat seed=11] rule=FAIL bc=OK
+[hemostat seed=12] rule=FAIL bc=OK
+[hemostat seed=13] rule=FAIL bc=FAIL
+[hemostat seed=14] rule=FAIL bc=OK
+[hemostat seed=15] rule=FAIL bc=OK
+[hemostat seed=16] rule=FAIL bc=OK
+[hemostat seed=17] rule=FAIL bc=OK
+[hemostat seed=18] rule=FAIL bc=OK
+[hemostat seed=19] rule=FAIL bc=OK
+
+============================================================
+BC 策略成功率 : 16/20 (80%)
+BC 平均抬升   : 88mm（仅统计成功幕）
+============================================================
+[json] 逐 seed 结果已写入 logs/stats/bc_r2_hemostat.json

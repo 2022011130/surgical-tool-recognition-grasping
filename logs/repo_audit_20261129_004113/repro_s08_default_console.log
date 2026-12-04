@@ -1,0 +1,15 @@
+[sweep] python=C:\Users\HP\Miniconda3\envs\pybullet310\python.exe
+[sweep] source=perception  seeds=[8]  tools=['hemostat']  close_scale=default(0.6)  total=1  timeout=300s  jobs=1
+[sweep] 日志输出目录: logs\repo_audit_20261129_004113\repro_s08_default
+[1/1] seed=8   tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  50.5s
+
+seed    hemostat  成功数     总数      成功率   
+----------------------------------------
+8       FAIL_SLIP  0       1       0/1 (0%)
+----------------------------------------
+合计      0/1       0       1       0/1 (0.0%)
+
+失败标签分布：
+  FAIL_SLIP          1
+
+[sweep] 完成：纯物理 0/1 (0.0%)  耗时 50.5s  汇总: logs\repo_audit_20261129_004113\repro_s08_default\summary.json

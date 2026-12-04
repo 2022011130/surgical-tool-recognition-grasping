@@ -1,0 +1,32 @@
+
+===== DAgger round 1/1  policy=data/policies/bc_task_dagger_r1.pt =====
+  [dagger] expert s200_forceps: FAIL
+  [dagger] visited s200_scalpel: saved=1 success=False
+  [dagger] visited s200_hemostat: saved=1 success=False
+  [dagger] visited s200_forceps: saved=1 success=False
+  [dagger] visited s201_scalpel: saved=1 success=False
+  [dagger] visited s201_hemostat: saved=1 success=False
+  [dagger] visited s201_forceps: saved=1 success=False
+  [dagger] s200_scalpel: expert 样本 +81
+  [dagger] s200_scalpel: 重标注访问样本 +921
+  [dagger] s200_hemostat: expert 样本 +106
+  [dagger] s200_hemostat: 重标注访问样本 +922
+  [dagger] s201_scalpel: expert 样本 +82
+  [dagger] s201_scalpel: 重标注访问样本 +923
+  [dagger] s201_hemostat: expert 样本 +73
+  [dagger] s201_hemostat: 重标注访问样本 +918
+  [dagger] s201_forceps: expert 样本 +101
+  [dagger] s201_forceps: 重标注访问样本 +914
+  [dagger] 聚合样本 X=(11234, 28) Y=(11234, 5)
+    epoch 20/200  MSE=0.348748
+    epoch 40/200  MSE=0.331959
+    epoch 60/200  MSE=0.326370
+    epoch 80/200  MSE=0.315566
+    epoch 100/200  MSE=0.323805
+    epoch 120/200  MSE=0.313559
+    epoch 140/200  MSE=0.319685
+    epoch 160/200  MSE=0.314108
+    epoch 180/200  MSE=0.310608
+    epoch 200/200  MSE=0.311759
+  [dagger] 训练完成 train MSE=0.232804 val MSE=0.165978 → D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\data\policies\bc_task_d1.pt
+  [dagger] 最终策略 → D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\data\policies\bc_task_dagger.pt

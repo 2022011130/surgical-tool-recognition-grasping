@@ -1,0 +1,216 @@
+{
+  "source": "network",
+  "close_scale": null,
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "tools": [
+    "forceps"
+  ],
+  "jobs": 4,
+  "total": 20,
+  "pure_physical": 20,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 209.5,
+  "rows": [
+    {
+      "seed": 0,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.8,
+      "log": "logs\\ab_rule_forceps_force_off\\s00_forceps.log"
+    },
+    {
+      "seed": 1,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 65.8,
+      "log": "logs\\ab_rule_forceps_force_off\\s01_forceps.log"
+    },
+    {
+      "seed": 2,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.9,
+      "log": "logs\\ab_rule_forceps_force_off\\s02_forceps.log"
+    },
+    {
+      "seed": 3,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.7,
+      "log": "logs\\ab_rule_forceps_force_off\\s03_forceps.log"
+    },
+    {
+      "seed": 4,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.5,
+      "log": "logs\\ab_rule_forceps_force_off\\s04_forceps.log"
+    },
+    {
+      "seed": 5,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.5,
+      "log": "logs\\ab_rule_forceps_force_off\\s05_forceps.log"
+    },
+    {
+      "seed": 6,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.6,
+      "log": "logs\\ab_rule_forceps_force_off\\s06_forceps.log"
+    },
+    {
+      "seed": 7,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.1,
+      "log": "logs\\ab_rule_forceps_force_off\\s07_forceps.log"
+    },
+    {
+      "seed": 8,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.6,
+      "log": "logs\\ab_rule_forceps_force_off\\s08_forceps.log"
+    },
+    {
+      "seed": 9,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 41.8,
+      "log": "logs\\ab_rule_forceps_force_off\\s09_forceps.log"
+    },
+    {
+      "seed": 10,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.4,
+      "log": "logs\\ab_rule_forceps_force_off\\s10_forceps.log"
+    },
+    {
+      "seed": 11,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.1,
+      "log": "logs\\ab_rule_forceps_force_off\\s11_forceps.log"
+    },
+    {
+      "seed": 12,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.3,
+      "log": "logs\\ab_rule_forceps_force_off\\s12_forceps.log"
+    },
+    {
+      "seed": 13,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.3,
+      "log": "logs\\ab_rule_forceps_force_off\\s13_forceps.log"
+    },
+    {
+      "seed": 14,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 35.9,
+      "log": "logs\\ab_rule_forceps_force_off\\s14_forceps.log"
+    },
+    {
+      "seed": 15,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 35.6,
+      "log": "logs\\ab_rule_forceps_force_off\\s15_forceps.log"
+    },
+    {
+      "seed": 16,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.1,
+      "log": "logs\\ab_rule_forceps_force_off\\s16_forceps.log"
+    },
+    {
+      "seed": 17,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 36.1,
+      "log": "logs\\ab_rule_forceps_force_off\\s17_forceps.log"
+    },
+    {
+      "seed": 18,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 35.8,
+      "log": "logs\\ab_rule_forceps_force_off\\s18_forceps.log"
+    },
+    {
+      "seed": 19,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 35.9,
+      "log": "logs\\ab_rule_forceps_force_off\\s19_forceps.log"
+    }
+  ]
+}

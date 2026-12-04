@@ -10,7 +10,8 @@
   状态，尚未完成临床级验收，使用前必须阅读第 8 节的安全边界。
 
 > 下载后无需任何外部数据即可运行仿真、单元测试与本地 CI。真机现场数据
-> （`real_data/`、`logs/`、`videos/`、训练数据集）不随仓库分发，见第 4 节。
+> 仓库已包含数据集、现场数据、日志与演示材料；仅 grounding-dino 大模型需从
+> Releases 单独下载，见第 4 节。
 
 ---
 
@@ -187,26 +188,30 @@ pybullet_ur5_robotiq/
 │   └── ci/                    本地守门：check.py / clean_logs.py
 ├── tests/test_smoke.py        169 项冒烟与布局契约测试
 ├── config/                    相机参数、标定汇总、器械注册表
-├── data/                      数据集、权重、标定表（大部分不随仓库分发）
+├── data/                      数据集、权重、标定表（全部入库，大模型除外）
 ├── urdf/  meshes/             UR5 / Robotiq / PiPER 模型与网格
 ├── launch/                    Windows 分类启动器（仿真 / 相机 / 真机）
 ├── docs/                      当前指南、真机总账、历史快照、事故与专项记录
-├── archive/                   历史脚本与旧产物（不参与主链路，不入库）
-├── real_data/                 真机现场数据与标定原始文件（不入库）
+├── archive/                   历史脚本与旧产物（不参与主链路，已归档）
+├── real_data/                 真机现场数据与标定原始文件（已入库）
 └── LICENSE
 ```
 
-**体积与入库规则**：`data/`（约 760MB：数据集、权重、示教）、`logs/`、
-`videos/`、`archive/`、`real_data/` 均被 `.gitignore` 排除。**入库的例外**只有
-“下载即可跑仿真”所需的最小集合：
+**体积与入库规则**：为了让老师下载后即可复现全部实验，本仓库**已入库**：
 
-- B 档抓取 / 分割权重：`data/grasp_net/grasp_net_b.pt`、
-  `data/seg_net/seg_net_b.pt`、`data/seg_net/seg_net_b_metal.pt`
-- 抓取质量标定表：`data/grasp_quality_calib_b.json`
-- BC 基线：`data/policies/bc_grasp.pt` 与 `data/manifest.json`
+- 代码、配置、文档、测试与启动器
+- `data/` 下的训练数据集、示教、A/B 档权重、策略权重与标定表
+- `real_data/` 下的真机采集、标定原始数据、诊断图与运行日志
+- `logs/`、`videos/`、`archive/`、`trial_run/`、`汇报材料/`
 
-其余训练数据集、示教数据、A 档权重和 grounding-dino 模型不入库；需要时按第 7 节
-重新训练或从归档恢复。
+**唯一例外**是 grounding-dino 大模型：`data/models/grounding-dino-tiny/model.safetensors`
+单文件约 **657MB**，超过 GitHub 普通仓库 100MB/文件的硬上限，因此不放进 Git 历史。
+需要真机 open-vocab 时，请从仓库的 **Releases** 页面下载该模型并放回
+`data/models/grounding-dino-tiny/`；只跑仿真与测试不需要它。
+
+仓库总体积约 350MB（不含该模型）。如果只需要最小运行集，可只保留 `core/`、
+`scripts/`、`config/`、`data/grasp_net/grasp_net_b.pt`、`data/seg_net/`、
+`data/policies/bc_grasp.pt` 与测试。
 
 每个文件的详细职责见 [docs/FILES.md](docs/FILES.md)；全部环境变量与相机配置字段
 见 [docs/CONFIG.md](docs/CONFIG.md)。
@@ -439,7 +444,8 @@ demo_grasp.py                  抓取（真机后端，fail-closed）
    仿真演示只能用 `GRASP_SOURCE=geometry-rule`；代码已加明确回退提示。
 7. **监控台跟随模式**：`--follow-ws` 与 `launch/start_monitor_follow.bat`
    已实现并提供 selftest / 假广播联调入口，真机联调仍需现场确认。
-8. **工作区基线**：仓库已按模块整理并提交基线；现场数据与日志不入库。
+8. **工作区基线**：仓库已按模块整理并提交基线；数据集、现场数据与日志均已入库，
+   仅 grounding-dino 大模型需从 Releases 下载。
 
 ---
 

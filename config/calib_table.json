@@ -1,0 +1,19 @@
+{
+  "source": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\real_data\\calib\\table_greenpad_demo_median.npz",
+  "key": "points",
+  "tol_m": 0.004,
+  "sim_table_height": -0.00107,
+  "table_height": -0.0010677762681467627,
+  "normal": [
+    -0.007332670437347838,
+    -0.009006485774937234,
+    0.9999325553047282
+  ],
+  "plane_d": -0.0048653510536314105,
+  "tilt_deg": 0.6654477631719217,
+  "inliers": 37724,
+  "total": 43975,
+  "inlier_ratio": 0.8578510517339397,
+  "residual_rms_mm": 1.8560537305829818,
+  "z_at_center": -0.0010538524331369216
+}

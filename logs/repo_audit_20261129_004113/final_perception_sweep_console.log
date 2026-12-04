@@ -1,0 +1,111 @@
+[sweep] python=C:\Users\HP\Miniconda3\envs\pybullet310\python.exe
+[sweep] source=perception  seeds=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]  tools=['scalpel', 'hemostat', 'forceps']  close_scale=default(0.6)  total=60  timeout=300s  jobs=4
+[sweep] 日志输出目录: logs\repo_audit_20261129_004113\perception_sweep
+[1/60] seed=1   tool=scalpel   -> OK  attempts=1  35.4s
+[2/60] seed=2   tool=scalpel   -> OK  attempts=1  35.5s
+[3/60] seed=1   tool=forceps   -> OK  attempts=1  35.7s
+[4/60] seed=1   tool=hemostat  -> OK  attempts=1  35.9s
+[5/60] seed=3   tool=hemostat  -> OK  attempts=1  34.6s
+[6/60] seed=3   tool=scalpel   -> OK  attempts=1  34.9s
+[7/60] seed=2   tool=hemostat  -> OK  attempts=1  35.3s
+[8/60] seed=2   tool=forceps   -> OK  attempts=1  35.2s
+[9/60] seed=3   tool=forceps   -> OK  attempts=1  34.9s
+[10/60] seed=4   tool=forceps   -> OK  attempts=1  35.1s
+[11/60] seed=4   tool=hemostat  -> OK  attempts=1  40.1s
+[12/60] seed=4   tool=scalpel   -> OK  attempts=1  40.2s
+[13/60] seed=5   tool=scalpel   -> OK  attempts=1  35.9s
+[14/60] seed=5   tool=hemostat  -> OK  attempts=1  35.9s
+[15/60] seed=5   tool=forceps   -> OK  attempts=1  34.8s
+[16/60] seed=6   tool=scalpel   -> OK  attempts=1  35.4s
+[17/60] seed=6   tool=hemostat  -> OK  attempts=1  35.0s
+[18/60] seed=6   tool=forceps   -> OK  attempts=1  35.3s
+[19/60] seed=7   tool=scalpel   -> OK  attempts=1  35.4s
+[20/60] seed=7   tool=hemostat  -> OK  attempts=1  35.2s
+[21/60] seed=7   tool=forceps   -> OK  attempts=1  35.3s
+[22/60] seed=8   tool=scalpel   -> OK  attempts=1  36.1s
+[23/60] seed=8   tool=forceps   -> OK  attempts=1  35.2s
+[24/60] seed=8   tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  64.8s
+[25/60] seed=9   tool=scalpel   -> OK  attempts=1  35.0s
+[26/60] seed=9   tool=forceps   -> OK  attempts=1  40.3s
+[27/60] seed=9   tool=hemostat  -> FAIL(FAIL)  attempts=2  49.4s
+[28/60] seed=10  tool=scalpel   -> OK  attempts=1  35.7s
+[29/60] seed=10  tool=forceps   -> OK  attempts=1  34.6s
+[30/60] seed=11  tool=scalpel   -> OK  attempts=1  35.3s
+[31/60] seed=10  tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  70.4s
+[32/60] seed=11  tool=hemostat  -> OK  attempts=1  36.0s
+[33/60] seed=11  tool=forceps   -> OK  attempts=1  34.5s
+[34/60] seed=12  tool=scalpel   -> OK  attempts=1  34.0s
+[35/60] seed=12  tool=forceps   -> OK  attempts=1  34.9s
+[36/60] seed=13  tool=scalpel   -> OK  attempts=1  35.1s
+[37/60] seed=13  tool=hemostat  -> FAIL(FAIL)  attempts=2  48.5s
+[38/60] seed=13  tool=forceps   -> OK  attempts=1  35.2s
+[39/60] seed=12  tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  71.1s
+[40/60] seed=14  tool=scalpel   -> OK  attempts=1  35.3s
+[41/60] seed=15  tool=scalpel   -> OK  attempts=1  34.9s
+[42/60] seed=15  tool=hemostat  -> OK  attempts=1  34.2s
+[43/60] seed=14  tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  62.5s
+[44/60] seed=15  tool=forceps   -> OK  attempts=1  35.3s
+[45/60] seed=14  tool=forceps   -> FAIL(FAIL_SLIP)  attempts=2  70.8s
+[46/60] seed=16  tool=scalpel   -> OK  attempts=1  34.4s
+[47/60] seed=16  tool=hemostat  -> OK  attempts=1  34.4s
+[48/60] seed=17  tool=scalpel   -> OK  attempts=1  35.0s
+[49/60] seed=16  tool=forceps   -> OK  attempts=1  35.4s
+[50/60] seed=17  tool=forceps   -> OK  attempts=1  40.4s
+[51/60] seed=18  tool=scalpel   -> OK  attempts=1  35.5s
+[52/60] seed=18  tool=hemostat  -> OK  attempts=1  35.7s
+[53/60] seed=17  tool=hemostat  -> OK  attempts=2  72.7s
+[54/60] seed=18  tool=forceps   -> OK  attempts=1  34.8s
+[55/60] seed=19  tool=scalpel   -> OK  attempts=1  35.1s
+[56/60] seed=19  tool=forceps   -> OK  attempts=1  35.1s
+[57/60] seed=19  tool=hemostat  -> FAIL(FAIL)  attempts=2  48.5s
+[58/60] seed=20  tool=scalpel   -> OK  attempts=1  34.0s
+[59/60] seed=20  tool=hemostat  -> OK  attempts=1  34.8s
+[60/60] seed=20  tool=forceps   -> OK  attempts=1  34.1s
+
+seed    scalpel  hemostat  forceps  成功数     总数      成功率   
+----------------------------------------------------------
+1       OK       OK        OK       3       3       3/3 (100%)
+2       OK       OK        OK       3       3       3/3 (100%)
+3       OK       OK        OK       3       3       3/3 (100%)
+4       OK       OK        OK       3       3       3/3 (100%)
+5       OK       OK        OK       3       3       3/3 (100%)
+6       OK       OK        OK       3       3       3/3 (100%)
+7       OK       OK        OK       3       3       3/3 (100%)
+8       OK       FAIL_SLIP  OK       2       3       2/3 (67%)
+9       OK       FAIL      OK       2       3       2/3 (67%)
+10      OK       FAIL_SLIP  OK       2       3       2/3 (67%)
+11      OK       OK        OK       3       3       3/3 (100%)
+12      OK       FAIL_SLIP  OK       2       3       2/3 (67%)
+13      OK       FAIL      OK       2       3       2/3 (67%)
+14      OK       FAIL_SLIP  FAIL_SLIP  1       3       1/3 (33%)
+15      OK       OK        OK       3       3       3/3 (100%)
+16      OK       OK        OK       3       3       3/3 (100%)
+17      OK       OK        OK       3       3       3/3 (100%)
+18      OK       OK        OK       3       3       3/3 (100%)
+19      OK       FAIL      OK       2       3       2/3 (67%)
+20      OK       OK        OK       3       3       3/3 (100%)
+----------------------------------------------------------
+合计      20/20    13/20     19/20    52      60      52/60 (86.7%)
+
+失败标签分布：
+  FAIL_SLIP          5
+  FAIL               3
+
+[sweep] 完成：纯物理 52/60 (86.7%)  耗时 606.8s  汇总: logs\repo_audit_20261129_004113\perception_sweep\summary.json
+
+===== 回归对比（基线 logs\sweep_openblas_full\summary.json）=====
+纯物理成功率：基线 60/60 (100.0%)  本次 52/60 (86.7%)  差 -8
+  scalpel   基线 20/20 (100.0%)  ->  本次 20/20 (100.0%)
+  hemostat  基线 20/20 (100.0%)  ->  本次 13/20 (65.0%)
+  forceps   基线 20/20 (100.0%)  ->  本次 19/20 (95.0%)
+回退 8 项（基线 OK -> 本次失败）：
+  seed=8   tool=hemostat  PURE_PHYSICAL -> FAIL_SLIP
+  seed=9   tool=hemostat  PURE_PHYSICAL -> FAIL
+  seed=10  tool=hemostat  PURE_PHYSICAL -> FAIL_SLIP
+  seed=12  tool=hemostat  PURE_PHYSICAL -> FAIL_SLIP
+  seed=13  tool=hemostat  PURE_PHYSICAL -> FAIL
+  seed=14  tool=forceps   PURE_PHYSICAL -> FAIL_SLIP
+  seed=14  tool=hemostat  PURE_PHYSICAL -> FAIL_SLIP
+  seed=19  tool=hemostat  PURE_PHYSICAL -> FAIL
+
+[sweep][回归] 检测到 8 项回退，退出码 1

@@ -1,0 +1,1282 @@
+[
+  {
+    "tag": "base_raw",
+    "roi": "280,110,570,310",
+    "all_classes": true,
+    "fine": "metal",
+    "query": "scalpel.hemostat.forceps",
+    "per_frame": [
+      {
+        "scalpel": {
+          "score": 0.638,
+          "px": 1883
+        },
+        "hemostat": {
+          "score": 0.449,
+          "px": 11832
+        },
+        "forceps": {
+          "score": 0.174,
+          "px": 5544
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.6,
+          "px": 1876
+        },
+        "scalpel": {
+          "score": 0.154,
+          "px": 1841
+        },
+        "forceps": {
+          "score": 0.091,
+          "px": 2765
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.603,
+          "px": 1879
+        },
+        "scalpel": {
+          "score": 0.159,
+          "px": 1864
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.616,
+          "px": 1878
+        },
+        "scalpel": {
+          "score": 0.151,
+          "px": 1865
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.638,
+          0.154,
+          0.159,
+          0.151
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.276,
+        "rate@0.35": 0.25,
+        "rate@0.25": 0.25,
+        "rate@0.20": 0.25,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.449,
+          0.6,
+          0.603,
+          0.616
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.567,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.174,
+          0.091,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 2,
+        "mean_score": 0.133,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.25,
+        "rate@0.10": 0.25
+      }
+    }
+  },
+  {
+    "tag": "base_corr",
+    "roi": "280,110,570,310",
+    "all_classes": true,
+    "fine": "metal",
+    "query": "scalpel.hemostat.forceps",
+    "per_frame": [
+      {
+        "scalpel": {
+          "score": 0.638,
+          "px": 1884
+        },
+        "hemostat": {
+          "score": 0.452,
+          "px": 11832
+        },
+        "forceps": {
+          "score": 0.173,
+          "px": 5544
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.602,
+          "px": 1877
+        },
+        "scalpel": {
+          "score": 0.152,
+          "px": 1842
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.597,
+          "px": 1885
+        },
+        "scalpel": {
+          "score": 0.157,
+          "px": 1855
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.617,
+          "px": 1880
+        },
+        "scalpel": {
+          "score": 0.15,
+          "px": 1869
+        },
+        "forceps": {
+          "score": 0.08,
+          "px": 2792
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.638,
+          0.152,
+          0.157,
+          0.15
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.274,
+        "rate@0.35": 0.25,
+        "rate@0.25": 0.25,
+        "rate@0.20": 0.25,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.452,
+          0.602,
+          0.597,
+          0.617
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.567,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.173,
+          0.0,
+          0.0,
+          0.08
+        ],
+        "n_detected_raw": 2,
+        "mean_score": 0.127,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.25,
+        "rate@0.10": 0.25
+      }
+    }
+  },
+  {
+    "tag": "wide_roi_raw",
+    "roi": "0,80,640,320",
+    "all_classes": true,
+    "fine": "metal",
+    "query": "scalpel.hemostat.forceps",
+    "per_frame": [
+      {
+        "scalpel": {
+          "score": 0.687,
+          "px": 1882
+        },
+        "hemostat": {
+          "score": 0.333,
+          "px": 11591
+        },
+        "forceps": {
+          "score": 0.11,
+          "px": 1923
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.453,
+          "px": 1874
+        },
+        "scalpel": {
+          "score": 0.137,
+          "px": 1852
+        },
+        "forceps": {
+          "score": 0.126,
+          "px": 2765
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.452,
+          "px": 1880
+        },
+        "scalpel": {
+          "score": 0.189,
+          "px": 2905
+        },
+        "forceps": {
+          "score": 0.126,
+          "px": 2805
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.439,
+          "px": 1876
+        },
+        "forceps": {
+          "score": 0.414,
+          "px": 2767
+        },
+        "scalpel": {
+          "score": 0.186,
+          "px": 2864
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.687,
+          0.137,
+          0.189,
+          0.186
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.3,
+        "rate@0.35": 0.25,
+        "rate@0.25": 0.25,
+        "rate@0.20": 0.25,
+        "rate@0.15": 0.75,
+        "rate@0.10": 1.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.333,
+          0.453,
+          0.452,
+          0.439
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.419,
+        "rate@0.35": 0.75,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.11,
+          0.126,
+          0.126,
+          0.414
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.194,
+        "rate@0.35": 0.25,
+        "rate@0.25": 0.25,
+        "rate@0.20": 0.25,
+        "rate@0.15": 0.25,
+        "rate@0.10": 1.0
+      }
+    }
+  },
+  {
+    "tag": "wide_roi_corr",
+    "roi": "0,80,640,320",
+    "all_classes": true,
+    "fine": "metal",
+    "query": "scalpel.hemostat.forceps",
+    "per_frame": [
+      {
+        "scalpel": {
+          "score": 0.689,
+          "px": 1884
+        },
+        "hemostat": {
+          "score": 0.334,
+          "px": 11591
+        },
+        "forceps": {
+          "score": 0.106,
+          "px": 1931
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.455,
+          "px": 1876
+        },
+        "scalpel": {
+          "score": 0.14,
+          "px": 1851
+        },
+        "forceps": {
+          "score": 0.127,
+          "px": 2762
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.453,
+          "px": 1884
+        },
+        "scalpel": {
+          "score": 0.186,
+          "px": 2912
+        },
+        "forceps": {
+          "score": 0.129,
+          "px": 2823
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.439,
+          "px": 1879
+        },
+        "forceps": {
+          "score": 0.42,
+          "px": 2790
+        },
+        "scalpel": {
+          "score": 0.178,
+          "px": 2882
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.689,
+          0.14,
+          0.186,
+          0.178
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.298,
+        "rate@0.35": 0.25,
+        "rate@0.25": 0.25,
+        "rate@0.20": 0.25,
+        "rate@0.15": 0.75,
+        "rate@0.10": 1.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.334,
+          0.455,
+          0.453,
+          0.439
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.42,
+        "rate@0.35": 0.75,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.106,
+          0.127,
+          0.129,
+          0.42
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.196,
+        "rate@0.35": 0.25,
+        "rate@0.25": 0.25,
+        "rate@0.20": 0.25,
+        "rate@0.15": 0.25,
+        "rate@0.10": 1.0
+      }
+    }
+  },
+  {
+    "tag": "box_mask_raw",
+    "roi": "280,110,570,310",
+    "all_classes": true,
+    "fine": "box",
+    "query": "scalpel.hemostat.forceps",
+    "per_frame": [
+      {
+        "scalpel": {
+          "score": 0.638,
+          "px": 2227
+        },
+        "hemostat": {
+          "score": 0.449,
+          "px": 10416
+        },
+        "forceps": {
+          "score": 0.174,
+          "px": 4374
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.6,
+          "px": 2227
+        },
+        "scalpel": {
+          "score": 0.154,
+          "px": 1944
+        },
+        "forceps": {
+          "score": 0.091,
+          "px": 25254
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.603,
+          "px": 2227
+        },
+        "scalpel": {
+          "score": 0.159,
+          "px": 1932
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.616,
+          "px": 2227
+        },
+        "scalpel": {
+          "score": 0.151,
+          "px": 1932
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.638,
+          0.154,
+          0.159,
+          0.151
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.276,
+        "rate@0.35": 0.25,
+        "rate@0.25": 0.25,
+        "rate@0.20": 0.25,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.449,
+          0.6,
+          0.603,
+          0.616
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.567,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.174,
+          0.091,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 2,
+        "mean_score": 0.133,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.25,
+        "rate@0.10": 0.25
+      }
+    }
+  },
+  {
+    "tag": "box_mask_corr",
+    "roi": "280,110,570,310",
+    "all_classes": true,
+    "fine": "box",
+    "query": "scalpel.hemostat.forceps",
+    "per_frame": [
+      {
+        "scalpel": {
+          "score": 0.638,
+          "px": 2358
+        },
+        "hemostat": {
+          "score": 0.452,
+          "px": 10416
+        },
+        "forceps": {
+          "score": 0.173,
+          "px": 4374
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.602,
+          "px": 2227
+        },
+        "scalpel": {
+          "score": 0.152,
+          "px": 1944
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.597,
+          "px": 2227
+        },
+        "scalpel": {
+          "score": 0.157,
+          "px": 1932
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.617,
+          "px": 2227
+        },
+        "scalpel": {
+          "score": 0.15,
+          "px": 1932
+        },
+        "forceps": {
+          "score": 0.08,
+          "px": 25254
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.638,
+          0.152,
+          0.157,
+          0.15
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.274,
+        "rate@0.35": 0.25,
+        "rate@0.25": 0.25,
+        "rate@0.20": 0.25,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.452,
+          0.602,
+          0.597,
+          0.617
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.567,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.173,
+          0.0,
+          0.0,
+          0.08
+        ],
+        "n_detected_raw": 2,
+        "mean_score": 0.127,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.25,
+        "rate@0.10": 0.25
+      }
+    }
+  },
+  {
+    "tag": "no_allc_raw",
+    "roi": "280,110,570,310",
+    "all_classes": false,
+    "fine": "metal",
+    "query": "scalpel.hemostat.forceps",
+    "per_frame": [
+      {
+        "hemostat": {
+          "score": 0.502,
+          "px": 11696
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.487,
+          "px": 2789
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.486,
+          "px": 2809
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.442,
+          "px": 2801
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.502,
+          0.487,
+          0.486,
+          0.442
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.479,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      }
+    }
+  },
+  {
+    "tag": "no_allc_corr",
+    "roi": "280,110,570,310",
+    "all_classes": false,
+    "fine": "metal",
+    "query": "scalpel.hemostat.forceps",
+    "per_frame": [
+      {
+        "hemostat": {
+          "score": 0.502,
+          "px": 11696
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.486,
+          "px": 2784
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.486,
+          "px": 2817
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.448,
+          "px": 2803
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.502,
+          0.486,
+          0.486,
+          0.448
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.48,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      }
+    }
+  },
+  {
+    "tag": "q_scalpel_raw",
+    "roi": "280,110,570,310",
+    "all_classes": false,
+    "fine": "metal",
+    "query": "scalpel",
+    "per_frame": [
+      {
+        "scalpel": {
+          "score": 0.558,
+          "px": 1883
+        }
+      },
+      {
+        "scalpel": {
+          "score": 0.437,
+          "px": 2845
+        }
+      },
+      {
+        "scalpel": {
+          "score": 0.451,
+          "px": 2882
+        }
+      },
+      {
+        "scalpel": {
+          "score": 0.433,
+          "px": 2867
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.558,
+          0.437,
+          0.451,
+          0.433
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.47,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      }
+    }
+  },
+  {
+    "tag": "q_scalpel_corr",
+    "roi": "280,110,570,310",
+    "all_classes": false,
+    "fine": "metal",
+    "query": "scalpel",
+    "per_frame": [
+      {
+        "scalpel": {
+          "score": 0.561,
+          "px": 1888
+        }
+      },
+      {
+        "scalpel": {
+          "score": 0.434,
+          "px": 2846
+        }
+      },
+      {
+        "scalpel": {
+          "score": 0.453,
+          "px": 2886
+        }
+      },
+      {
+        "scalpel": {
+          "score": 0.43,
+          "px": 2877
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.561,
+          0.434,
+          0.453,
+          0.43
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.47,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      }
+    }
+  },
+  {
+    "tag": "q_hemostat_raw",
+    "roi": "280,110,570,310",
+    "all_classes": false,
+    "fine": "metal",
+    "query": "hemostat",
+    "per_frame": [
+      {
+        "hemostat": {
+          "score": 0.502,
+          "px": 11696
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.487,
+          "px": 2789
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.486,
+          "px": 2809
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.442,
+          "px": 2801
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.502,
+          0.487,
+          0.486,
+          0.442
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.479,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      }
+    }
+  },
+  {
+    "tag": "q_hemostat_corr",
+    "roi": "280,110,570,310",
+    "all_classes": false,
+    "fine": "metal",
+    "query": "hemostat",
+    "per_frame": [
+      {
+        "hemostat": {
+          "score": 0.502,
+          "px": 11696
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.486,
+          "px": 2784
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.486,
+          "px": 2817
+        }
+      },
+      {
+        "hemostat": {
+          "score": 0.448,
+          "px": 2803
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.502,
+          0.486,
+          0.486,
+          0.448
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.48,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      }
+    }
+  },
+  {
+    "tag": "q_forceps_raw",
+    "roi": "280,110,570,310",
+    "all_classes": false,
+    "fine": "metal",
+    "query": "forceps",
+    "per_frame": [
+      {
+        "forceps": {
+          "score": 0.638,
+          "px": 1883
+        }
+      },
+      {
+        "forceps": {
+          "score": 0.587,
+          "px": 2849
+        }
+      },
+      {
+        "forceps": {
+          "score": 0.587,
+          "px": 2882
+        }
+      },
+      {
+        "forceps": {
+          "score": 0.589,
+          "px": 2893
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.638,
+          0.587,
+          0.587,
+          0.589
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.6,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      }
+    }
+  },
+  {
+    "tag": "q_forceps_corr",
+    "roi": "280,110,570,310",
+    "all_classes": false,
+    "fine": "metal",
+    "query": "forceps",
+    "per_frame": [
+      {
+        "forceps": {
+          "score": 0.637,
+          "px": 1888
+        }
+      },
+      {
+        "forceps": {
+          "score": 0.581,
+          "px": 2857
+        }
+      },
+      {
+        "forceps": {
+          "score": 0.582,
+          "px": 2886
+        }
+      },
+      {
+        "forceps": {
+          "score": 0.584,
+          "px": 2905
+        }
+      }
+    ],
+    "summary": {
+      "scalpel": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "hemostat": {
+        "raw_scores": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "n_detected_raw": 0,
+        "mean_score": 0.0,
+        "rate@0.35": 0.0,
+        "rate@0.25": 0.0,
+        "rate@0.20": 0.0,
+        "rate@0.15": 0.0,
+        "rate@0.10": 0.0
+      },
+      "forceps": {
+        "raw_scores": [
+          0.637,
+          0.581,
+          0.582,
+          0.584
+        ],
+        "n_detected_raw": 4,
+        "mean_score": 0.596,
+        "rate@0.35": 1.0,
+        "rate@0.25": 1.0,
+        "rate@0.20": 1.0,
+        "rate@0.15": 1.0,
+        "rate@0.10": 1.0
+      }
+    }
+  }
+]

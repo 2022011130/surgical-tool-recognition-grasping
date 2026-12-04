@@ -1,0 +1,25 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    7
+  ],
+  "tools": [
+    "scalpel"
+  ],
+  "total": 1,
+  "pure_physical": 1,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 32.9,
+  "rows": [
+    {
+      "seed": 7,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.9,
+      "log": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\sweep_perception_20261126_182403\\s07_scalpel.log"
+    }
+  ]
+}

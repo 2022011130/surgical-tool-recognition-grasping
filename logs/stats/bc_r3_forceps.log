@@ -1,0 +1,26 @@
+[forceps seed=0] rule=FAIL bc=OK
+[forceps seed=1] rule=FAIL bc=FAIL
+[forceps seed=2] rule=FAIL bc=OK
+[forceps seed=3] rule=FAIL bc=OK
+[forceps seed=4] rule=FAIL bc=OK
+[forceps seed=5] rule=FAIL bc=OK
+[forceps seed=6] rule=FAIL bc=OK
+[forceps seed=7] rule=FAIL bc=OK
+[forceps seed=8] rule=FAIL bc=OK
+[forceps seed=9] rule=FAIL bc=OK
+[forceps seed=10] rule=FAIL bc=OK
+[forceps seed=11] rule=FAIL bc=OK
+[forceps seed=12] rule=FAIL bc=OK
+[forceps seed=13] rule=FAIL bc=OK
+[forceps seed=14] rule=FAIL bc=OK
+[forceps seed=15] rule=FAIL bc=OK
+[forceps seed=16] rule=FAIL bc=OK
+[forceps seed=17] rule=FAIL bc=OK
+[forceps seed=18] rule=FAIL bc=OK
+[forceps seed=19] rule=FAIL bc=OK
+
+============================================================
+BC 策略成功率 : 19/20 (95%)
+BC 平均抬升   : 102mm（仅统计成功幕）
+============================================================
+[json] 逐 seed 结果已写入 logs/stats/bc_r3_forceps.json

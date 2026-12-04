@@ -1,0 +1,31 @@
+b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+ee_link
+  [工具生成] 在桌面上随机摆放三个手术工具...
+  [生成] 手术刀 位置=(0.626,0.384) 角度=20° 托架高=20mm
+  [生成] 止血钳 位置=(0.450,0.419) 角度=191° 托架高=20mm
+  [生成] 镊子 位置=(0.410,0.650) 角度=95° 托架高=20mm
+  [视觉] RGB-D 识别（图像分割 + 深度反投影 + PCA）：
+    手术刀: pos=(0.655,0.397,0.175) yaw=19° 长度=151mm 宽度=10.3mm 像素=458  | 评估: 位置误差=4.9mm 朝向误差=0.2°
+    止血钳: pos=(0.484,0.424,0.176) yaw=9° 长度=118mm 宽度=29.6mm 像素=374  | 评估: 位置误差=54.3mm 朝向误差=1.9°
+    镊子: pos=(0.405,0.718,0.172) yaw=-85° 长度=149mm 宽度=11.1mm 像素=413  | 评估: 位置误差=2.7mm 朝向误差=0.2°
+  [限位] 抓取点距端部过近，沿长轴回移 26mm
+  [标定] 该处物理质量偏低，沿长轴重选 +52mm
+  [网络] 抓取点像素=(280,282) 质量=0.69 yaw=10° 宽度(网络)=9.8mm
+  [策略] BC 闭环，目标=止血钳 抓取点=(0.446,0.416,0.172)
+  [策略] 混合模式：规则接近 → 策略接管抓取相位
+  [策略] 接近完成，预张开=26.5mm，最终开度=3.3mm，策略接管
+  [策略] 步 0/1800  z=0.173  grip=0.026  |dq|max=0.058  ee_dist=378mm  close_p=0.00
+  [策略] 夹爪闭合触发 p=0.85 z=0.323 |ee-tgt|=151mm
+  [策略] 步 200/1800  z=0.173  grip=0.018  |dq|max=0.000  ee_dist=151mm  close_p=0.85
+  [策略] 步 400/1800  z=0.173  grip=0.009  |dq|max=0.000  ee_dist=151mm  close_p=0.85
+  [策略] 步 600/1800  z=0.175  grip=0.006  |dq|max=0.000  ee_dist=151mm  close_p=0.85
+  [策略] 步 800/1800  z=0.176  grip=0.003  |dq|max=0.000  ee_dist=151mm  close_p=0.85
+  [策略] 闭合完成，策略接管抬升
+    [闭合后] pad=(0.446,0.417,0.178) tool=(0.431,0.416,0.176) dxy=15mm dz=+2mm gap=14.9mm 接触=(1, 0, 75.145913711305, 0.0)
+  [策略] 步 1000/1800  z=0.178  grip=0.003  |dq|max=0.001  ee_dist=153mm  close_p=1.00  eul=[0.0, 90.0, -169.8]
+  [策略] 步 1200/1800  z=0.185  grip=0.003  |dq|max=0.001  ee_dist=161mm  close_p=1.00  eul=[0.0, 90.0, -169.8]
+  [策略] 步 1400/1800  z=0.191  grip=0.003  |dq|max=0.001  ee_dist=167mm  close_p=1.00  eul=[0.0, 90.0, -169.8]
+  [策略] 步 1600/1800  z=0.200  grip=0.003  |dq|max=0.003  ee_dist=176mm  close_p=1.00  eul=[0.0, 90.0, -169.8]
+  [策略] 抬升保持后 z=0.278（基线 0.173） 力闭合=True 接触=(1, 1, 9.05643275484323, 9.14779793569405) grip=0.003
+  [策略验收] SUCCESS  lift=105mm 力闭合=True target=hemostat

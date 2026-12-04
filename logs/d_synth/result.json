@@ -1,0 +1,61 @@
+{
+  "camera_config": {
+    "source": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\config\\camera.json",
+    "eye": [
+      0.72,
+      0.5,
+      1.1
+    ],
+    "target": [
+      0.5,
+      0.5,
+      0.15
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "fov_y": 55.0,
+    "width": 640,
+    "height": 480,
+    "near": 0.05,
+    "far": 3.0,
+    "fx": 605.35,
+    "fy": 604.22,
+    "cx": 320.76,
+    "cy": 248.4,
+    "k1": 0.0,
+    "k2": 0.0,
+    "extrinsics_source": "camera.json",
+    "rotation": [
+      [
+        0.9742180720067696,
+        0.0,
+        -0.22560839562262028
+      ],
+      [
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        -0.22560839562262028,
+        0.0,
+        -0.9742180720067696
+      ]
+    ],
+    "translation": [
+      0.72,
+      0.5,
+      1.1
+    ]
+  },
+  "inputs": {
+    "rgb": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\d_synth\\rgb.png",
+    "depth": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\logs\\d_synth\\depth.npy",
+    "depth_scale": 0.001
+  },
+  "seg_source": "color",
+  "tools": []
+}

@@ -1,0 +1,22 @@
+{
+  "camera_serial": "263322070776",
+  "seg_source": "net",
+  "n_frames": 5,
+  "tools": {
+    "scalpel": {
+      "detected": false,
+      "n": 0,
+      "frames": []
+    },
+    "hemostat": {
+      "detected": false,
+      "n": 0,
+      "frames": []
+    },
+    "forceps": {
+      "detected": false,
+      "n": 0,
+      "frames": []
+    }
+  }
+}

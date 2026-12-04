@@ -1,0 +1,101 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    1,
+    7,
+    10
+  ],
+  "tools": [
+    "scalpel",
+    "hemostat",
+    "forceps"
+  ],
+  "total": 9,
+  "pure_physical": 9,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 297.1,
+  "rows": [
+    {
+      "seed": 1,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.5,
+      "log": "logs\\regression_newcode\\s01_scalpel.log"
+    },
+    {
+      "seed": 1,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.3,
+      "log": "logs\\regression_newcode\\s01_hemostat.log"
+    },
+    {
+      "seed": 1,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.1,
+      "log": "logs\\regression_newcode\\s01_forceps.log"
+    },
+    {
+      "seed": 7,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.1,
+      "log": "logs\\regression_newcode\\s07_scalpel.log"
+    },
+    {
+      "seed": 7,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\regression_newcode\\s07_hemostat.log"
+    },
+    {
+      "seed": 7,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.0,
+      "log": "logs\\regression_newcode\\s07_forceps.log"
+    },
+    {
+      "seed": 10,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.3,
+      "log": "logs\\regression_newcode\\s10_scalpel.log"
+    },
+    {
+      "seed": 10,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 33.3,
+      "log": "logs\\regression_newcode\\s10_hemostat.log"
+    },
+    {
+      "seed": 10,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 32.9,
+      "log": "logs\\regression_newcode\\s10_forceps.log"
+    }
+  ]
+}

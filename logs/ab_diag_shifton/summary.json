@@ -1,0 +1,45 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    3,
+    8,
+    17
+  ],
+  "tools": [
+    "hemostat"
+  ],
+  "total": 3,
+  "pure_physical": 0,
+  "pure_physical_rate": 0.0,
+  "elapsed_sec": 261.6,
+  "rows": [
+    {
+      "seed": 3,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 87.6,
+      "log": "logs\\ab_diag_shifton\\s03_hemostat.log"
+    },
+    {
+      "seed": 8,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 87.1,
+      "log": "logs\\ab_diag_shifton\\s08_hemostat.log"
+    },
+    {
+      "seed": 17,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 86.9,
+      "log": "logs\\ab_diag_shifton\\s17_hemostat.log"
+    }
+  ]
+}

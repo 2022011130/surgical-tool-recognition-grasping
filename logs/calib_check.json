@@ -1,0 +1,28 @@
+{
+  "config": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\config\\calibration.json",
+  "thresholds": {
+    "camera_rmse_px": 3.0,
+    "camera_max_px": 8.0,
+    "table_rms_mm": 2.0,
+    "table_tilt_deg": 2.0,
+    "table_inlier_ratio": 0.8,
+    "base_rms_mm": 2.0,
+    "base_max_mm": 5.0
+  },
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "metrics": {
+    "status": "done",
+    "camera_fx": 605.35,
+    "camera_fy": 604.22,
+    "camera_rmse_px": 0.18897955055927013,
+    "camera_max_px": 0.69217842892513,
+    "table_height": 0.0,
+    "table_rms_mm": 0.0,
+    "table_tilt_deg": 0.0,
+    "table_inlier_ratio": 1.0,
+    "base_rms_mm": 0.4907403633981722,
+    "base_max_mm": 0.7061040645542559
+  }
+}

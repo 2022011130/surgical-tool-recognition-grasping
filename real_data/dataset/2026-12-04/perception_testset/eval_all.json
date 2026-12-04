@@ -1,0 +1,241 @@
+{
+  "testset": "real_data/dataset/2026-12-04/perception_testset",
+  "meta": {
+    "camera_serial": "263322070776",
+    "gain_bgr": [
+      0.9820038554135917,
+      0.9483354481486761,
+      1.0793165748417042
+    ],
+    "n_frames": 20,
+    "ts": 1796317819.2571359
+  },
+  "n_frames": 20,
+  "variants": {
+    "net_raw": {
+      "elapsed_s": 4.0,
+      "summary": {
+        "scalpel": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        },
+        "hemostat": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        },
+        "forceps": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        }
+      },
+      "raw": {
+        "scalpel": [],
+        "hemostat": [],
+        "forceps": []
+      }
+    },
+    "net_corr": {
+      "elapsed_s": 1.6,
+      "summary": {
+        "scalpel": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        },
+        "hemostat": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        },
+        "forceps": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        }
+      },
+      "raw": {
+        "scalpel": [],
+        "hemostat": [],
+        "forceps": []
+      }
+    },
+    "ov_raw": {
+      "elapsed_s": 134.9,
+      "summary": {
+        "scalpel": {
+          "n_detections": 1,
+          "n_with_pose": 1,
+          "detection_rate": 0.05,
+          "pose_rate": 0.05,
+          "score_mean": 0.4003375768661499,
+          "score_std": 0.0,
+          "score_min": 0.4003375768661499,
+          "score_max": 0.4003375768661499,
+          "pos_mean_m": [
+            0.18558674487548704,
+            -0.2746891710372368,
+            0.025881744615265267
+          ],
+          "pos_std_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "pos_range_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "pixels_mean": 861.0,
+          "fail_tags": {
+            "FAIL_LENGTH_ABNORMAL": 1
+          }
+        },
+        "hemostat": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        },
+        "forceps": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        }
+      },
+      "raw": {
+        "scalpel": [
+          {
+            "frame": 5,
+            "score": 0.4003375768661499,
+            "pos": [
+              0.18558674487548704,
+              -0.2746891710372368,
+              0.025881744615265267
+            ],
+            "yaw_deg": -6.100295664209222,
+            "pixels": 861,
+            "fail_tag": "FAIL_LENGTH_ABNORMAL",
+            "length_mm": 54.17450763605762
+          }
+        ],
+        "hemostat": [],
+        "forceps": []
+      }
+    },
+    "ov_corr": {
+      "elapsed_s": 130.0,
+      "summary": {
+        "scalpel": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        },
+        "hemostat": {
+          "n_detections": 4,
+          "n_with_pose": 4,
+          "detection_rate": 0.2,
+          "pose_rate": 0.2,
+          "score_mean": 0.3677562177181244,
+          "score_std": 0.0047242627672542635,
+          "score_min": 0.3609364628791809,
+          "score_max": 0.37303993105888367,
+          "pos_mean_m": [
+            0.29835773739707094,
+            -0.30609159360335514,
+            0.1388511694616651
+          ],
+          "pos_std_mm": [
+            0.6760375311687907,
+            0.09385190704202974,
+            0.6348183725662595
+          ],
+          "pos_range_mm": [
+            1.7166882794192873,
+            0.23251782036215474,
+            1.6705687997662366
+          ],
+          "pixels_mean": 7992.0,
+          "fail_tags": {
+            "FAIL_LENGTH_ABNORMAL": 1
+          }
+        },
+        "forceps": {
+          "n_detections": 0,
+          "n_with_pose": 0,
+          "detection_rate": 0.0,
+          "pose_rate": 0.0
+        }
+      },
+      "raw": {
+        "scalpel": [],
+        "hemostat": [
+          {
+            "frame": 5,
+            "score": 0.37113845348358154,
+            "pos": [
+              0.298684452471347,
+              -0.3062419726689314,
+              0.13964338288156553
+            ],
+            "yaw_deg": -36.33911118562028,
+            "pixels": 8012,
+            "fail_tag": null,
+            "length_mm": 120.45929105808939
+          },
+          {
+            "frame": 6,
+            "score": 0.36591002345085144,
+            "pos": [
+              0.2992952695726927,
+              -0.30600945484856923,
+              0.1379728140817993
+            ],
+            "yaw_deg": -35.13576861256083,
+            "pixels": 7985,
+            "fail_tag": null,
+            "length_mm": 118.824179886355
+          },
+          {
+            "frame": 10,
+            "score": 0.37303993105888367,
+            "pos": [
+              0.2975785812932734,
+              -0.3060995668762591,
+              0.1392176264106908
+            ],
+            "yaw_deg": -36.07756311592231,
+            "pixels": 7961,
+            "fail_tag": null,
+            "length_mm": 106.82310113144148
+          },
+          {
+            "frame": 12,
+            "score": 0.3609364628791809,
+            "pos": [
+              0.2978726462509706,
+              -0.3060153800196608,
+              0.1385708544726047
+            ],
+            "yaw_deg": -35.754285283535935,
+            "pixels": 8010,
+            "fail_tag": "FAIL_LENGTH_ABNORMAL",
+            "length_mm": 102.69455369002672
+          }
+        ],
+        "forceps": []
+      }
+    }
+  }
+}

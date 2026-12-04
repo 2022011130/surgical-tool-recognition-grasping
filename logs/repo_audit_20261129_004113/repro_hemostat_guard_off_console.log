@@ -1,0 +1,28 @@
+[sweep] python=C:\Users\HP\Miniconda3\envs\pybullet310\python.exe
+[sweep] source=perception  seeds=[8, 9, 10, 12, 13, 14, 19]  tools=['hemostat']  close_scale=default(0.6)  total=7  timeout=300s  jobs=4
+[sweep] 日志输出目录: logs\repo_audit_20261129_004113\repro_hemostat_guard_off
+[1/7] seed=10  tool=hemostat  -> OK  attempts=1  31.8s
+[2/7] seed=9   tool=hemostat  -> OK  attempts=1  32.2s
+[3/7] seed=8   tool=hemostat  -> OK  attempts=1  32.5s
+[4/7] seed=12  tool=hemostat  -> FAIL(FAIL_NO_CONTACT)  attempts=2  62.2s
+[5/7] seed=19  tool=hemostat  -> OK  attempts=1  32.3s
+[6/7] seed=14  tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  51.7s
+[7/7] seed=13  tool=hemostat  -> FAIL(FAIL_SLIP)  attempts=2  61.1s
+
+seed    hemostat  成功数     总数      成功率   
+----------------------------------------
+8       OK        1       1       1/1 (100%)
+9       OK        1       1       1/1 (100%)
+10      OK        1       1       1/1 (100%)
+12      FAIL_NO_CONTACT  0       1       0/1 (0%)
+13      FAIL_SLIP  0       1       0/1 (0%)
+14      FAIL_SLIP  0       1       0/1 (0%)
+19      OK        1       1       1/1 (100%)
+----------------------------------------
+合计      4/7       4       7       4/7 (57.1%)
+
+失败标签分布：
+  FAIL_SLIP          2
+  FAIL_NO_CONTACT    1
+
+[sweep] 完成：纯物理 4/7 (57.1%)  耗时 92.9s  汇总: logs\repo_audit_20261129_004113\repro_hemostat_guard_off\summary.json

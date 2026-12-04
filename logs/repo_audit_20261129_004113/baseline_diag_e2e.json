@@ -1,0 +1,31 @@
+{
+  "pure_only": true,
+  "total": 3,
+  "pass_rate": 1.0,
+  "counts": {
+    "PURE_PHYSICAL": 3,
+    "CONSTRAINT_RESCUE": 0,
+    "FAIL_SLIP": 0,
+    "FAIL_NO_LIFT": 0,
+    "FAIL_NO_CONTACT": 0,
+    "FAIL_VISION": 0,
+    "FAIL_IK": 0,
+    "FAIL_SAFETY": 0,
+    "FAIL_PHYSICAL": 0
+  },
+  "anomalies": 0,
+  "rows": [
+    {
+      "tool": "scalpel",
+      "label": "PURE_PHYSICAL"
+    },
+    {
+      "tool": "hemostat",
+      "label": "PURE_PHYSICAL"
+    },
+    {
+      "tool": "forceps",
+      "label": "PURE_PHYSICAL"
+    }
+  ]
+}

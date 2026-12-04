@@ -1,0 +1,6 @@
+3.10.22 | packaged by conda-forge | (main, Oct  6 2026, 22:57:13) [MSC v.1944 64 bit (AMD64)]
+Windows-10-10.0.26200-SP0
+numpy=2.2.6
+torch=2.14.1+cpu
+cv2=5.0.0
+python-can=4.6.1

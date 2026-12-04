@@ -1,0 +1,45 @@
+{
+  "source": "perception",
+  "close_scale": "0.5",
+  "seeds": [
+    17
+  ],
+  "tools": [
+    "scalpel",
+    "hemostat",
+    "forceps"
+  ],
+  "total": 3,
+  "pure_physical": 3,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 141.5,
+  "rows": [
+    {
+      "seed": 17,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 2,
+      "ok": true,
+      "secs": 72.1,
+      "log": "logs\\s17_fixA_cs05\\s17_scalpel.log"
+    },
+    {
+      "seed": 17,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.5,
+      "log": "logs\\s17_fixA_cs05\\s17_hemostat.log"
+    },
+    {
+      "seed": 17,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 37.9,
+      "log": "logs\\s17_fixA_cs05\\s17_forceps.log"
+    }
+  ]
+}

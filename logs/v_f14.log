@@ -1,0 +1,30 @@
+b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+ee_link
+  [工具生成] 在桌面上随机摆放三个手术工具...
+  [生成] 手术刀 位置=(0.505,0.598) 角度=313° 托架高=20mm
+  [生成] 止血钳 位置=(0.323,0.432) 角度=345° 托架高=20mm
+  [生成] 镊子 位置=(0.505,0.435) 角度=194° 托架高=20mm
+    [感知] forceps 感知长度偏短 94mm (阈值 101mm)，疑似掩码截断 → 标 FAIL_LENGTH_ABNORMAL
+  [视觉] RGB-D 识别（图像分割 + 深度反投影 + PCA）：
+    手术刀: pos=(0.525,0.580,0.175) yaw=-47° 长度=149mm 宽度=10.2mm 像素=419  | 评估: 位置误差=1.7mm 朝向误差=0.0°
+    止血钳: pos=(0.295,0.439,0.176) yaw=-14° 长度=119mm 宽度=28.5mm 像素=356  | 评估: 位置误差=49.1mm 朝向误差=1.2°
+    [感知补正] 镊子 感知长度偏短（疑似掩码截断），抓取点将沿长轴补正（仿真由 ALONG_AXIS_GUARD 拉回中线）
+    镊子: pos=(0.467,0.427,0.172) yaw=13° 长度=94mm 宽度=11.1mm 像素=261  | 评估: 位置误差=31.4mm 朝向误差=1.1°
+  [网络] 抓取点像素=(309,273) 质量=0.97 yaw=18° 宽度(网络)=8.7mm
+  [策略] 目标沿轴补正 +47.1mm → 拉回器械中线
+  [策略] BC 闭环，目标=镊子 抓取点=(0.437,0.417,0.170)
+  [策略] 混合模式：规则接近 → 策略接管抓取相位
+  [策略] 接近完成，预张开=29.5mm，最终开度=5.1mm，策略接管
+  [策略] 步 0/1800  z=0.170  grip=0.029  |dq|max=0.129  ee_dist=382mm  close_p=0.00
+  [策略] 夹爪闭合触发 p=1.00 z=0.316 |ee-tgt|=145mm
+  [策略] 步 200/1800  z=0.169  grip=0.019  |dq|max=0.000  ee_dist=145mm  close_p=1.00
+  [策略] 步 400/1800  z=0.169  grip=0.011  |dq|max=0.000  ee_dist=145mm  close_p=1.00
+  [策略] 步 600/1800  z=0.173  grip=0.007  |dq|max=0.000  ee_dist=145mm  close_p=1.00
+  [策略] 步 800/1800  z=0.172  grip=0.005  |dq|max=0.003  ee_dist=145mm  close_p=1.00
+  [策略] 闭合完成，策略接管抬升
+    [闭合后] pad=(0.437,0.420,0.170) tool=(0.437,0.423,0.173) dxy=3mm dz=-3mm gap=18.8mm 接触=(5, 0, 74.33772443374129, 0.0)
+  [策略] 步 1000/1800  z=0.187  grip=0.005  |dq|max=0.003  ee_dist=162mm  close_p=1.00  eul=[0.0, 90.0, -162.1]
+  [策略] 步 1200/1800  z=0.205  grip=0.005  |dq|max=0.004  ee_dist=181mm  close_p=1.00  eul=[0.0, 90.0, -162.1]
+  [策略] 抬升保持后 z=0.277（基线 0.170） 力闭合=True 接触=(1, 1, 7.866125461897737, 8.02958097811944) grip=0.005
+  [策略验收] SUCCESS  lift=108mm 力闭合=True target=forceps

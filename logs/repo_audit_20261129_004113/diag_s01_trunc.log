@@ -1,0 +1,24 @@
+pybullet build time: Oct 21 2025 12:15:52
+b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+ee_link
+  [工具生成] 在桌面上随机摆放三个手术工具...
+  [生成] 手术刀 位置=(0.470,0.579) 角度=0° 托架高=20mm
+  [生成] 止血钳 位置=(0.429,0.373) 角度=33° 托架高=20mm
+  [生成] 镊子 位置=(0.561,0.470) 角度=201° 托架高=20mm
+    [感知] forceps 感知长度偏短 105mm (阈值 113mm)，疑似掩码截断 → 标 FAIL_LENGTH_ABNORMAL
+  [视觉] RGB-D 识别（图像分割 + 深度反投影 + PCA）：
+    手术刀: pos=(0.495,0.581,0.175) yaw=-0° 长度=159mm 宽度=9.6mm 像素=420  | 评估: 位置误差=2.8mm 朝向误差=0.1°
+    止血钳: pos=(0.402,0.358,0.176) yaw=33° 长度=117mm 宽度=29.1mm 像素=361  | 评估: 位置误差=51.1mm 朝向误差=0.2°
+    [感知补正] 镊子 感知长度偏短（疑似掩码截断），抓取点将沿长轴补正（仿真由 ALONG_AXIS_GUARD 拉回中线）
+    镊子: pos=(0.516,0.455,0.172) yaw=20° 长度=105mm 宽度=10.8mm 像素=285  | 评估: 位置误差=22.0mm 朝向误差=0.8°
+Traceback (most recent call last):
+  File "D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\demo_grasp.py", line 3471, in <module>
+    main()
+  File "D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\demo_grasp.py", line 2378, in main
+    _run_policy_rollout(robot, tools, init_pose)
+  File "D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\demo_grasp.py", line 1778, in _run_policy_rollout
+    gp = predict_grasp_params(tool_id, target, source=GRASP_SOURCE,
+  File "D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\demo_grasp.py", line 1304, in predict_grasp_params
+    _tc = get_tool_center(tools[tool_type], tool_type) if tool_type in tools else None
+NameError: name 'tools' is not defined. Did you mean: 'bool'?

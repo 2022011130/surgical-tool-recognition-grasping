@@ -1,0 +1,25 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    13
+  ],
+  "tools": [
+    "hemostat"
+  ],
+  "total": 1,
+  "pure_physical": 0,
+  "pure_physical_rate": 0.0,
+  "elapsed_sec": 84.6,
+  "rows": [
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "tag": "FAIL_SLIP",
+      "attempts": 2,
+      "ok": false,
+      "secs": 84.6,
+      "log": "logs\\fix_seed13_hemostat\\s13_hemostat.log"
+    }
+  ]
+}

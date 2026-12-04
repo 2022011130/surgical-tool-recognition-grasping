@@ -1,0 +1,15 @@
+[sweep] python=C:\Users\HP\Miniconda3\envs\pybullet310\python.exe
+[sweep] source=perception  seeds=[14]  tools=['forceps']  close_scale=default(0.6)  total=1  timeout=300s  jobs=1
+[sweep] 日志输出目录: logs\repo_audit_20261129_004113\repro_s14_forceps_guard_off
+[1/1] seed=14  tool=forceps   -> FAIL(FAIL_SLIP)  attempts=2  50.3s
+
+seed    forceps  成功数     总数      成功率   
+---------------------------------------
+14      FAIL_SLIP  0       1       0/1 (0%)
+---------------------------------------
+合计      0/1      0       1       0/1 (0.0%)
+
+失败标签分布：
+  FAIL_SLIP          1
+
+[sweep] 完成：纯物理 0/1 (0.0%)  耗时 50.3s  汇总: logs\repo_audit_20261129_004113\repro_s14_forceps_guard_off\summary.json

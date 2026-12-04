@@ -1,0 +1,7 @@
+b3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+No inertial data for link, using mass=1, localinertiadiagonal = 1,1,1, identity local inertial frameb3Warning[examples/Importers/ImportURDFDemo/BulletUrdfImporter.cpp,126]:
+ee_link
+----- STDERR -----
+pybullet build time: Oct 21 2025 12:15:52
+
+[TIMEOUT] 超过 300s 未退出，已强杀
