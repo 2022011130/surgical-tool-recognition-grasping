@@ -23,7 +23,7 @@ pybullet_ur5_robotiq/
 ├─ urdf/ + meshes/        UR5、Robotiq、PiPER 模型资源
 ├─ docs/                  当前文档、历史交接、事故与专项修复证据
 ├─ data/ + real_data/     权重、数据集、示教、真实快照与真机日志
-└─ logs/ + archive/       回归/审计日志与历史归档
+└─ logs/ + videos/        回归/审计日志与演示视频
 ```
 
 ### 1.1 主运行链路
@@ -169,7 +169,6 @@ core/perception.py
 | [2026-11-25 运行故障](incidents/2026-11-25_piper_runtime_fault.md) | CAN 反馈冲突、急停下坠和修复过程，仅作事故复盘。 |
 | [Forceps Spec](forceps_fix/spec.md) / [任务记录](forceps_fix/tasks.md) | 专项修复及当时 rule/BC 矩阵。 |
 | [真实识别方案](real-robot/real_tool_recognition_plan.md) / [改进与数据需求](improvement_plan_and_data_requirements.md) | 各自编写时期的分析和方案，不覆盖当前能力清单。 |
-| [阶段总结](presentation/summary_for_ppt.md) / [PPT 提纲](presentation/ppt_outline.md) | 汇报材料。 |
 | `docs/assets/piper_real_robot_handoff/` | 厂商资料与实验室实拍附件。 |
 
 ## 6. 数据、日志与归档
@@ -180,7 +179,7 @@ core/perception.py
 | 仿真数据与示教 | `data/grasp_net_region*/`、`data/seg_net_b*/`、`data/demos/`、`data/demos_dagger/`、抓取质量表与 `data/fail_buffer/`。 |
 | 真实数据 | `real_data/camera/<SN>/` 保存现有快照；采集器输出可写 `real_data/dataset/`。 |
 | 运行与验证日志 | `real_data/logs/` 为真机日志；`logs/` 保存仿真回归、诊断、离线检查与仓库审计证据。 |
-| 非活跃归档 | `archive/`、`trial_run/`、`videos/`、`汇报材料/`；不作为当前 import 或启动路径。 |
+| 演示视频 | `videos/`；不作为 import 或启动路径。 |
 
 ## 7. 已知技术债（有意保留，避免无回归验证的大重构）
 

@@ -22,10 +22,10 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-# 不参与检查的目录：运行产物、归档、缓存与外部数据
+# 不参与检查的目录：运行产物、缓存与外部数据
 _SKIP_DIRS = {
     "__pycache__", "venv", "env",
-    "archive", "trial_run", "logs", "videos", "data", "real_data", "docs",
+    "logs", "videos", "data", "real_data", "docs",
 }
 
 

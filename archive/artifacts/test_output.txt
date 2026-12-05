@@ -1,8 +1,0 @@
-pybullet build time: Oct 21 2025 12:15:52
-argv[0]=--enable_tiny_renderer
-starting thread 0
-started testThreads thread 0 with threadHandle 00000000000004D8
-argc=3
-argv[0] = --unused
-argv[1] = --enable_tiny_renderer
-argv[2] = --start_demo_name=Physics Server

@@ -5,3 +5,7 @@ opencv-python>=4.8
 torch>=2.0
 # PiPER 真机 CAN 通信；不使用真机时无需安装
 python-can>=4.2
+# 运行时广播 / 本机监控台（可选，纯 Python）
+websockets>=12
+# RealSense 实时相机为可选依赖，按平台单独安装：
+#   pip install pyrealsense2

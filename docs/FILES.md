@@ -187,7 +187,6 @@
 | [2026-11-25 运行故障记录](incidents/2026-11-25_piper_runtime_fault.md) | CAN 双反馈、急停下坠与修复证据，仅用于复盘。 |
 | [Forceps 修复 Spec](forceps_fix/spec.md)、[任务记录](forceps_fix/tasks.md) | 专项修复、当时 rule/BC 回归矩阵及验收口径。 |
 | [真实识别方案](real-robot/real_tool_recognition_plan.md)、[改进与数据需求](improvement_plan_and_data_requirements.md) | 方案与当时问题分析；其中“现状”、数量和硬件描述属于各自编写时期。 |
-| [阶段总结](presentation/summary_for_ppt.md)、[PPT 提纲](presentation/ppt_outline.md) | 汇报素材，不覆盖当前事实源。 |
 | `docs/assets/piper_real_robot_handoff/` | 厂商资料文本与实验室实拍等证据附件。 |
 
 ## 6. 数据、日志与归档
@@ -203,5 +202,4 @@
 | `real_data/camera/<SN>/` | 已有 RealSense PNG、深度 `.npy` 与元数据快照；不再存放活跃脚本。 |
 | `real_data/logs/` | 真机运行文本/JSONL 日志。 |
 | `logs/` | 仿真回归、诊断图像、离线检查及本次仓库审计日志。 |
-| `archive/` | 历史脚本、诊断、演示与旧产物，不属于活跃主链路。 |
-| `trial_run/`、`videos/`、`汇报材料/` | 试验、视频和汇报归档。 |
+| `videos/` | 仿真抓取演示视频。 |

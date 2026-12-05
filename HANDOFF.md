@@ -20,12 +20,10 @@
 - [2026-11-25 运行故障记录](docs/incidents/2026-11-25_piper_runtime_fault.md)：保留 CAN 双反馈、急停下坠和修复证据，不作为当前操作指南。
 - [Forceps 专项修复 Spec](docs/forceps_fix/spec.md) 与 [任务记录](docs/forceps_fix/tasks.md)：已完成的专项修复及当时验收矩阵。
 
-## 方案与汇报素材
+## 方案与历史资料
 
 - [真实器械识别方案](docs/real-robot/real_tool_recognition_plan.md)：识别扩展方案记录，部分能力已落地，当前实现以 FILES 为准。
 - [改进计划与数据需求](docs/improvement_plan_and_data_requirements.md)：2026-11-23 历史方案，保留当时仿真视角。
-- [PPT 汇报提纲](docs/presentation/ppt_outline.md)：早期组会结构素材，不作为当前能力清单。
-- [PPT 数据素材](docs/presentation/summary_for_ppt.md)：分阶段实验结果汇总；当前回归数字以 README 和整理进度页为准。
 
 ## 使用边界
 
