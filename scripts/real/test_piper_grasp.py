@@ -30,7 +30,7 @@ p.createMultiBody(0,
     [TABLE_CENTER[0], TABLE_CENTER[1], TABLE_H - top_h/2])
 p.createMultiBody(0, -1,
     p.createVisualShape(p.GEOM_BOX, halfExtents=[TABLE_HALF-0.01, TABLE_HALF-0.01, 0.0005],
-                        rgbaColor=[0.16,0.40,0.26,1.0]),
+                        rgbaColor=list(dg.CFG.DRAPE_RGB) + [1.0]),
     [TABLE_CENTER[0], TABLE_CENTER[1], TABLE_H - 0.0003])
 
 # === 初始化 PiPER（与 demo 相同安装位姿：装在桌面高度、近桌边） ===

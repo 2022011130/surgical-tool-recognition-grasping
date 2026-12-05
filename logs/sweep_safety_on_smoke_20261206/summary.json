@@ -1,0 +1,46 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    0
+  ],
+  "tools": [
+    "scalpel",
+    "hemostat",
+    "forceps"
+  ],
+  "jobs": 3,
+  "total": 3,
+  "pure_physical": 2,
+  "pure_physical_rate": 0.6667,
+  "elapsed_sec": 31.7,
+  "rows": [
+    {
+      "seed": 0,
+      "tool": "scalpel",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 29.1,
+      "log": "logs\\sweep_safety_on_smoke_20261206\\s00_scalpel.log"
+    },
+    {
+      "seed": 0,
+      "tool": "hemostat",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.7,
+      "log": "logs\\sweep_safety_on_smoke_20261206\\s00_hemostat.log"
+    },
+    {
+      "seed": 0,
+      "tool": "forceps",
+      "tag": "FAIL",
+      "attempts": 1,
+      "ok": false,
+      "secs": 8.6,
+      "log": "logs\\sweep_safety_on_smoke_20261206\\s00_forceps.log"
+    }
+  ]
+}

@@ -78,6 +78,11 @@ _TOOL_ALIASES = {
     "解剖镊":            "forceps",
     "眼科镊":            "forceps",
     "镊":               "forceps",
+    # 手术剪（注册表 staged；4 类分割权重就绪后启用）
+    "scissors":        "scissors",
+    "手术剪":            "scissors",
+    "剪刀":             "scissors",
+    "剪":               "scissors",
 }
 
 # 动作关键字
@@ -120,7 +125,8 @@ _CLOSE_KEYS = (
 )
 
 # 器械中文名（用于把 intent 描述成人类可读文本）
-_TOOL_CN = {"scalpel": "手术刀", "hemostat": "止血钳", "forceps": "镊子"}
+_TOOL_CN = {"scalpel": "手术刀", "hemostat": "止血钳", "forceps": "镊子",
+            "scissors": "手术剪"}
 
 
 # ---------------------------------------------------------------------------

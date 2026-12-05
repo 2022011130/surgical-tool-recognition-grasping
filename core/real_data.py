@@ -7,9 +7,10 @@
 单帧文件：一个压缩 .npz
   rgb      (H,W,3) uint8     RGB 顺序（不是 BGR）
   depth    (H,W)   float32   米制深度；无效像素填 0
-  mask     (H,W)   uint8     0=背景, 1=手术刀, 2=止血钳, 3=镊子
-  pose     (4,4)   float32   可选；器械在相机坐标系下的位姿，未知时不写
-  meta     str               JSON：schema_version/class_ids/相机内参/时间/光照/备注
+  mask     (H,W)   uint8     0=背景, 1=手术刀, 2=止血钳, 3=镊子, 4=手术剪
+  pose     (4,4)   float32   可选；T_camera_tool，未知时不写
+  pose_cov (6,6)   float32   可选；平移 m² / 旋转 rad²，无法估计时也不写
+  meta     str               JSON：schema_version/class_ids/pose_frame/相机内参/时间/光照/备注
 
 目录建议：
   data/real/<session>/<frame_id>.npz
@@ -24,7 +25,7 @@ import numpy as np
 
 from core import tool_registry
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 # CLASS_IDS 从注册表动态生成 —— 新增器械只需改 tools.json
 CLASS_IDS = tool_registry.REGISTRY.class_ids()
 
@@ -63,26 +64,47 @@ def validate_frame(rgb, depth, mask, pose=None):
     return rgb, depth, mask, pose
 
 
-def save_frame(path, rgb, depth, mask, pose=None, meta=None):
+def _validate_pose_cov(pose_cov):
+    if pose_cov is None:
+        return None
+    cov = np.asarray(pose_cov, np.float32)
+    if cov.shape != (6, 6):
+        raise ValueError(f"pose_cov 形状应为 (6,6)，实际 {cov.shape}")
+    if not np.all(np.isfinite(cov)):
+        raise ValueError("pose_cov 含 NaN/Inf")
+    if np.any(np.diag(cov) < 0):
+        raise ValueError("pose_cov 对角方差不能为负")
+    return cov
+
+
+def save_frame(path, rgb, depth, mask, pose=None, pose_cov=None, meta=None):
     """按 schema 保存一帧；meta 为 dict，会与 schema_version/class_ids 合并。"""
     rgb, depth, mask, pose = validate_frame(rgb, depth, mask, pose)
-    info = {"schema_version": SCHEMA_VERSION, "class_ids": CLASS_IDS}
+    pose_cov = _validate_pose_cov(pose_cov)
+    info = {"schema_version": SCHEMA_VERSION, "class_ids": CLASS_IDS,
+            "pose_frame": "camera"}
     if meta:
         info.update(meta)
+    if info["pose_frame"] != "camera":
+        raise ValueError("真实数据 canonical pose 必须是 T_camera_tool（pose_frame=camera）")
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     payload = dict(rgb=rgb, depth=depth, mask=mask,
                    meta=json.dumps(info, ensure_ascii=False))
     if pose is not None:
         payload["pose"] = pose
+    if pose_cov is not None:
+        payload["pose_cov"] = pose_cov
     np.savez_compressed(path, **payload)
     return path
 
 
 def load_frame(path):
-    """读取一帧并校验，返回 dict(rgb, depth, mask, pose, meta)。"""
+    """读取一帧并校验，返回 dict(rgb, depth, mask, pose, pose_cov, meta)。"""
     with np.load(path, allow_pickle=False) as z:
         rgb, depth, mask, pose = validate_frame(
             z["rgb"], z["depth"], z["mask"],
             z["pose"] if "pose" in z else None)
+        pose_cov = _validate_pose_cov(z["pose_cov"] if "pose_cov" in z else None)
         meta = json.loads(str(z["meta"]))
-    return {"rgb": rgb, "depth": depth, "mask": mask, "pose": pose, "meta": meta}
+    return {"rgb": rgb, "depth": depth, "mask": mask, "pose": pose,
+            "pose_cov": pose_cov, "meta": meta}

@@ -300,6 +300,9 @@ def main() -> int:
     ap.add_argument("--out", default=None, help="日志/汇总输出目录")
     ap.add_argument("--jobs", type=int, default=0,
                     help="并行子进程数；0 表示自动（min(4, CPU 核数)），1 为串行")
+    ap.add_argument("--camera-config", default=None,
+                    help="仿真相机配置 JSON；默认写 {} 使用内置仿真相机，"
+                         "避免现场 camera.json 的外参污染回归")
     ap.add_argument("--compare", default=None,
                     help="基线 summary.json；有回退（OK->失败）时退出码为 1")
     args = ap.parse_args()
@@ -314,8 +317,21 @@ def main() -> int:
     out_dir = Path(args.out) if args.out else (ROOT / "logs" / f"sweep_{args.source}_{ts}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # 仿真回归必须用仿真相机，否则 config/camera.json 里的现场外参会让整帧漏检，
+    # 把硬件配置问题误判成抓取回退。
+    if args.camera_config:
+        cam_path = Path(args.camera_config).resolve()
+        if not cam_path.exists():
+            print(f"[sweep][错误] 相机配置不存在: {cam_path}", flush=True)
+            return 2
+    else:
+        cam_path = (out_dir / "_sim_camera.json").resolve()
+        cam_path.write_text("{}", encoding="utf-8")
+    extra_env["CAMERA_CONFIG"] = str(cam_path)
+
     total = len(seeds) * len(tools)
     print(f"[sweep] python={sys.executable}", flush=True)
+    print(f"[sweep] camera_config={cam_path}", flush=True)
     print(f"[sweep] source={args.source}  seeds={seeds}  tools={tools}  "
           f"close_scale={args.close_scale or 'default(0.6)'}  total={total}  "
           f"timeout={args.timeout}s  jobs={jobs}", flush=True)

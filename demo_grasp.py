@@ -1349,6 +1349,22 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
             print(f"  [语言] 抓取点沿长轴对齐到 {conditioning.along_target:.2f}")
         params = [gx, gy, z_center,
                   float(np.pi), float(np.pi / 2), float(pr["yaw"]), w]
+    elif source == "pose6d":
+        # 新感知栈输出 T_world_tool + 可选 6x6 协方差；可抓段与几何仍取注册表。
+        # 当前执行层只支持近似平放，倾斜/不确定性超限由 grasp_6d 明确拒绝。
+        pr = (perceived or {}).get(tool_type)
+        if pr is None or pr.get("pose") is None:
+            raise RuntimeError(f"视觉未给出 {spec['name_cn']} 的 6D 位姿 pose")
+        from core import grasp_6d, tool_registry
+        tool_cls = tool_registry.REGISTRY.by_key(tool_type)
+        if tool_cls is None:
+            raise RuntimeError(f"注册表没有器械 {tool_type}")
+        candidates = grasp_6d.generate_grasp_candidates(
+            pr["pose"], spec, tool_cls, max_opening=GRIPPER.max_opening,
+            pose_cov=pr.get("pose_cov"))
+        if not candidates:
+            raise RuntimeError(f"{spec['name_cn']} 没有满足夹爪开度的 6D 抓取候选")
+        return grasp_6d.candidates_to_grasp_param(candidates)
     elif source == "network":
         pr = (perceived or {}).get(tool_type)
         if pr is None or pr.get("mask") is None:
@@ -1803,6 +1819,7 @@ class InputDialog:
         self.root.attributes("-topmost", True)
 
         self.pending_cmd = None  # 用户提交的指令
+        self._speech_busy = False
 
         # 头部
         head = tk.Frame(self.root, bg=T.BG_DARKEST)
@@ -1844,6 +1861,8 @@ class InputDialog:
             T.make_button(grid, text, command=lambda c=cmd: self._set_cmd(c),
                           kind=kind).grid(row=i // 2, column=i % 2,
                                           sticky="ew", padx=4, pady=3)
+        T.make_button(quick, "语音输入（可与文本组合）", command=self._start_speech,
+                      kind="ghost").pack(fill="x", padx=14, pady=(0, 6))
         T.make_button(quick, "停止 (Esc)", command=self._stop,
                       kind="danger").pack(fill="x", padx=14, pady=(0, 12))
 
@@ -1858,7 +1877,10 @@ class InputDialog:
         self.root.bind("<Escape>", lambda e: self._stop())
 
     def _submit(self):
-        text = self.entry.get().strip()
+        self._submit_text(self.entry.get())
+
+    def _submit_text(self, text):
+        text = (text or "").strip()
         if text:
             # 先走 VLA 指令解析：中文自然语言 → 结构化 intent
             from core import vla
@@ -1869,6 +1891,47 @@ class InputDialog:
             self.pending_cmd = intent   # 主循环能处理 dict 或 str
             self.entry.delete(0, tk.END)
             self.set_status(f"识别 → {vla.describe(intent)}")
+
+    def _start_speech(self):
+        """后台录音识别；输入框已有文本时做文本/语音融合，冲突不执行。"""
+        if self._speech_busy:
+            return
+        from core import speech
+        cfg = speech.SpeechConfig.from_env()
+        if not cfg.enabled:
+            self.set_status("语音未启用，请设置 SPEECH_ENABLE=1")
+            return
+        self._speech_busy = True
+        self.set_status(f"录音 {cfg.seconds:g} 秒，请说话...")
+
+        def work():
+            recorded = speech.record(cfg)
+            result = (speech.transcribe(recorded["audio"], cfg)
+                      if recorded.get("ok") else recorded)
+            try:
+                self.root.after(0, lambda: self._finish_speech(result))
+            except tk.TclError:
+                pass
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _finish_speech(self, result):
+        from core import speech, vla
+        self._speech_busy = False
+        if not result.get("ok"):
+            self.set_status(result.get("error") or "语音识别失败")
+            return
+        voice = result.get("text", "").strip()
+        if not voice:
+            self.set_status("语音为空，请重试")
+            return
+        fused = speech.fuse_text_voice(self.entry.get(), voice)
+        if fused.get("needs_confirmation"):
+            self.set_status(fused["reason"])
+            return
+        print(f"  [语音] 来源={fused['source']} 文本={fused.get('text')!r}")
+        self._submit_text(fused.get("text") or "")
+        self.set_status(f"语音融合 → {vla.describe(fused['intent'])}")
 
     def _set_cmd(self, cmd):
         self.pending_cmd = cmd
@@ -2021,9 +2084,9 @@ def main():
     table_id = p.createMultiBody(0, tc, tv, [tx, ty, TABLE_HEIGHT - top_thick / 2])
     p.changeDynamics(table_id, -1, **CFG.table_dynamics())
 
-    # 蓝色手术单：顶面只比桌面高 0.2mm，避免工具看起来"陷进桌子里"
+    # 亮青蓝手术单：贴近真实手术布；顶面只比桌面高 0.2mm，避免工具看起来"陷进桌子里"
     drape_vis = p.createVisualShape(p.GEOM_BOX, halfExtents=[TABLE_HALF - 0.01, TABLE_HALF - 0.01, 0.0005],
-                                    rgbaColor=[0.16, 0.40, 0.26, 1])
+                                    rgbaColor=list(CFG.DRAPE_RGB) + [1.0])
     p.createMultiBody(0, -1, drape_vis, [tx, ty, TABLE_HEIGHT - 0.0003])
 
     leg_half = [leg_w / 2, leg_w / 2, leg_h / 2]

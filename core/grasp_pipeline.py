@@ -48,6 +48,56 @@ def real_work_surface_z(host, x, y):
     return host.real_table_height_at(x, y) + REAL_WORK_SURFACE_OFFSET_M
 
 
+def _collision_gate(host, robot, st, tool_id, tool_center):
+    """下降前/下降中逐 link 检查桌面与非目标器械；默认零开销。"""
+    if not host.SAFETY.enabled:
+        return
+    boxes = []
+    links = list(getattr(host.GRIPPER, "finger_links", ()))
+    base_link = getattr(host.GRIPPER, "base_link", -1)
+    if base_link >= 0:
+        links.append(base_link)
+    try:
+        for link in links:
+            boxes.append((link, p.getAABB(robot.id, link)))
+        if not boxes:
+            raise ValueError("夹爪没有可用于碰撞预检的 link")
+        obstacles = {}
+        if not host.BACKEND.is_real:
+            for key, other_id in st.tools.items():
+                if other_id != tool_id and isinstance(other_id, int):
+                    obstacles[key] = p.getAABB(other_id)
+        table_z = (real_work_surface_z(host, tool_center[0], tool_center[1])
+                   if host.BACKEND.is_real else host.TABLE_HEIGHT)
+    except (TypeError, ValueError) as exc:
+        raise host.SafetyStop(f"碰撞预检输入无效：{exc}") from exc
+    # 不把底座与左右指合并成一个大 AABB：那会把手指之间的空区当成实体，
+    # 在密集器械场景误报碰撞。逐 link 保守性更低，但仍不依赖仿真接触真值。
+    for link, gripper in boxes:
+        ok, reason = host.SAFETY.check_collision(gripper, table_z, obstacles)
+        if not ok:
+            print(f"  [安全] 碰撞预检停机: link={link} {reason}")
+            raise host.SafetyStop(reason)
+
+
+def _wrist_refine_offset(host, tool_type, planned_xy):
+    """可选腕部观测修正：无开关零行为；启用后 provider 失败必须中止。"""
+    if os.environ.get("WRIST_REFINE_ENABLE", "0") != "1":
+        return np.zeros(2)
+    provider = getattr(host, "WRIST_TARGET_PROVIDER", None)
+    if provider is None:
+        raise host.SafetyStop("WRIST_REFINE_ENABLE=1 但未配置 WRIST_TARGET_PROVIDER")
+    try:
+        observed = provider(tool_type)
+        from core.grasp_6d import thresholded_offset
+        return thresholded_offset(
+            observed, planned_xy,
+            threshold_m=float(os.environ.get("WRIST_REFINE_THRESHOLD_M", "0.003")),
+            max_correction_m=float(os.environ.get("WRIST_REFINE_MAX_M", "0.015")))
+    except Exception as exc:
+        raise host.SafetyStop(f"腕部相机微调观测失败：{exc}") from exc
+
+
 def run(host, st, ui, robot, init_pose, cmd):
     # ---- 执行抓取 ----
     # 目标工具这一帧没被视觉识别到：给出明确提示，而不是静默忽略
@@ -250,6 +300,7 @@ def run(host, st, ui, robot, init_pose, cmd):
         # 趋近开口：不再开到最大（对 10mm 细器械会显得过大且闭合行程长），
         # 用"工具宽+20mm"的预张开量，闭合段再分级收拢。
         host.move_to_joints(robot, j_approach, L_preshape, settle_steps=40, interp_steps=80)
+        _collision_gate(host, robot, st, tool_id, tool_center)
 
         # 诊断模式：只验证"趋近高度 + 垫底离桌余量"，绝不进入下降/闭合。
         # 放在真实抓取前做安全确认，避免再次压桌。用完必须显式关闭该环境变量。
@@ -363,6 +414,7 @@ def run(host, st, ui, robot, init_pose, cmd):
             s = step / half_steps
             j_step = [j_high[j] + (j_mid[j] - j_high[j]) * s for j in range(6)]
             host.step_to_joints(robot, j_step, L_preshape)
+            _collision_gate(host, robot, st, tool_id, tool_center)
             host.descent_contact_debug(robot, tool_id, tool_type, tool_spec, tc_before_descent,
                                   "high-mid", step, descent_debug_state)
             if is_real:
@@ -382,6 +434,16 @@ def run(host, st, ui, robot, init_pose, cmd):
                   f"目标抓取点=({tc_now[0]:.3f},{tc_now[1]:.3f})  "
                   f"残差=({resid[0]*1000:.0f},{resid[1]*1000:.0f})mm")
 
+        wrist_delta = _wrist_refine_offset(host, tool_type, tc_now[:2])
+        if np.linalg.norm(wrist_delta) > 0:
+            resid = resid + wrist_delta
+            tc_now = tc_now.copy()
+            tc_now[:2] += wrist_delta
+            print(f"    [腕部微调] 超过阈值，修正=({wrist_delta[0]*1000:+.1f},"
+                  f"{wrist_delta[1]*1000:+.1f})mm")
+        elif os.environ.get("WRIST_REFINE_ENABLE", "0") == "1":
+            print("    [腕部微调] 偏移未超阈值，保持原轨迹")
+
         # 第二段：按残差修正后降到闭合高度
         ee_low = [ee_mid[0] + resid[0], ee_mid[1] + resid[1], pre_close_ee_z]
         j_low = host.ik_solve_simple(
@@ -399,6 +461,7 @@ def run(host, st, ui, robot, init_pose, cmd):
             s = step / remaining
             j_step = [j_mid[j] + (j_low[j] - j_mid[j]) * s for j in range(6)]
             host.step_to_joints(robot, j_step, L_preshape)
+            _collision_gate(host, robot, st, tool_id, tool_center)
             host.descent_contact_debug(robot, tool_id, tool_type, tool_spec, tc_before_descent,
                                   "mid-low", step, descent_debug_state)
             if is_real:

@@ -26,6 +26,7 @@ import torch.nn.functional as F
 
 from core import grasp_net as gn
 from core import seg_net as sg
+from scripts.sim import collect_seg_data as cs
 
 torch.set_num_threads(1)
 
@@ -64,23 +65,35 @@ class SegDataset(torch.utils.data.Dataset):
         return torch.from_numpy(x), torch.from_numpy(y)
 
 
-def dice_loss(logits, y):
-    """软 Dice（前景 3 类平均）：细长目标里背景像素占绝对多数，
+def dice_loss(logits, y, n_class=None):
+    """软 Dice（前景各类平均）：细长目标里背景像素占绝对多数，
     Dice 直接优化重叠率，比纯加权 CE 更贴合 IoU 指标。"""
+    n_class = int(logits.shape[1]) if n_class is None else int(n_class)
     prob = torch.softmax(logits, 1)
-    onehot = torch.nn.functional.one_hot(y, sg.N_CLASS).permute(0, 3, 1, 2).float()
+    onehot = torch.nn.functional.one_hot(y, n_class).permute(0, 3, 1, 2).float()
     total = 0.0
-    for c in range(1, sg.N_CLASS):
+    for c in range(1, n_class):
         p, t = prob[:, c], onehot[:, c]
         total = total + (2.0 * (p * t).sum() + 1.0) / (p.sum() + t.sum() + 1.0)
-    return 1.0 - total / (sg.N_CLASS - 1)
+    return 1.0 - total / (n_class - 1)
 
 
-def class_weights(files, idx):
-    """按像素频率的反比开方加权，抑制前景被背景淹没。"""
-    cnt = np.zeros(sg.N_CLASS, np.int64)
+def class_weights(files, idx, n_class=sg.N_CLASS, required_ids=None):
+    """按像素频率的反比开方加权，抑制前景被背景淹没。
+
+    required_ids 非空时，目标类零像素直接拒绝训练，防止“输出维度有五类、
+    实际却从未见过手术剪”的伪四类权重。
+    """
+    cnt = np.zeros(n_class, np.int64)
     for i in idx:
-        cnt += np.bincount(np.load(files[i])["mask"].ravel(), minlength=sg.N_CLASS)
+        cnt += np.bincount(np.load(files[i])["mask"].ravel(), minlength=n_class)
+    required = [int(c) for c in (required_ids or ())]
+    if any(c < 0 or c >= n_class for c in required):
+        raise ValueError("required_ids 超出 n_class 范围")
+    missing = [c for c in required if cnt[c] == 0]
+    if missing:
+        raise ValueError(f"训练集中目标类别没有前景像素: {missing}；"
+                         "请检查 collect_seg_data.py 的 --classes 与相机视角")
     freq = cnt / max(1, cnt.sum())
     w = np.sqrt(1.0 / np.maximum(freq, 1e-6))
     w /= w.min()
@@ -88,10 +101,10 @@ def class_weights(files, idx):
 
 
 @torch.no_grad()
-def evaluate(model, ds):
+def evaluate(model, ds, n_class=sg.N_CLASS):
     model.eval()
-    inter = np.zeros(sg.N_CLASS, np.int64)
-    union = np.zeros(sg.N_CLASS, np.int64)
+    inter = np.zeros(n_class, np.int64)
+    union = np.zeros(n_class, np.int64)
     fg_i = fg_u = 0
     correct = total = 0
     for i in range(len(ds)):
@@ -100,7 +113,7 @@ def evaluate(model, ds):
         t = y.numpy()
         correct += int((pred == t).sum())
         total += t.size
-        for c in range(sg.N_CLASS):
+        for c in range(n_class):
             inter[c] += int(((pred == c) & (t == c)).sum())
             union[c] += int(((pred == c) | (t == c)).sum())
         fg_i += int(((pred > 0) & (t > 0)).sum())      # 前景并集：detect_tools 实际用的就是它
@@ -117,6 +130,8 @@ def main():
     _default_data = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data",
                                  "seg_net_b" if _tm == "b" else "seg_net")
     ap.add_argument("--data", default=_default_data)
+    ap.add_argument("--classes", default=None,
+                    help="逗号分隔的训练类别；默认启用类，可显式包含 staged scissors")
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--width", type=int, default=sg.DEFAULT_WIDTH,
@@ -128,6 +143,10 @@ def main():
     ap.add_argument("--force", action="store_true",
                     help="覆盖已存在的权重（默认拒绝，避免误覆盖 data 下的活跃权重）")
     args = ap.parse_args()
+    classes = cs.resolve_classes(args.classes)
+    n_class = cs.n_class_for(classes)
+    class_names = cs.class_name_map(classes)
+    selected_ids = [cs.CLS_ID[k] for k in classes]
 
     if os.path.exists(args.out):
         if not args.force:
@@ -155,17 +174,24 @@ def main():
 
     dl = torch.utils.data.DataLoader(ds_tr, batch_size=args.batch, shuffle=True,
                                      num_workers=0, drop_last=True)
-    model = sg.SegNet(args.width)
+    model = sg.SegNet(args.width, n_class=n_class)
     if args.init:
         sd = torch.load(args.init, map_location="cpu")
-        model = sg.SegNet(sg._width_from_state(sd))
+        init_n_class = sg._n_class_from_state(sd)
+        if init_n_class != n_class:
+            raise ValueError(
+                f"初始化权重类别数不匹配: {args.init} 输出 {init_n_class} 类，"
+                f"当前 --classes 需要 {n_class} 类"
+            )
+        model = sg.SegNet(sg._width_from_state(sd), n_class=n_class)
         model.load_state_dict(sd)
         print(f"从已有权重继续训练: {args.init}")
     print(f"参数量={sum(p.numel() for p in model.parameters()) / 1e6:.3f}M")
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
-    w = class_weights(files, tr)
-    print("类别权重:", " ".join(f"{sg.CLASS_NAMES[i]}={float(w[i]):.1f}" for i in range(sg.N_CLASS)))
+    w = class_weights(files, tr, n_class=n_class, required_ids=selected_ids)
+    print("类别权重:", " ".join(f"{class_names[i]}={float(w[i]):.1f}"
+                                for i in [0] + selected_ids))
 
     best = -1.0
     for ep in range(1, args.epochs + 1):
@@ -175,16 +201,18 @@ def main():
             opt.zero_grad()
             logits = model(x)
             # 加权 CE 保类别分辨，Dice 保细长目标的边界重叠
-            loss = 0.5 * F.cross_entropy(logits, y, weight=w) + 0.5 * dice_loss(logits, y)
+            loss = 0.5 * F.cross_entropy(logits, y, weight=w) + 0.5 * dice_loss(
+                logits, y, n_class=n_class)
             loss.backward()
             opt.step()
             tot += float(loss.detach())
         sched.step()
-        iou, acc, uni_iou = evaluate(model, ds_va)
-        fg_iou = float(iou[1:].mean())
+        iou, acc, uni_iou = evaluate(model, ds_va, n_class=n_class)
+        fg_iou = float(np.mean([iou[i] for i in selected_ids]))
+        iou_text = " ".join(f"{class_names[i]}={iou[i]:.3f}" for i in selected_ids)
         print(f"  epoch {ep:2d}/{args.epochs} loss={tot / max(1, len(dl)):.4f} | "
               f"验证: 像素准确率={acc * 100:.2f}% 前景IoU={fg_iou:.3f} 并集IoU={uni_iou:.3f} "
-              f"(刀={iou[1]:.3f} 钳={iou[2]:.3f} 镊={iou[3]:.3f}) | {time.time() - t0:.1f}s",
+              f"({iou_text}) | {time.time() - t0:.1f}s",
               flush=True)
         if uni_iou > best:
             best = uni_iou

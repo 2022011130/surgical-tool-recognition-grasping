@@ -12,7 +12,9 @@
   SAFETY_Z_MIN             末端允许最低高度（m，默认 0.02）
   SAFETY_MAX_FT_FORCE      F/T 合力上限（N，默认 60）
   SAFETY_MAX_FT_TORQUE     F/T 合力矩上限（N·m，默认 10）
+  SAFETY_COLLISION_CLEARANCE 非目标包围盒碰撞预检余量（m，默认 0.001）
 """
+import math
 import os
 
 
@@ -29,6 +31,30 @@ def _env_flag(name, default=False):
     return os.environ.get(name, "1" if default else "0") == "1"
 
 
+def _aabb(value, name="aabb"):
+    """返回 ((xmin,ymin,zmin),(xmax,ymax,zmax))，拒绝 NaN 与反向边界。"""
+    try:
+        lo = tuple(float(v) for v in value[0])
+        hi = tuple(float(v) for v in value[1])
+    except (TypeError, IndexError, ValueError) as exc:
+        raise ValueError(f"{name} 必须为 (min_xyz, max_xyz)") from exc
+    if len(lo) != 3 or len(hi) != 3 or not all(math.isfinite(v) for v in lo + hi):
+        raise ValueError(f"{name} 必须包含 6 个有限坐标")
+    if any(a > b for a, b in zip(lo, hi)):
+        raise ValueError(f"{name} 的最小边界不能大于最大边界")
+    return lo, hi
+
+
+def aabb_overlap(a, b, clearance=0.0):
+    """两个轴对齐包围盒是否相交；纯接触不算碰撞，余量单位为米。"""
+    (al, ah), (bl, bh) = _aabb(a, "a"), _aabb(b, "b")
+    clearance = float(clearance)
+    if not math.isfinite(clearance) or clearance < 0:
+        raise ValueError("clearance 必须为有限非负数")
+    return all(al[i] < bh[i] + clearance and bl[i] < ah[i] + clearance
+               for i in range(3))
+
+
 class SafetyLimits:
     """一整套安全阈值；实例化时从环境变量读取。"""
 
@@ -40,6 +66,7 @@ class SafetyLimits:
         self.z_min = _env_float("SAFETY_Z_MIN", 0.02)
         self.max_ft_force = _env_float("SAFETY_MAX_FT_FORCE", 60.0)
         self.max_ft_torque = _env_float("SAFETY_MAX_FT_TORQUE", 10.0)
+        self.collision_clearance = _env_float("SAFETY_COLLISION_CLEARANCE", 0.001)
 
 
 class SafetyMonitor:
@@ -83,6 +110,30 @@ class SafetyMonitor:
         if wrench.torque_mag > self.limits.max_ft_torque:
             return False, (f"F/T 合力矩 {wrench.torque_mag:.1f}N·m 超过上限 "
                            f"{self.limits.max_ft_torque:g}N·m")
+        return True, ""
+
+    def check_collision(self, gripper_aabb, table_z, obstacle_aabbs=None):
+        """夹爪包围盒对桌面平面及非目标器械的 fail-closed 预检。
+
+        目标器械必须由调用方从 obstacle_aabbs 排除，否则正常闭合会被误判。
+        桌面接触允许 0.5mm 数值容差；非目标包围盒相交则拒绝继续下降。
+        """
+        if not self.enabled:
+            return True, ""
+        try:
+            (_, _, zmin), _ = _aabb(gripper_aabb, "gripper_aabb")
+            table_z = float(table_z)
+            if not math.isfinite(table_z):
+                raise ValueError("table_z 必须为有限数")
+            if zmin < table_z - 0.0005:
+                return False, (f"夹爪包围盒最低点 {zmin:.4f}m 穿过桌面 "
+                               f"{table_z:.4f}m")
+            for name, box in (obstacle_aabbs or {}).items():
+                if aabb_overlap(gripper_aabb, box,
+                                self.limits.collision_clearance):
+                    return False, f"夹爪包围盒与非目标器械 {name} 相交"
+        except (TypeError, ValueError) as exc:
+            return False, f"碰撞预检输入无效：{exc}"
         return True, ""
 
     def check(self, state):

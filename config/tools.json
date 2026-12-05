@@ -76,6 +76,26 @@
         "_note": "原仿真金色色标；真实不锈钢建议设 enabled=false 让颜色路径跳过此类"
       },
       "weights": "data/seg_net/seg_net_b.pt"
+    },
+    {
+      "id": 4,
+      "key": "scissors",
+      "name_cn": "手术剪",
+      "prompt_en": "a pair of surgical scissors with ring handles",
+      "enabled": false,
+      "_staged": "几何/抓取参数已就绪；当前分割权重是 3 类（背景+手术刀/止血钳/镊子），需先重训 4 类 seg_net 再置 enabled=true，否则网络输出维度与权重不匹配。",
+      "geometry": {
+        "length": 0.187,
+        "width": 0.010,
+        "height": 0.007,
+        "mass": 0.040
+      },
+      "grasp": {
+        "segments": [{"t0": 0.18, "t1": 0.42, "width": 0.010}],
+        "avoid": "blade_end",
+        "close_scale": 1.0
+      },
+      "weights": "data/seg_net/seg_net_b.pt"
     }
   ]
 }

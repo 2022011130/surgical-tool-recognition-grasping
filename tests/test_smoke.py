@@ -18,6 +18,7 @@ import tempfile
 import unittest
 import warnings
 from unittest import mock
+from types import SimpleNamespace
 
 try:
     import cv2
@@ -536,9 +537,28 @@ class TestRealDataSchema(unittest.TestCase):
         with self.assertRaises(ValueError):
             real_data.validate_frame(rgb, depth, np.zeros((7, 8), np.uint8))
         with self.assertRaises(ValueError):
-            real_data.validate_frame(rgb, depth, mask + 4)
+            real_data.validate_frame(
+                rgb, depth, mask + max(real_data.CLASS_IDS.values()) + 1)
         with self.assertRaises(ValueError):
             real_data.validate_frame(rgb, depth, mask, pose=np.eye(3))
+
+    def test_pose_cov_roundtrip_and_validation(self):
+        rgb = np.zeros((8, 8, 3), np.uint8)
+        depth = np.zeros((8, 8), np.float32)
+        mask = np.zeros((8, 8), np.uint8)
+        cov = np.diag([1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-4]).astype(np.float32)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "frame.npz")
+            real_data.save_frame(path, rgb, depth, mask, pose_cov=cov)
+            fr = real_data.load_frame(path)
+        np.testing.assert_array_equal(fr["pose_cov"], cov)
+        self.assertEqual(fr["meta"]["pose_frame"], "camera")
+        with self.assertRaises(ValueError):
+            real_data.save_frame(path, rgb, depth, mask, pose_cov=np.eye(5))
+        bad = cov.copy()
+        bad[0, 0] = -1
+        with self.assertRaises(ValueError):
+            real_data.save_frame(path, rgb, depth, mask, pose_cov=bad)
 
 
 class TestSafety(unittest.TestCase):
@@ -546,7 +566,8 @@ class TestSafety(unittest.TestCase):
 
     SAFETY_KEYS = ("SAFETY_ENABLE", "SAFETY_MAX_GRIP_FORCE", "SAFETY_MAX_CONTACT_FORCE",
                    "SAFETY_MAX_JOINT_SPEED", "SAFETY_Z_MIN",
-                   "SAFETY_MAX_FT_FORCE", "SAFETY_MAX_FT_TORQUE")
+                   "SAFETY_MAX_FT_FORCE", "SAFETY_MAX_FT_TORQUE",
+                   "SAFETY_COLLISION_CLEARANCE")
 
     def _monitor(self, **env):
         """临时设置环境变量后实例化（阈值在实例化时读取）。"""
@@ -570,6 +591,25 @@ class TestSafety(unittest.TestCase):
         self.assertEqual(m.check(dict(joint_speeds=[1e3], ee_z=-1.0,
                                       contact_forces=[1e4], target_forces=[1e4])),
                          (True, ""))
+
+    def test_collision_precheck_table_plane(self):
+        m = self._monitor(SAFETY_ENABLE=1)
+        above = ((0.4, 0.4, 0.151), (0.5, 0.5, 0.25))
+        through = ((0.4, 0.4, 0.149), (0.5, 0.5, 0.25))
+        self.assertTrue(m.check_collision(above, 0.15)[0])
+        ok, reason = m.check_collision(through, 0.15)
+        self.assertFalse(ok)
+        self.assertIn("穿过桌面", reason)
+        self.assertEqual(self._monitor().check_collision(None, 0.15), (True, ""))
+
+    def test_collision_precheck_non_target_aabb(self):
+        m = self._monitor(SAFETY_ENABLE=1)
+        gripper = ((0.4, 0.4, 0.2), (0.5, 0.5, 0.25))
+        hit = ((0.45, 0.45, 0.20), (0.55, 0.55, 0.23))
+        miss = ((0.6, 0.6, 0.20), (0.7, 0.7, 0.23))
+        self.assertFalse(m.check_collision(gripper, 0.15, {"forceps": hit})[0])
+        self.assertTrue(m.check_collision(gripper, 0.15, {"forceps": miss})[0])
+        self.assertFalse(m.check_collision(None, 0.15)[0])
 
     def test_grip_force_limit(self):
         m = self._monitor(SAFETY_ENABLE=1, SAFETY_MAX_GRIP_FORCE=40)
@@ -1955,6 +1995,72 @@ class TestRepositoryLayout(unittest.TestCase):
             self.assertTrue(os.path.exists(self._path(target)), target)
 
 
+class TestOfflinePipelineIntegration(unittest.TestCase):
+    """6D 候选与腕部可选 provider 接入；默认不改变原执行链。"""
+
+    def test_pose6d_source_uses_registered_segments(self):
+        pose = np.eye(4)
+        pose[:3, 3] = [0.50, 0.50, 0.15]
+        gp = dg.predict_grasp_params(
+            None, "scalpel", source="pose6d",
+            perceived={"scalpel": {"pose": pose}})
+        self.assertEqual(gp.source, "pose6d")
+        self.assertAlmostEqual(gp.z, 0.15)
+        self.assertAlmostEqual(gp.width, dg.TOOL_SPECS["scalpel"]["width"])
+        self.assertTrue(gp.alts)
+        self.assertTrue(0.50 <= (gp.x - 0.50 + 0.058) / 0.170 <= 0.82)
+
+    def test_pose6d_source_requires_pose(self):
+        with self.assertRaisesRegex(RuntimeError, "6D 位姿"):
+            dg.predict_grasp_params(None, "scalpel", source="pose6d",
+                                    perceived={"scalpel": {}})
+
+    def test_wrist_provider_threshold_and_limit(self):
+        from core import grasp_pipeline as pipeline
+        host = SimpleNamespace(SafetyStop=RuntimeError)
+        host.WRIST_TARGET_PROVIDER = lambda _tool: [0.501, 0.500]
+        with mock.patch.dict(os.environ, {"WRIST_REFINE_ENABLE": "1"}):
+            self.assertTrue(np.allclose(
+                pipeline._wrist_refine_offset(host, "scalpel", [0.5, 0.5]), 0.0))
+            host.WRIST_TARGET_PROVIDER = lambda _tool: [0.540, 0.500]
+            delta = pipeline._wrist_refine_offset(host, "scalpel", [0.5, 0.5])
+        self.assertAlmostEqual(float(delta[0]), 0.015)
+        self.assertAlmostEqual(float(delta[1]), 0.0)
+
+    def test_wrist_enabled_without_provider_fails_closed(self):
+        from core import grasp_pipeline as pipeline
+        host = SimpleNamespace(SafetyStop=RuntimeError)
+        with mock.patch.dict(os.environ, {"WRIST_REFINE_ENABLE": "1"}):
+            with self.assertRaisesRegex(RuntimeError, "WRIST_TARGET_PROVIDER"):
+                pipeline._wrist_refine_offset(host, "scalpel", [0.5, 0.5])
+
+    def test_collision_gate_does_not_merge_finger_aabbs(self):
+        """两指之间空区里的邻近器械不能被合并后的大包围盒误判。"""
+        from core import grasp_pipeline as pipeline
+        link_boxes = {
+            1: ((0.0, 0.0, 0.20), (0.10, 0.10, 0.30)),
+            2: ((0.40, 0.0, 0.20), (0.50, 0.10, 0.30)),
+        }
+        obstacle = ((0.20, 0.0, 0.20), (0.30, 0.10, 0.30))
+
+        def fake_aabb(body, link=None):
+            return link_boxes[link] if body == 1 else obstacle
+
+        with mock.patch.dict(os.environ, {"SAFETY_ENABLE": "1"}):
+            monitor = safety.SafetyMonitor()
+        host = SimpleNamespace(
+            SAFETY=monitor,
+            GRIPPER=SimpleNamespace(finger_links=(1, 2), base_link=-1),
+            BACKEND=SimpleNamespace(is_real=False),
+            TABLE_HEIGHT=0.15,
+            SafetyStop=RuntimeError,
+        )
+        st = SimpleNamespace(tools={"scalpel": 10, "forceps": 11})
+        with mock.patch.object(pipeline.p, "getAABB", side_effect=fake_aabb):
+            pipeline._collision_gate(host, SimpleNamespace(id=1), st, 11,
+                                     (0.25, 0.05, 0.20))
+
+
 class TestRepoConsistency(unittest.TestCase):
     """防止"改动只改一半"的回归：默认开关、启动器、配置文档、注册表一致性。"""
 
@@ -2103,11 +2209,52 @@ class TestRepoConsistency(unittest.TestCase):
             key = c["key"]
             self.assertEqual(open_vocab._EN_PROMPTS[key],
                              c.get("prompt_en") or f"a surgical {key}")
+        # 几何一致性对启用与 staged 类都要成立：注册表写错尺寸时不能只在
+        # 启用后才暴露。staged 类（current: scissors）也必须与仿真几何一致。
+        for c in reg.all_classes():
+            key = c["key"]
             if key not in dg.TOOL_SPECS:
                 continue
             for field in ("width", "height", "mass"):
                 self.assertAlmostEqual(c["geometry"][field],
                                        dg.TOOL_SPECS[key][field], places=9)
+
+    def test_staged_scissors_geometry_consistent(self):
+        """手术剪几何已就绪但保持 disabled：3 类权重不能直接扩成 4 类。"""
+        from core import tool_registry
+        c = tool_registry.REGISTRY.by_key("scissors")
+        self.assertIsNotNone(c)
+        self.assertFalse(c["enabled"])
+        self.assertIn("scissors", dg.TOOL_SPECS)
+        spec = dg.TOOL_SPECS["scissors"]
+        (x0, x1), _, _ = tool_model.tool_bounds(spec)
+        self.assertAlmostEqual(x1 - x0, c["geometry"]["length"], places=9)
+        # width 是"抓取段宽度"，不是含指环的总体横向跨度
+        self.assertAlmostEqual(c["grasp"]["segments"][0]["width"],
+                               spec["width"], places=9)
+
+    def test_segnet_head_matches_enabled_class_count(self):
+        """分割权重输出维度必须等于启用类别数，防止启用新类后权重静默错位。"""
+        import torch
+        for path in (seg_net.MODEL_PATH, seg_net.METAL_WEIGHT):
+            if not os.path.exists(path):
+                continue
+            sd = torch.load(path, map_location="cpu")
+            self.assertIn("head.weight", sd)
+            self.assertEqual(int(sd["head.weight"].shape[0]), seg_net.N_CLASS,
+                             f"{os.path.basename(path)} 输出类别数与注册表不一致；"
+                             f"启用新器械前需重训该权重")
+
+    def test_drape_color_is_cyan_blue(self):
+        """仿真手术布必须是与现场一致的亮青蓝，而不是旧绿色。"""
+        r, g, b = dg.CFG.DRAPE_RGB
+        self.assertGreater(b, 0.5)
+        self.assertGreater(b, r)
+        self.assertGreater(g, r)
+
+    def test_vla_parses_scissors(self):
+        self.assertEqual(vla.match_tool("抓取手术剪"), "scissors")
+        self.assertEqual(vla.match_tool("把剪刀拿起来"), "scissors")
 
 
 if __name__ == "__main__":

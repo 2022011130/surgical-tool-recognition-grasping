@@ -102,11 +102,11 @@ def build_scene():
                       p.createVisualShape(p.GEOM_BOX, halfExtents=[dg.TABLE_HALF, dg.TABLE_HALF, top_thick / 2],
                                           rgbaColor=[0.72, 0.75, 0.78, 1]),
                       [tx, ty, dg.TABLE_HEIGHT - top_thick / 2])
-    # 绿色手术单
+    # 亮青蓝手术单（与 demo_grasp 同源）
     p.createMultiBody(0, -1,
                       p.createVisualShape(p.GEOM_BOX,
                                           halfExtents=[dg.TABLE_HALF - 0.01, dg.TABLE_HALF - 0.01, 0.0005],
-                                          rgbaColor=[0.16, 0.40, 0.26, 1]),
+                                          rgbaColor=list(dg.CFG.DRAPE_RGB) + [1.0]),
                       [tx, ty, dg.TABLE_HEIGHT - 0.0003])
 
 

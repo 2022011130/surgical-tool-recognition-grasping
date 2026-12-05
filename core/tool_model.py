@@ -117,6 +117,26 @@ TOOL_SPECS_B = {
             {"type": "box", "half": [0.008, 0.0018, 0.001], "pos": [0.150, 0.0032, 0], "color": _B_GOLD_TIP},
         ],
     },
+    # Mayo 剪近似：环形手柄 + 轴体 + 交叉剪刃，总长 187mm。
+    # 注意：当前分割网络是 3 类权重（背景+手术刀/止血钳/镊子），
+    # 本几何已就绪但注册表里 enabled=false，待 4 类权重重训后再启用。
+    "scissors": {
+        "name_cn": "手术剪",
+        "mass": 0.040,
+        "width": 0.010,      # 握持轴体宽，也是主要抓取宽度
+        "height": 0.007,
+        "friction": 3.0,
+        "parts": [
+            {"type": "box", "half": [0.045, 0.0045, 0.0028], "pos": [0, 0, 0], "color": _B_STEEL_DARK},
+            {"type": "cylinder", "radius": 0.010, "height": 0.003, "pos": [-0.052, -0.0095, 0], "color": _B_STEEL_DARK},
+            {"type": "cylinder", "radius": 0.010, "height": 0.003, "pos": [-0.052, 0.0095, 0], "color": _B_STEEL_DARK},
+            {"type": "box", "half": [0.006, 0.007, 0.0035], "pos": [0.048, 0, 0], "color": _B_STEEL_BRIGHT},
+            {"type": "box", "half": [0.033, 0.0022, 0.0016], "pos": [0.079, -0.0026, 0], "color": _B_STEEL_BRIGHT},
+            {"type": "box", "half": [0.033, 0.0022, 0.0016], "pos": [0.079, 0.0026, 0], "color": _B_STEEL_BRIGHT},
+            {"type": "box", "half": [0.008, 0.0016, 0.0012], "pos": [0.117, -0.0012, 0], "color": _B_STEEL_BRIGHT},
+            {"type": "box", "half": [0.008, 0.0016, 0.0012], "pos": [0.117, 0.0012, 0], "color": _B_STEEL_BRIGHT},
+        ],
+    },
 }
 
 

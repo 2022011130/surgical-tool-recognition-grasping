@@ -1,6 +1,6 @@
 # 手术器械识别与抓取系统
 
-基于 **UR5 + Robotiq** 的 PyBullet 仿真主链路，以及 **AgileX PiPER + RealSense D435** 的真机迁移工具链。面向手术刀（scalpel）、止血钳（hemostat）、组织镊（forceps）三类器械，覆盖“RGB-D 感知 → 抓取参数推理 → 逆运动学 → 闭合/抬升 → 验收”的完整闭环。
+基于 **UR5 + Robotiq** 的 PyBullet 仿真主链路，以及 **AgileX PiPER + RealSense D435** 的真机迁移工具链。面向手术刀（scalpel）、止血钳（hemostat）、组织镊（forceps）、手术剪（scissors，暂为 staged）四类器械，覆盖“RGB-D 感知 → 抓取参数推理 → 逆运动学 → 闭合/抬升 → 验收”的完整闭环。
 
 项目用于验证手术器械抓取中的感知、规划、控制与安全约束，同时保留仿真到真机的迁移路径、标定工具和实验记录。
 
@@ -12,18 +12,21 @@
 |---|---|---|
 | PyBullet 仿真闭环 | 已完成 | rule / perception / BC 三条执行链路 |
 | 仿真回归 | 已完成 | seeds 0–19：rule 59/60、perception 59/60、BC 53/60 |
+| 四器械分割训练栈 | 代码闭环完成 | 支持固定注册表 ID 与四类采集/训练/评估；正式权重和指标验收未完成 |
+| 6D / 腕部 / 语音接口 | 离线部分完成 | 合成数学与 mock 测试通过；真实 6D 模型、现场手眼和麦克风验证待做 |
 | PiPER 真机链路 | 已打通 | 手术刀完成抓起与放置；止血钳、组织镊待现场验证 |
 | 真机标定 | 已完成 | 相机内参、外参、桌面平面、基座对齐已写入配置 |
 | 真实六维力传感器 | 未接入 | 仅提供 `RealForceSensor` 接口，真机用夹爪扭矩 + 开度代理 |
 | 端到端 VLA | 未实现 | 当前是模块化语言指令解析，不是以动作为输出的模型 |
 
 > 仿真成功率不代表真机成功率。真机能力边界见第 9 节。
+> 四器械阶段的执行顺序与验收口径见 [docs/roadmap.md](docs/roadmap.md)；手术剪几何已就绪，但分割权重仍为 3 类，暂以 `enabled=false` 保持 staged。
 
 ---
 
 ## 2. 主要功能
 
-- **器械建模**：三类器械的几何、质量、质心、可抓段与配色参数。
+- **器械建模**：四类器械的几何、质量、质心、可抓段与配色参数（手术剪暂为 staged）。
 - **RGB-D 感知**：颜色分割、分割网络、开放词汇三条路径；支持仿真与真实相机。
 - **抓取推理**：几何规则抓取点与抓取质量网络；支持语言条件约束（抓中部/尾部/前端）。
 - **执行策略**：规则管线、行为克隆（BC）管线、语言指令驱动。
@@ -122,7 +125,7 @@ Windows 下也可双击 `run_demo.bat`。
 ### 6.2 测试与本地 CI
 
 ```powershell
-# 单元测试（169 项）
+# 单元测试（216 项）
 python -m unittest discover -s tests -v
 
 # 完整本地 CI：语法编译 + 单测 + pyflakes + 标定自检 + 端到端冒烟
@@ -177,7 +180,7 @@ pybullet_ur5_robotiq/
 ├── docs/                     项目文档
 ├── logs/                     仿真回归与诊断日志
 ├── videos/                   演示视频
-├── tests/test_smoke.py       169 项单元测试与布局契约
+├── tests/                    216 项单元测试与布局契约
 ├── HANDOFF.md                交接与历史证据索引
 ├── requirements.txt
 ├── run_demo.bat
@@ -195,8 +198,10 @@ pybullet_ur5_robotiq/
 | 策略 | 成功数 | 备注 |
 |---|---|---|
 | rule（规则） | 59/60 | hemostat seed0 失败 |
-| perception（感知） | 59/60 | hemostat seed14 失败 |
-| BC（行为克隆） | 53/60 | 见 [结果说明](docs/results/results.md) |
+| perception（感知） | 59/60 | 本轮集成复测：forceps seed14 `FAIL_SLIP` |
+| BC（行为克隆） | 53/60 | 历史基线，本轮未重跑；见 [结果说明](docs/results/results.md) |
+
+2026-12-06 本轮 perception 复测与旧蓝布基线逐 seed 完全一致：scalpel 20/20、hemostat 20/20、forceps 19/20；证据为 `logs/sweep_integrated_20261206/summary.json`。`SAFETY_ENABLE=1` 的三工具 seed0 冒烟为 3/3，但这只是安全路径冒烟，不是 60 例安全全开回归。rule/BC 数字仍是既有历史基线。
 
 三轮重复统计（2026-11-29）：
 

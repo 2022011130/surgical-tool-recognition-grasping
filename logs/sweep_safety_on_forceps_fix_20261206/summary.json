@@ -1,0 +1,26 @@
+{
+  "source": "perception",
+  "close_scale": null,
+  "seeds": [
+    0
+  ],
+  "tools": [
+    "forceps"
+  ],
+  "jobs": 1,
+  "total": 1,
+  "pure_physical": 1,
+  "pure_physical_rate": 1.0,
+  "elapsed_sec": 31.8,
+  "rows": [
+    {
+      "seed": 0,
+      "tool": "forceps",
+      "tag": "PURE_PHYSICAL",
+      "attempts": 1,
+      "ok": true,
+      "secs": 31.8,
+      "log": "logs\\sweep_safety_on_forceps_fix_20261206\\s00_forceps.log"
+    }
+  ]
+}

@@ -14,7 +14,7 @@
 | `AUTO_GRASP` | 未设 | `1` | 无头自动抓取（关闭 GUI，自动选择目标） |
 | `DEMO_DIRECT` | 未设 | `1` | 强制 DIRECT 模式（无渲染窗口） |
 | `TARGET_TOOL` | `scalpel` | `scalpel` / `hemostat` / `forceps` | 自动模式的目标器械 |
-| `GRASP_SOURCE` | `network` | `network` / `perception` / `geometry-rule` | 抓取参数来源 |
+| `GRASP_SOURCE` | `network` | `network` / `perception` / `geometry-rule` / `pose6d` | 抓取参数来源；`pose6d` 要求感知结果含 `pose`（T_world_tool）与可选 `pose_cov`，倾斜或不确定性超限会拒抓 |
 | `SEG_SOURCE` | 仿真 `color`；`ARM_BACKEND=real` 时 `net` | `color` / `net` / `net-color` / `open-vocab` | 器械识别来源；`open-vocab` 用自然语言指代定位，后端不可用时按运行模式回退 `net`/`color` |
 | `GRASP_SEED` | 未设 | 整数 | 固定器械摆放随机种子，复现单次结果 |
 | `DEMO_GUI` | 未设 | `1` | `AUTO_GRASP=1` 时仍保留 GUI 渲染；默认自动模式走 DIRECT 无头 |
@@ -114,7 +114,22 @@
 | `OPEN_VOCAB_GDINO_MODEL` | 本地 `data/models/grounding-dino-tiny`（存在时），否则 `IDEA-Research/grounding-dino-tiny` | Grounding DINO 模型路径/模型名（`OPEN_VOCAB_BACKEND=gdino`）；本地权重齐全时无需联网 |
 | `HF_ENDPOINT` | 官方 Hub | 设为 `https://hf-mirror.com` 可加速/绕过网络问题下载 CLIP / Grounding DINO 权重 |
 
-## 三、成像域随机化（HDRI 之外的光照 / 噪声模拟）
+## 三、语音与腕部微调（默认关闭）
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `SPEECH_ENABLE` | `0` | `1` 启用输入窗口的本地语音按钮；缺依赖/麦克风/本地模型时只报告不可用，不影响文本 |
+| `SPEECH_MODEL` | `small` | faster-whisper 本地模型名或路径；只读本地文件，不自动下载 |
+| `SPEECH_DEVICE` | `cpu` | faster-whisper 推理设备 |
+| `SPEECH_LANGUAGE` | `zh` | 语音识别语言 |
+| `SPEECH_SECONDS` | `4` | 单次录音时长（秒） |
+| `WRIST_REFINE_ENABLE` | `0` | `1` 启用下降中点腕部偏移修正；必须提供 `WRIST_TARGET_PROVIDER(tool_type)`，观测失败即中止 |
+| `WRIST_REFINE_THRESHOLD_M` | `0.003` | 腕部观测与计划点的 XY 偏差死区；未超过不修正 |
+| `WRIST_REFINE_MAX_M` | `0.015` | 单次腕部 XY 修正限幅 |
+
+文本与语音同时给出不同器械目标时要求确认，不执行；一致时采用文本命令。
+
+## 四、成像域随机化（HDRI 之外的光照 / 噪声模拟）
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
@@ -122,7 +137,7 @@
 | `SIM_DOMAIN_SEED` | `0` | 域随机化随机种子 |
 | `SIM_METAL_TOOLS` | `0` | 设为 `1` 时器械改为统一金属灰（去掉鲜亮色标） |
 
-## 四、安全约束层
+## 五、安全约束层
 
 设 `SAFETY_ENABLE=1` 后才生效；关闭时不检查、不打印任何日志。
 
@@ -135,11 +150,12 @@
 | `SAFETY_Z_MIN` | `0.02` | 末端最低高度（m） | 硬停机 |
 | `SAFETY_MAX_FT_FORCE` | `60` | F/T 合力上限（N） | 硬停机（`FAIL_SAFETY`） |
 | `SAFETY_MAX_FT_TORQUE` | `10` | F/T 合力矩上限（N·m） | 硬停机（`FAIL_SAFETY`） |
+| `SAFETY_COLLISION_CLEARANCE` | `0.001` | 非目标器械包围盒碰撞预检余量（m）；目标器械自动排除 | 硬停机 |
 
 说明：本次抓取的目标器械接触力不计入“异常接触力”；桌面、墙壁和其他器械等
 外部接触会保留并参与判定。机械臂自身 link 间接触被排除，不能与外部碰撞混算。
 
-## 五、仿真空间与运动参数（`SIM_*`）
+## 六、仿真空间与运动参数（`SIM_*`）
 
 ### 空间与运动
 
@@ -156,6 +172,7 @@
 | `SIM_LIFT_HEIGHT` | `0.45` | m | 抬升阶段目标 z |
 | `SIM_GRASP_STEPS` | `150` | 步 | 下降阶段步进数 |
 | `SIM_PAD_CLEARANCE` | `0.0015` | m | 指垫底面离桌面的余量 |
+| `SIM_DRAPE_RGB` | `0.10,0.52,0.70` | 0~1 | 手术单颜色（亮青蓝，与现场一致；逗号分隔 r,g,b） |
 
 ### 物性：夹爪手指
 
@@ -189,7 +206,7 @@
 
 这些物性值主要服务 sim2real 对比：真机实测值不同时，直接改环境变量即可，无需改代码。
 
-## 六、调试开关
+## 七、调试开关
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
@@ -197,7 +214,7 @@
 | `DESCENT_DEBUG` | `0` | 打印下降阶段的新接触组合、高度与器械位移 |
 | `CALIB_DEBUG` | `0` | 标定过程逐点打印试验细节 |
 
-## 七、相机配置 JSON（`config/camera.json`）
+## 八、相机配置 JSON（`config/camera.json`）
 
 优先级：`CAMERA_CONFIG` 环境变量 > `config/camera.json` > 内置默认。
 所有字段可选，缺省即用内置默认。
@@ -218,7 +235,7 @@
 
 在线仿真路径不做去畸变；`k1/k2` 仅影响 `offline_infer.py` 对真实图像的预处理。
 
-## 八、常用组合
+## 九、常用组合
 
 ```powershell
 # 固定摆放、无头、只看手术刀
@@ -237,7 +254,7 @@ $env:GRIPPER_MODEL="140"; python demo_grasp.py
 $env:SAFETY_ENABLE="1"; $env:SAFETY_Z_MIN="2.0"; $env:AUTO_GRASP="1"; python demo_grasp.py
 ```
 
-## 九、PiPER / RealSense 真机配置
+## 十、PiPER / RealSense 真机配置
 
 这些配置只影响真机或实时相机路径；默认仿真不需要连接硬件。真机证据与现场缺口见
 [PiPER 真机总账](real-robot/piper_real_robot_handoff.md)。
@@ -286,7 +303,7 @@ $env:SAFETY_ENABLE="1"; $env:SAFETY_Z_MIN="2.0"; $env:AUTO_GRASP="1"; python dem
 GUI 需要桌面 Tkinter / PyBullet GUI 和显示环境。本文中的真机变量说明不等于默认可执行
 运动；使能、归位、夹爪、固件、零点与限位写入均需另行现场确认。
 
-## 九之二、真机诊断 / 通宵脚本变量
+## 十一、真机诊断 / 通宵脚本变量
 
 以下变量主要服务真机诊断、标定采集与 `night_campaign` 编排器；默认值不影响常规仿真。
 
@@ -344,7 +361,7 @@ GUI 需要桌面 Tkinter / PyBullet GUI 和显示环境。本文中的真机变�
 | `DEMO_MAX_ATTEMPTS` | `6` | `start_demo.py` 自动尝试上限 |
 | `DEMO_NO_BROWSER` | 未设 | 设为 `1` 不自动打开浏览器 |
 
-## 十、VLA 指令解析（可选，默认规则解析）
+## 十二、VLA 指令解析（可选，默认规则解析）
 
 | 变量 | 默认 | 作用与边界 |
 |---|---|---|

@@ -22,6 +22,7 @@ collect_seg_data / diag_deploy 等脚本共享的魔法数字。所有值都支�
   SIM_LIFT_HEIGHT       抬升目标 z（m，默认 0.45；PiPER 为 0.28，受 J5 ±75° 限制）
   SIM_GRASP_STEPS       下降阶段步进数（默认 150）
   SIM_PAD_CLEARANCE     夹爪垫底面离桌面余量（m，默认 0.0015）
+  SIM_DRAPE_RGB         手术单颜色（"r,g,b"，0~1，默认亮青蓝 0.10,0.52,0.70）
 
 物理参数（真机 sim2real 对比时需要知道仿真侧用了什么值）：
   SIM_FINGER_MASS           夹爪手指单指质量（kg，默认 0.05）
@@ -51,6 +52,20 @@ def _env_float(name, default):
         return float(default)
 
 
+def _env_rgb(name, default):
+    """读 "r,g,b" 形式的环境变量；缺失或非法时回退默认值。"""
+    raw = os.environ.get(name)
+    if not raw:
+        return tuple(default)
+    try:
+        parts = [float(v.strip()) for v in raw.split(",")]
+    except ValueError:
+        return tuple(default)
+    if len(parts) != 3:
+        return tuple(default)
+    return tuple(min(1.0, max(0.0, v)) for v in parts)
+
+
 @dataclass(frozen=True)
 class SimConfig:
     """仿真空间与运动参数。所有值都是 float / tuple，便于 JSON 化和测试覆盖。"""
@@ -68,6 +83,10 @@ class SimConfig:
     LIFT_HEIGHT: float = 0.45
     GRASP_STEPS: int = 150
     PAD_TABLE_CLEARANCE: float = 0.0015
+
+    # 手术单颜色：亮青蓝，贴近真实手术布；蓝色会与蓝柄器械冲突，
+    # 训练时颜色仍随机化，颜色只作辅助线索。
+    DRAPE_RGB: tuple = (0.10, 0.52, 0.70)
 
     # ----- 夹爪手指物理参数 -----
     FINGER_MASS: float = 0.05
@@ -153,6 +172,7 @@ class SimConfig:
             LIFT_HEIGHT=_env_float("SIM_LIFT_HEIGHT", 0.28 if _piper else 0.45),
             GRASP_STEPS=int(_env_float("SIM_GRASP_STEPS", 150)),
             PAD_TABLE_CLEARANCE=_env_float("SIM_PAD_CLEARANCE", 0.0015),
+            DRAPE_RGB=_env_rgb("SIM_DRAPE_RGB", (0.10, 0.52, 0.70)),
             # 夹爪物理
             FINGER_MASS=_env_float("SIM_FINGER_MASS", 0.05),
             FINGER_LAT_FRICTION=_env_float("SIM_FINGER_LAT_FRICTION", 10.0),

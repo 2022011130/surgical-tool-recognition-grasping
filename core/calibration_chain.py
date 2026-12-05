@@ -14,7 +14,8 @@ calib_base_alignment.py）各自产出标定参数并写入 config/calibration.j
   world = R_wb @ base + t_wb  （基座对齐正变换）
   base  = R_bw @ world + t_bw （上式的逆，calibration.json 里 base_from_world 字段）
 
-本模块只做"已标定参数的组合变换 + 端到端自测"，不重复求解器。
+固定相机部分做已标定参数的组合变换 + 端到端自测；随臂相机部分提供
+眼在手上标定与像素到基座的纯变换，均无硬件依赖。
 """
 import math
 
@@ -25,6 +26,8 @@ __all__ = [
     "camera_points_from_pixels",
     "apply_rigid",
     "invert_rigid",
+    "solve_eye_in_hand",
+    "wrist_pixels_to_base",
 ]
 
 
@@ -108,6 +111,159 @@ class CalibrationChain(object):
         """识别点（像素+深度）-> 机械臂基座系 3D 点 (N,3)，单位米。"""
         world = self.pixel_depth_to_world(pixels, depth)
         return apply_rigid(self.R_bw, self.t_bw, world)
+
+
+def _validated_transform(T, name):
+    """校验右手刚体齐次矩阵，返回独立的 float64 数组。"""
+    T = np.asarray(T, dtype=float)
+    if T.shape != (4, 4):
+        raise ValueError(f"{name} 必须为 4x4，实际 {T.shape}")
+    if not np.all(np.isfinite(T)):
+        raise ValueError(f"{name} 含 NaN/Inf")
+    if not np.allclose(T[3], [0.0, 0.0, 0.0, 1.0], atol=1e-8):
+        raise ValueError(f"{name} 最后一行必须为 [0,0,0,1]")
+    R = T[:3, :3]
+    if (not np.allclose(R.T @ R, np.eye(3), atol=1e-5)
+            or not math.isclose(float(np.linalg.det(R)), 1.0, abs_tol=1e-5)):
+        raise ValueError(f"{name} 的旋转块必须是右手正交旋转矩阵")
+    return T.copy()
+
+
+def _solve_handeye_numpy(R_gripper2base, t_gripper2base,
+                         R_target2cam, t_target2cam):
+    """AX=XB 的线性后备求解：Kronecker/SVD 求旋转，再最小二乘求平移。
+
+    用于精简 OpenCV 构建缺少 calibrateHandEye 的环境。输入与 OpenCV 相同，
+    返回相机->夹爪的 R,t。正式现场标定仍应同时报告残差并人工复核。
+    """
+    rows_r, rows_t = [], []
+    n = len(R_gripper2base)
+    for j in range(n):
+        Rgj, tgj = R_gripper2base[j], np.asarray(t_gripper2base[j]).reshape(3)
+        Rcj, tcj = R_target2cam[j], np.asarray(t_target2cam[j]).reshape(3)
+        for i in range(n):
+            if i == j:
+                continue
+            Rgi, tgi = R_gripper2base[i], np.asarray(t_gripper2base[i]).reshape(3)
+            Rci, tci = R_target2cam[i], np.asarray(t_target2cam[i]).reshape(3)
+            # G_j^-1 G_i X = X C_j C_i^-1（固定标定板约束）
+            Ra = Rgj.T @ Rgi
+            ta = Rgj.T @ (tgi - tgj)
+            Rb = Rcj @ Rci.T
+            tb = tcj - Rb @ tci
+            rows_r.append(np.kron(np.eye(3), Ra) - np.kron(Rb.T, np.eye(3)))
+            rows_t.append(Ra - np.eye(3))
+    M = np.concatenate(rows_r, axis=0)
+    _, _, vt = np.linalg.svd(M, full_matrices=False)
+    raw = vt[-1].reshape((3, 3), order="F")
+    if np.linalg.det(raw) < 0:
+        raw = -raw
+    u, _, rv = np.linalg.svd(raw)
+    R = u @ rv
+    if np.linalg.det(R) < 0:
+        raise ValueError("手眼标定后备求解未得到有效旋转")
+
+    rhs = []
+    for j in range(n):
+        Rgj, tgj = R_gripper2base[j], np.asarray(t_gripper2base[j]).reshape(3)
+        Rcj, tcj = R_target2cam[j], np.asarray(t_target2cam[j]).reshape(3)
+        for i in range(n):
+            if i == j:
+                continue
+            Rgi, tgi = R_gripper2base[i], np.asarray(t_gripper2base[i]).reshape(3)
+            Rci, tci = R_target2cam[i], np.asarray(t_target2cam[i]).reshape(3)
+            Ra = Rgj.T @ Rgi
+            ta = Rgj.T @ (tgi - tgj)
+            Rb = Rcj @ Rci.T
+            tb = tcj - Rb @ tci
+            rhs.append(R @ tb - ta)
+    t = np.linalg.lstsq(np.concatenate(rows_t, axis=0),
+                        np.concatenate(rhs), rcond=None)[0]
+    if not np.all(np.isfinite(t)):
+        raise ValueError("手眼标定后备求解得到非有限平移")
+    return R, t.reshape(3, 1)
+
+
+def solve_eye_in_hand(gripper_from_base_poses, camera_from_target_poses):
+    """用 ``cv2.calibrateHandEye`` 求眼在手上的 ``T_gripper_camera``。
+
+    所有齐次矩阵采用 T_目标_源 记法，平移单位为米：
+      gripper_from_base_poses: T_gripper_base，基座系点 -> 夹爪系；
+      camera_from_target_poses: T_camera_target，固定标定板系点 -> 相机系；
+      返回 T_gripper_camera，相机系点 -> 夹爪系，即 OpenCV cam2gripper。
+
+    至少提供 3 组同步位姿，且夹爪姿态必须有旋转变化；只平移无法求解。
+    相机系使用本模块统一的 x 右 / y 上 / z 前约定。输入矩阵形状、有限数、
+    旋转正交性和求解输出都会校验，异常以 ValueError 明确报告。
+    """
+    gripper_from_base = [
+        _validated_transform(T, f"gripper_from_base_poses[{i}]")
+        for i, T in enumerate(gripper_from_base_poses)
+    ]
+    camera_from_target = [
+        _validated_transform(T, f"camera_from_target_poses[{i}]")
+        for i, T in enumerate(camera_from_target_poses)
+    ]
+    if len(gripper_from_base) != len(camera_from_target):
+        raise ValueError("手眼标定两组位姿数量不一致")
+    if len(gripper_from_base) < 3:
+        raise ValueError("手眼标定至少需要 3 组有位姿旋转变化的同步样本")
+
+    rotations = [T[:3, :3] for T in gripper_from_base]
+    max_rotation = 0.0
+    for i in range(len(rotations)):
+        for j in range(i + 1, len(rotations)):
+            relative = rotations[i].T @ rotations[j]
+            cosine = min(1.0, max(-1.0, (float(np.trace(relative)) - 1.0) / 2.0))
+            max_rotation = max(max_rotation, math.acos(cosine))
+    if max_rotation <= 1e-6:
+        raise ValueError("手眼标定样本只有平移或旋转变化不足，无法可靠求解")
+
+    # OpenCV 第一个输入是 gripper2base，恰为 T_gripper_base 的逆；
+    # 第二个输入 target2cam 与 T_camera_target 相同。
+    R_gripper2base, t_gripper2base = [], []
+    for T in gripper_from_base:
+        R, t = invert_rigid(T[:3, :3], T[:3, 3])
+        R_gripper2base.append(R)
+        t_gripper2base.append(t.reshape(3, 1))
+    R_target2cam = [T[:3, :3] for T in camera_from_target]
+    t_target2cam = [T[:3, 3].reshape(3, 1) for T in camera_from_target]
+
+    try:
+        import cv2
+    except ImportError as err:
+        raise ImportError("solve_eye_in_hand 需要 opencv-python") from err
+    calibrate_hand_eye = getattr(cv2, "calibrateHandEye", None)
+    method = getattr(cv2, "CALIB_HAND_EYE_TSAI", None)
+    if calibrate_hand_eye is None or method is None:
+        R_cam2gripper, t_cam2gripper = _solve_handeye_numpy(
+            R_gripper2base, t_gripper2base, R_target2cam, t_target2cam)
+    else:
+        try:
+            R_cam2gripper, t_cam2gripper = calibrate_hand_eye(
+                R_gripper2base, t_gripper2base, R_target2cam, t_target2cam,
+                method=method)
+        except cv2.error as err:
+            raise ValueError(f"OpenCV 手眼标定失败：{err}") from err
+    T_gripper_camera = np.eye(4, dtype=float)
+    T_gripper_camera[:3, :3] = R_cam2gripper
+    T_gripper_camera[:3, 3] = np.asarray(t_cam2gripper, dtype=float).reshape(3)
+    return _validated_transform(T_gripper_camera, "T_gripper_camera")
+
+
+def wrist_pixels_to_base(pixels, depth, intrinsics, T_base_gripper,
+                         T_gripper_camera):
+    """腕部相机像素+深度 -> 基座系点 (N,3)，只做刚体变换，单位米。
+
+    ``pixels`` 为 (u,v)，``depth`` 是相机前向 z（不是欧氏距离），
+    ``intrinsics=(fx,fy,cx,cy)``。依次应用相机->夹爪、夹爪->基座：
+    ``p_base = T_base_gripper @ T_gripper_camera @ p_camera``。
+    """
+    T_base_gripper = _validated_transform(T_base_gripper, "T_base_gripper")
+    T_gripper_camera = _validated_transform(T_gripper_camera, "T_gripper_camera")
+    cam = camera_points_from_pixels(pixels, depth, intrinsics)
+    T_base_camera = T_base_gripper @ T_gripper_camera
+    return apply_rigid(T_base_camera[:3, :3], T_base_camera[:3, 3], cam)
 
 
 def _euler_rot(rx, ry, rz):

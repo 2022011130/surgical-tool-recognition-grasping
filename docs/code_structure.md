@@ -115,8 +115,8 @@ core/perception.py
 
 | 检查 | 当前实测 | 证据 |
 |---|---|---|
-| `python -m unittest discover -s tests` | **169/169 通过**（含安全、布局、截断恢复、标定链、标定 fail-closed、PiPER 迁移、无传感器判定、契约/配置、仓库一致性等） | `python scripts/ci/check.py --skip-e2e` |
-| 全仓 Python 静态语法检查 | **110 个 .py** 语法编译 + pyflakes 全过（CI 口径，排除 `.venv`/`archive`/`docs`/`data`） | `python scripts/ci/check.py --skip-e2e` |
+| `python -m unittest discover -s tests` | **216/216 通过**（含安全、布局、动态分割类别、6D 候选、合成手眼、语音融合、标定 fail-closed、PiPER 迁移、契约/配置等） | 2026-12-06 `python scripts/ci/check.py` |
+| 全仓 Python 静态语法检查 | **115 个 .py** 语法编译 + pyflakes 全过（CI 口径，排除 `.venv`/`archive`/`docs`/`data`） | 2026-12-06 `python scripts/ci/check.py` |
 | 快速端到端 / 安全 / 标定自检 | **3/3 PURE_PHYSICAL；5/5；3/3** | [端到端](../logs/repo_audit_20261129_004113/final_diag_e2e.log)、[安全](../logs/repo_audit_20261129_004113/final_diag_safety.log)、[标定](../logs/repo_audit_20261129_004113/final_calibration_selftests.log) |
 | 无硬件监控台 / RealSense 离线入口 | **自检通过；`--help` 通过且未打开相机** | [监控台](../logs/repo_audit_20261129_004113/final_monitor_selftest.log)、[查看器](../logs/repo_audit_20261129_004113/final_rs_viewer_help.log) |
 | `python -m core.calibration_chain`（标定链自测） | **PASS**：识别点→基座端到端误差 ~0（<1mm），未标定模板被正确拒绝 | 新增模块自测，单测 `TestCalibrationChain` 5 项 |
@@ -128,6 +128,8 @@ core/perception.py
 
 | 时期/管线 | 范围 | 结果 | 证据 |
 |---|---|---|---|
+| 2026-12-06 新离线栈集成 | seeds 0–19 × 三器械，perception 来源 | **59/60**（scalpel 20/20、hemostat 20/20、forceps 19/20）；仅 forceps seed14 `FAIL_SLIP`，与蓝布基线逐 seed 一致 | [本次 summary](../logs/sweep_integrated_20261206/summary.json) |
+| 2026-12-06 安全开启冒烟 | 三器械 seed0，`SAFETY_ENABLE=1` | **3/3 PURE_PHYSICAL**；仅为安全路径冒烟 | [本次 summary](../logs/sweep_safety_on_final_20261206/summary.json) |
 | 2026-11-29 perception 回退修复 | seeds 1–20 × 三器械，perception 来源 | **59/60**（scalpel 20/20、hemostat 19/20、forceps 20/20）；8 项回退恢复 7 项，仅 hemostat seed14 残留 | [本次 summary](../logs/sweep_perception_after_legacy/summary.json)、[差异说明](repo_audit_progress.md) |
 | 2026-11-27 旧算法 perception 基线 | seeds 1–20 × 三器械，perception 来源 | **60/60**，不是当前算法复测结果 | [旧基线](../logs/sweep_openblas_full/summary.json) |
 | 2026-11-28 forceps 专项后的 rule 参考 | seeds 0–19 × 三器械，规则管线 | **59/60** | [Spec](forceps_fix/spec.md)、[任务记录](forceps_fix/tasks.md) |

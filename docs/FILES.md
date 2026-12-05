@@ -24,24 +24,26 @@
 | `config.py` | `SimConfig` 与 `SIM_*` 环境变量，集中管理仿真空间、运动和接触参数。 |
 | `camera.py` | 相机配置、投影内参、去畸变、设备枚举及 `RealSenseSource`；真实输入统一为 RGB + 米制深度，并对齐深度到彩色。 |
 | `perception.py` | 仿真/真实 RGB-D 感知：颜色、分割网络、混合或开放词汇来源，连通域、位姿估计、失败标签和域随机化。 |
-| `seg_net.py` | RGB-D 分割网络、预处理、单模型/双权重推理与权重加载。 |
+| `seg_net.py` | RGB-D 分割网络、预处理、单模型/双权重推理与权重加载；类别数从权重自动推断，支持四类训练权重。 |
 | `grasp_net.py` | 深度到抓取质量、角度和宽度的网络，候选生成、坐标转换及可选语言条件分支。 |
 | `tool_model.py` | A/B 档器械几何、质量、质心、配色与 PyBullet 刚体创建。 |
 | `tool_registry.py` | 加载并校验 `config/tools.json`，向感知、分割和语言模块提供统一类别信息。 |
 | `robot.py` | PyBullet 机器人模型与关节控制：`UR5Robotiq85`、`UR5Robotiq140`、`Piper6DoF`。 |
 | `grasp_api.py` | `GraspParam`、夹爪抽象及 Robotiq 85/140、PiPER 平行夹爪适配。 |
+| `grasp_6d.py` | 由工具 6D 位姿与注册表可抓段生成候选，校验开度/协方差/倾斜，并实现腕部修正死区与限幅。 |
 | `backend.py` | `ArmBackend` 执行接口；`SimBackend` 推进 PyBullet，`RealBackend` 经 PiPER CAN 执行并维护数字孪生。 |
 | `piper_driver.py` | PiPER 真机运动/夹爪驱动：CAN 下发、限位、限速、反馈一致性、跟随误差、超时与停止处理。 |
 | `piper_can.py` | PiPER CAN 总线打开与反馈帧解析；该模块本身只读反馈，不含运动发送接口。 |
-| `safety.py` | 夹持力、外部接触、F/T、关节速度和末端高度安全门。 |
+| `safety.py` | 夹持力、外部接触、F/T、关节速度、末端高度及桌面/非目标器械 AABB 安全门。 |
 | `force_sensor.py` | 六维 `Wrench`、仿真接触力合成、空传感器及真实 F/T reader 注入接口。 |
 | `force_control.py` | 夹持力伺服与滑移检测的纯数学实现。 |
 | `grasp_language.py` | “抓中部/尾部/前端、轻夹/夹紧”等条件解析、抓取点约束和语义向量。 |
 | `open_vocab.py` | 文本指代到候选掩码；规则后端及惰性 CLIP/Grounding DINO 后端，不可用时回退。 |
 | `vla.py` | 自然语言到结构化 intent 的规则/可选 LLM 解析器；属于模块化语言入口，不是端到端 VLA 模型。 |
+| `speech.py` | 可选本地 faster-whisper 语音输入与文本/语音融合；目标冲突要求确认，默认关闭且不自动下载模型。 |
 | `policy.py` | 统一 `Observation`、`Action`、`ActionChunk`、策略接口及规则策略适配。 |
 | `imitation.py` | 示教幕录制/回放、数据集构建、BC 训练与 `BCPolicy`；支持关节、任务空间和混合抓取相位动作。 |
-| `real_data.py` | 真实 RGB-D/掩码/位姿 `.npz` schema、校验与读写。 |
+| `real_data.py` | 真实 RGB-D/掩码/6D 位姿/位姿协方差 `.npz` schema v2、校验与读写。 |
 | `run_logger.py` | 可选阶段级 JSONL 日志，默认写入 `real_data/logs/`。 |
 | `hud.py` | `real_detect`、`rs_viewer` 共用的 OpenCV HUD。 |
 | `ui_theme.py` | `monitor_app`、`launcher_hub` 共用的 Tk 主题与控件样式。 |
@@ -49,6 +51,7 @@
 | `contract.py` | `[验收结果]` / `[策略验收]` 的唯一输出出口，保持机读格式逐字节不变。 |
 | `settings.py` | 抓取/BC 环境变量的统一读取与取值校验（`env_bool/float/int/list`）。 |
 | `calibration_check.py` | 真机标定完整性与残差判据（`_status=done`、外参 det=-1、重投影/桌面/基座阈值）；真机入口 fail-closed 的唯一依据。 |
+| `calibration_chain.py` | 固定相机到基座的组合变换、eye-in-hand 手眼求解（含 NumPy 后备）及腕部像素到基座变换。 |
 
 ### 1.3 `scripts/sim/` 仿真入口
 
@@ -157,12 +160,17 @@
 | 路径 | 当前职责/结果 |
 |---|---|
 | `tests/test_smoke.py` | 标准库 `unittest`：数学、感知、网络、机器人、安全、真实后端、开放词汇、模仿学习、标定、契约/配置及仓库布局/启动器/交接链接契约。 |
-| `python scripts/ci/check.py --skip-e2e` | 当前实测 **169/169 通过**（含新增 `TestCalibrationCheck`、`TestContractAndSettings` 与 `.py` 个人路径扫描）。 |
-| `python scripts/ci/check.py --skip-e2e` | CI 口径覆盖 **110 个 .py**（排除 `.venv`/`archive`/`docs`/`data`），语法编译 + pyflakes 全过。 |
+| `tests/test_seg_stack.py` | 四类分割的注册表类别、动态输出维度、训练辅助函数与权重加载回归。 |
+| `tests/test_grasp_6d.py` | 6D 候选、协方差/倾斜拒识、腕部微调死区及合成手眼标定。 |
+| `tests/test_speech.py` | 语音配置、无硬件注入、文本/语音融合与冲突拒执行。 |
+| `python scripts/ci/check.py` | 2026-12-06 实测 **216/216 通过**，完整 CI **5/5**（含 scalpel seed0 PURE_PHYSICAL）。 |
+| `python scripts/ci/check.py` | CI 口径覆盖 **115 个 .py**（排除 `.venv`/`archive`/`docs`/`data`），语法编译 + pyflakes 全过。 |
 | `logs/repo_audit_20261129_004113/final_diag_e2e.log` | 快速端到端 **3/3 PURE_PHYSICAL**。 |
 | `logs/repo_audit_20261129_004113/final_diag_safety.log` | 安全验收 **5/5 通过**。 |
 | `python scripts/real/calib_selftest.py` | 标定合成数据自检 **5/5 通过**（外参/桌面/基座/端到端链/阈值判据）。 |
-| `logs/stats/perception_r*/summary.json` | 当前 perception **59/60**（seeds 1-20，仅 hemostat seed14）；三轮重复结果见 `docs/results.md`。 |
+| `logs/sweep_integrated_20261206/summary.json` | 当前集成 perception **59/60**（seeds 0-19，仅 forceps seed14）；与蓝布基线逐 seed 一致。 |
+| `logs/sweep_safety_on_final_20261206/summary.json` | `SAFETY_ENABLE=1` 三类 seed0 冒烟 **3/3 PURE_PHYSICAL**。 |
+| `logs/stats/perception_r*/summary.json` | 历史三轮 perception **59/60**（seeds 1-20，仅 hemostat seed14）；详见 `docs/results/results.md`。 |
 
 完整逐 seed 结果、差异归因边界与未测项见 [整理进度](repo_audit_progress.md)。端到端、多种子和真机脚本不因单元测试通过而自动视为已复测；历史回归结果只按当时命令、seed 和管线解读。
 

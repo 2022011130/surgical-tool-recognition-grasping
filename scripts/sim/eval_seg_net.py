@@ -23,8 +23,8 @@ if _ROOT not in sys.path:
 import numpy as np
 import pybullet as p
 
-import collect_seg_data as cs
 import demo_grasp as dg
+from scripts.sim import collect_seg_data as cs
 from core import seg_net as sg
 from core import perception
 
@@ -36,27 +36,44 @@ def wrap_deg(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenes", type=int, default=20)
+    ap.add_argument("--classes", default=None,
+                    help="逗号分隔的评估类别；默认启用类，可显式包含 staged scissors")
+    ap.add_argument("--model", default=sg.MODEL_PATH, help="待评估的分割权重路径")
     ap.add_argument("--seed", type=int, default=123)
     ap.add_argument("--source", default="net", choices=["net", "color"],
                     help="求位姿/检出用的识别来源；默认 net，才是在评估分割网络本身")
     ap.add_argument("--metal-tools", action="store_true",
                     help="器械统一为金属灰系（配合 SIM_DOMAIN_RAND=1 评估真机场景）")
     args = ap.parse_args()
+    classes = cs.resolve_classes(args.classes)
+    selected_ids = [cs.CLS_ID[k] for k in classes]
+    class_names = cs.class_name_map(classes)
     perception.SEG_SOURCE = args.source
+    if os.path.abspath(args.model) != os.path.abspath(sg.MODEL_PATH):
+        # detect_tools 内部也走 seg_net；自定义权重没有指定 metal 配对时按单模型评估。
+        sg.MODEL_PATH = args.model
+        sg.METAL_WEIGHT = ""
 
     rng = np.random.RandomState(args.seed)
     p.connect(p.DIRECT)
-    model = sg.load_model()
+    model = sg.load_model(args.model)
+    n_class = int(model.head.out_channels)
+    required_n_class = cs.n_class_for(classes)
+    if n_class < required_n_class:
+        raise ValueError(
+            f"模型输出类别数不足: {args.model} 为 {n_class} 类，"
+            f"当前 --classes 至少需要 {required_n_class} 类"
+        )
 
-    inter = np.zeros(sg.N_CLASS, np.int64)
-    union = np.zeros(sg.N_CLASS, np.int64)
+    inter = np.zeros(n_class, np.int64)
+    union = np.zeros(n_class, np.int64)
     fg_i = fg_u = 0
     cls_ok = cls_tot = 0
     pos_err, yaw_err = [], []
     detected = 0
     for ep in range(args.scenes):
         cs.build_env(rng)
-        tools = cs.spawn_tools(rng, metal=args.metal_tools)
+        tools = cs.spawn_tools(rng, metal=args.metal_tools, classes=classes)
         rgb, depth = perception.capture()
 
         # 逐像素真值（与训练标签同一套投影凸包）
@@ -67,7 +84,7 @@ def main():
         y0, x0 = sg.CROP_Y0, sg.CROP_X0
         g = gt[y0:y0 + sg.NET_H, x0:x0 + sg.NET_W]
         q = pred[y0:y0 + sg.NET_H, x0:x0 + sg.NET_W]
-        for c in range(sg.N_CLASS):
+        for c in range(n_class):
             inter[c] += int(((q == c) & (g == c)).sum())
             union[c] += int(((q == c) | (g == c)).sum())
         fg_i += int(((q > 0) & (g > 0)).sum())      # 前景并集：detect_tools 实际用它求几何
@@ -98,9 +115,10 @@ def main():
             print(f"  ...{ep + 1}/{args.scenes} 场景", flush=True)
 
     iou = inter / np.maximum(union, 1)
-    n_tools = args.scenes * 3
+    n_tools = args.scenes * len(classes)
     print(f"\n共 {args.scenes} 场景 / {n_tools} 件工具")
-    print("逐像素 IoU: " + " ".join(f"{sg.CLASS_NAMES[i]}={iou[i]:.3f}" for i in range(sg.N_CLASS)))
+    print("逐像素 IoU: " + " ".join(f"{class_names[i]}={iou[i]:.3f}"
+                                    for i in [0] + selected_ids))
     print(f"前景并集 IoU: {fg_i / max(1, fg_u):.3f}（detect_tools 求几何用的就是这个区域）")
     print(f"分类正确率: {cls_ok / max(1, cls_tot) * 100:.1f}%  ({cls_ok}/{cls_tot})")
     print(f"检出率: {detected / max(1, n_tools) * 100:.1f}%  ({detected}/{n_tools})")

@@ -52,7 +52,7 @@ python demo_grasp.py
 # 默认就是这个
 python demo_grasp.py
 ```
-- **感知 59/60**（seeds 0-19）
+- **感知 59/60**（2026-12-06 集成复测，seeds 0-19；forceps seed14 `FAIL_SLIP`）
 - 位置：`core/perception.py` + `core/grasp_net.py`
 - 思路：Grounding DINO → Mask R-CNN → 深度反投影 → 中心 refine → 抓取姿态
 
@@ -69,7 +69,7 @@ python demo_grasp.py
 
 ```powershell
 python scripts/ci/check.py
-# 5 步 ~20s：语法编译（110 文件）→ 169 单测 → pyflakes → 标定数学自检 → e2e 冒烟
+# 5 步实测 49.9s：语法编译（115 文件）→ 216 单测 → pyflakes → 标定数学自检 → e2e 冒烟
 # 期望：[CI PASS] 全部通过
 ```
 

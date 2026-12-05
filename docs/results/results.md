@@ -1,6 +1,6 @@
 # 结果口径（单一事实源）
 
-更新：2026-11-29。历史文档保留各自发生日期的数字；本页只记录**当前出厂配置**的实测结果。
+更新：2026-12-06。历史文档保留各自发生日期的数字；本页只记录**当前出厂配置**的实测结果。
 与本文不一致的旧数字，以本文为准并视为历史记录。
 
 ## 出厂配置
@@ -20,10 +20,14 @@
 
 | 检查 | 当前结果 | 证据 |
 |---|---|---|
-| 冒烟 / 契约测试 | **169/169** | `python scripts/ci/check.py --skip-e2e` |
+| 完整 CI / 契约测试 | **216/216；CI 5/5**（2026-12-06） | `python scripts/ci/check.py`；含 scalpel seed0 PURE_PHYSICAL |
 | 快速端到端（scalpel seed1，无头） | **PURE_PHYSICAL** | `logs/verify_after_fix.log` |
 | 安全层验收 | **5/5**（2026-11-29 历史复测） | `logs/repo_audit_20261129_004113/` |
-| 标定链自检 | **3/3** | 同上 |
+| 标定链自检 | **5/5**（2026-12-06 完整 CI） | `python scripts/real/calib_selftest.py` |
+| 新离线栈集成回归 | **59/60**（perception，seeds 0–19） | `logs/sweep_integrated_20261206/summary.json`；与蓝布基线逐 seed 一致 |
+| 安全开启冒烟 | **3/3**（三类，seed0） | `logs/sweep_safety_on_final_20261206/summary.json`；不是 60 例安全全开回归 |
+
+2026-12-06 集成回归的唯一失败为 forceps seed14 `FAIL_SLIP`，scalpel 20/20、hemostat 20/20、forceps 19/20。安全路径开发中修复了“合并夹爪各 link 的 AABB 把指间空区算成实体”的误报，最终改为逐 link 检查并加入回归测试。
 
 ## 抓取矩阵
 

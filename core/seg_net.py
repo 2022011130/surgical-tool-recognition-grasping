@@ -60,13 +60,21 @@ def _width_from_state(sd):
     return DEFAULT_WIDTH
 
 
+def _n_class_from_state(sd):
+    """从 state_dict 的输出头推断类别数，兼容旧纯 state_dict 权重。"""
+    for k, v in sd.items():
+        if k.endswith("head.weight"):
+            return int(v.shape[0])
+    raise ValueError("state_dict 中未找到 head.weight，无法推断网络输出类别数")
+
+
 def _cached_load(path):
-    """加载权重并缓存，避免重复 IO。宽度自动从权重推断。"""
+    """加载权重并缓存，避免重复 IO。宽度和类别数自动从权重推断。"""
     if path not in _MODEL_CACHE:
         if not os.path.exists(path):
             raise RuntimeError(f"未找到分割网络模型: {path}")
         sd = torch.load(path, map_location="cpu")
-        model = SegNet(_width_from_state(sd))
+        model = SegNet(_width_from_state(sd), n_class=_n_class_from_state(sd))
         model.load_state_dict(sd)
         model.eval()
         _MODEL_CACHE[path] = model
@@ -95,16 +103,17 @@ DEFAULT_WIDTH = 16   # 原版权重 e1 通道数；SegNet(width=32) 即容量翻
 
 
 class SegNet(nn.Module):
-    """小号 U-Net：3 次下采样 + 跳连上采样，全分辨率输出 4 类。
+    """小号 U-Net：3 次下采样 + 跳连上采样，全分辨率输出 n_class 类。
 
     width 为第一层通道数（默认 16，与原有权重完全一致）；
-    传 32 可把容量翻倍，用于验证“是分辨率不够还是模型容量不够”。
+    n_class 默认保持注册表启用类别数，也可显式指定以训练 staged 类别。
     """
 
-    def __init__(self, width=DEFAULT_WIDTH):
+    def __init__(self, width=DEFAULT_WIDTH, n_class=None):
         super().__init__()
         w = int(width)
         self.width = w
+        self.n_class = N_CLASS if n_class is None else int(n_class)
         self.e1 = _cbr(4, w, 5, 2)
         self.e2 = _cbr(w, 2 * w, 3, 2)
         self.e3 = _cbr(2 * w, 4 * w, 3, 2)
@@ -113,7 +122,7 @@ class SegNet(nn.Module):
         self.d2 = _cbr(5 * w, 3 * w // 2)
         self.d1 = _cbr(5 * w // 2, w)
         self.d0 = _cbr(w + 4, 12)
-        self.head = nn.Conv2d(12, N_CLASS, 1)
+        self.head = nn.Conv2d(12, self.n_class, 1)
 
     def forward(self, x):
         c1 = self.e1(x)
@@ -165,8 +174,15 @@ def infer_ensemble(rgb, depth, with_conf=False, metal_weight=0.4):
     model_def = _cached_load(MODEL_PATH)
     if metal_weight <= 0 or not os.path.exists(METAL_WEIGHT):
         return infer(model_def, rgb, depth, with_conf=with_conf)
+    model_metal = _cached_load(METAL_WEIGHT)
+    if model_def.head.out_channels != model_metal.head.out_channels:
+        raise ValueError(
+            f"ensemble 两路模型输出类别数不一致: 默认模型={model_def.head.out_channels}, "
+            f"metal 模型={model_metal.head.out_channels}；请使用相同类别集合的权重，"
+            "或将 metal_weight 设为 0"
+        )
     logits = ((1 - metal_weight) * _infer_logits(model_def, rgb, depth)
-              + metal_weight * _infer_logits(_cached_load(METAL_WEIGHT), rgb, depth))
+              + metal_weight * _infer_logits(model_metal, rgb, depth))
     prob = torch.softmax(logits, 1)[0]
     cls = prob.argmax(0).numpy().astype(np.uint8)
     full = np.zeros((perception.IMG_H, perception.IMG_W), np.uint8)
