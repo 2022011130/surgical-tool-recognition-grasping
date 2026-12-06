@@ -1,0 +1,28 @@
+# 四类 YOLOv8s-seg v5：在 v4 基础上追加独立的剪刀开合加密场次（320 帧），
+# 冻结 test 仍由 data/seg_yolo_4cls/formal_split.json 锁定，不重新划分。
+train:
+  data: data/seg_yolo_4cls_contour_v5/data.yaml
+  model: data/models/yolov8s-seg.pt
+  seeds: [0, 1, 2]
+  epochs: 200
+  batch: 16
+  imgsz: 256
+  workers: 8
+  optimizer: AdamW
+  lr0: 0.00125
+  min_samples: 1679
+  min_batch: 8
+  min_steps: 100
+  min_train_multi: 1200
+  min_train_contact: 1150
+  min_val_multi: 80
+  min_val_contact: 20
+  min_val_eight_instances: 80
+  min_val_sessions: 3
+  val: true
+  plots: true
+runtime:
+  device: auto
+  amp: true
+output:
+  out: runs/yolo_seg_4cls_contour_v5

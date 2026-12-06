@@ -1,7 +1,7 @@
 # 仿真完整流程步骤
 
-> 对应 PyBullet 环境；所有 seed 可复现；`python scripts/ci/check.py` 会逐 seed 跑回归
-> 并打印 `[验收结果]` / `[策略验收]`。
+> 对应 PyBullet 环境；所有 seed 可复现。`python scripts/ci/check.py` 负责静态检查、单测与
+> scalpel seed0 端到端冒烟；60 例矩阵由 `grasp_seed_sweep.py` / `eval_policy.py` 单独执行。
 
 ---
 
@@ -43,7 +43,8 @@ python demo_grasp.py
 $env:GRASP_SOURCE="perception"    # 或 geometry-rule
 python demo_grasp.py
 ```
-- **规则 59/60**（seeds 0-19）
+- **geometry-rule 59/60**（2026-12-06 repair3，seeds 0-19；hemostat 20/20，仅 forceps seed14 `FAIL_SLIP`；相对 repair1 三项改善且无 OK→FAIL 回退）
+- 证据：`logs/sweep_rule60_repair3_20261206/summary.json`
 - 位置：`core/grasp_language.py` + `core/grasp_pipeline.py`
 - 思路：识别 → 安全区调整 → 规则生成抓取姿态 → 运动 → 闭合 → 抬升
 
@@ -52,7 +53,8 @@ python demo_grasp.py
 # 默认就是这个
 python demo_grasp.py
 ```
-- **感知 59/60**（2026-12-06 集成复测，seeds 0-19；forceps seed14 `FAIL_SLIP`）
+- **感知 59/60**（2026-12-06 最终复测，seeds 0-19；仅 forceps seed14 `FAIL_SLIP`，与 repair1 逐 seed 一致）
+- 证据：`logs/sweep_perception60_final_20261206/summary.json`
 - 位置：`core/perception.py` + `core/grasp_net.py`
 - 思路：Grounding DINO → Mask R-CNN → 深度反投影 → 中心 refine → 抓取姿态
 
@@ -61,7 +63,8 @@ python demo_grasp.py
 $env:GRASP_SOURCE="bc"
 python demo_grasp.py
 ```
-- **BC 53/60**（seeds 0-19）
+- **BC 最终复测 60/60**（seeds 0-19，使用 `data/policies/bc_grasp.pt`；scalpel/hemostat/forceps 均 20/20，成功幕平均抬升 105.8 mm；逐 seed 成功状态和抬升值均与 repair1 一致）
+- 证据：`logs/bc60_final_bc_grasp_20261206.json`
 - 位置：`core/imitation.py` + `scripts/sim/record_grasps.py`
 - 思路：预录制示教 → 行为克隆 → 直接预测关节轨迹
 
@@ -69,9 +72,14 @@ python demo_grasp.py
 
 ```powershell
 python scripts/ci/check.py
-# 5 步实测 49.9s：语法编译（115 文件）→ 216 单测 → pyflakes → 标定数学自检 → e2e 冒烟
+# 最终 5 步实测 55.4s：语法编译（128 文件）→ 275 单测（2 项可选测试跳过）→ pyflakes → 标定数学自检 5/5 → e2e PURE_PHYSICAL
 # 期望：[CI PASS] 全部通过
 ```
+
+安全全开使用同一 perception 链路并设置 `SAFETY_ENABLE=1`、`GRASP_ALLOW_CONSTRAINT=0`。
+最终 60 例为 **57/60 PURE_PHYSICAL**（scalpel 20/20、hemostat 19/20、forceps 18/20）；
+forceps seed1/14 与 hemostat seed6 保留安全失败，证据为
+`logs/sweep_safety60_repair3_20261206/summary.json`。
 
 ## 5. 真机 vs 仿真差异
 

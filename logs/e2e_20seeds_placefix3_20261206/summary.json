@@ -1,0 +1,754 @@
+{
+  "kind": "sim_language_grasp_place",
+  "note": "仿真验收，不能当作真机成功率；放置判据见 core.grasp_pipeline._sim_place",
+  "source": "perception",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "tools": [
+    "scalpel",
+    "hemostat",
+    "forceps"
+  ],
+  "commands": {
+    "scalpel": {
+      "ok": true,
+      "grasp": {
+        "action": "grasp",
+        "target": "scalpel"
+      },
+      "place": {
+        "action": "place"
+      },
+      "grasp_text": "抓取手术刀",
+      "place_text": "放下手术刀"
+    },
+    "hemostat": {
+      "ok": true,
+      "grasp": {
+        "action": "grasp",
+        "target": "hemostat"
+      },
+      "place": {
+        "action": "place"
+      },
+      "grasp_text": "抓取止血钳",
+      "place_text": "放下止血钳"
+    },
+    "forceps": {
+      "ok": true,
+      "grasp": {
+        "action": "grasp",
+        "target": "forceps"
+      },
+      "place": {
+        "action": "place"
+      },
+      "grasp_text": "抓取镊子",
+      "place_text": "放下镊子"
+    }
+  },
+  "parse_all_ok": true,
+  "grasp_ok": 59,
+  "place_ok": 57,
+  "total": 60,
+  "grasp_wilson95": [
+    0.9114,
+    0.9971
+  ],
+  "place_wilson95": [
+    0.863,
+    0.9829
+  ],
+  "per_tool": {
+    "scalpel": {
+      "grasp": {
+        "ok": 20,
+        "n": 20,
+        "rate": 1.0,
+        "wilson95": [
+          0.8389,
+          1.0
+        ]
+      },
+      "place": {
+        "ok": 19,
+        "n": 20,
+        "rate": 0.95,
+        "wilson95": [
+          0.7639,
+          0.9911
+        ]
+      }
+    },
+    "hemostat": {
+      "grasp": {
+        "ok": 20,
+        "n": 20,
+        "rate": 1.0,
+        "wilson95": [
+          0.8389,
+          1.0
+        ]
+      },
+      "place": {
+        "ok": 20,
+        "n": 20,
+        "rate": 1.0,
+        "wilson95": [
+          0.8389,
+          1.0
+        ]
+      }
+    },
+    "forceps": {
+      "grasp": {
+        "ok": 19,
+        "n": 20,
+        "rate": 0.95,
+        "wilson95": [
+          0.7639,
+          0.9911
+        ]
+      },
+      "place": {
+        "ok": 18,
+        "n": 20,
+        "rate": 0.9,
+        "wilson95": [
+          0.699,
+          0.9721
+        ]
+      }
+    }
+  },
+  "grasp_fail_hist": {
+    "FAIL_SLIP": 1
+  },
+  "place_fail_hist": {
+    "FAIL_PLACE_UNSTABLE": 1,
+    "FAIL_PLACE_NOT_RELEASED": 1
+  },
+  "elapsed_sec": 404.1,
+  "rows": [
+    {
+      "seed": 0,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 46.4,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s00_scalpel.log"
+    },
+    {
+      "seed": 0,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.3,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s00_hemostat.log"
+    },
+    {
+      "seed": 0,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s00_forceps.log"
+    },
+    {
+      "seed": 1,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 55.5,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s01_scalpel.log"
+    },
+    {
+      "seed": 1,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s01_hemostat.log"
+    },
+    {
+      "seed": 1,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 47.2,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s01_forceps.log"
+    },
+    {
+      "seed": 2,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 45.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s02_scalpel.log"
+    },
+    {
+      "seed": 2,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s02_hemostat.log"
+    },
+    {
+      "seed": 2,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.9,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s02_forceps.log"
+    },
+    {
+      "seed": 3,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 46.9,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s03_scalpel.log"
+    },
+    {
+      "seed": 3,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 57.6,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s03_hemostat.log"
+    },
+    {
+      "seed": 3,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.8,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s03_forceps.log"
+    },
+    {
+      "seed": 4,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 54.4,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s04_scalpel.log"
+    },
+    {
+      "seed": 4,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 55.1,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s04_hemostat.log"
+    },
+    {
+      "seed": 4,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.8,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s04_forceps.log"
+    },
+    {
+      "seed": 5,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 47.1,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s05_scalpel.log"
+    },
+    {
+      "seed": 5,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.8,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s05_hemostat.log"
+    },
+    {
+      "seed": 5,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.8,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s05_forceps.log"
+    },
+    {
+      "seed": 6,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 47.1,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s06_scalpel.log"
+    },
+    {
+      "seed": 6,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.4,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s06_hemostat.log"
+    },
+    {
+      "seed": 6,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 45.6,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s06_forceps.log"
+    },
+    {
+      "seed": 7,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 47.1,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s07_scalpel.log"
+    },
+    {
+      "seed": 7,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.1,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s07_hemostat.log"
+    },
+    {
+      "seed": 7,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.5,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s07_forceps.log"
+    },
+    {
+      "seed": 8,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 47.0,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s08_scalpel.log"
+    },
+    {
+      "seed": 8,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.5,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s08_hemostat.log"
+    },
+    {
+      "seed": 8,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s08_forceps.log"
+    },
+    {
+      "seed": 9,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 54.2,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s09_scalpel.log"
+    },
+    {
+      "seed": 9,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.9,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s09_hemostat.log"
+    },
+    {
+      "seed": 9,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 55.6,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s09_forceps.log"
+    },
+    {
+      "seed": 10,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 46.9,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s10_scalpel.log"
+    },
+    {
+      "seed": 10,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.4,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s10_hemostat.log"
+    },
+    {
+      "seed": 10,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.6,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s10_forceps.log"
+    },
+    {
+      "seed": 11,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 53.9,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s11_scalpel.log"
+    },
+    {
+      "seed": 11,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 58.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s11_hemostat.log"
+    },
+    {
+      "seed": 11,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.9,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s11_forceps.log"
+    },
+    {
+      "seed": 12,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 47.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s12_scalpel.log"
+    },
+    {
+      "seed": 12,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.1,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s12_hemostat.log"
+    },
+    {
+      "seed": 12,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 47.1,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s12_forceps.log"
+    },
+    {
+      "seed": 13,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 46.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s13_scalpel.log"
+    },
+    {
+      "seed": 13,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 63.3,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s13_hemostat.log"
+    },
+    {
+      "seed": 13,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.8,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s13_forceps.log"
+    },
+    {
+      "seed": 14,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 40.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s14_scalpel.log"
+    },
+    {
+      "seed": 14,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 90.4,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s14_hemostat.log"
+    },
+    {
+      "seed": 14,
+      "tool": "forceps",
+      "grasp_tag": "FAIL_SLIP",
+      "place_tag": "NO_PLACE",
+      "grasp_ok": false,
+      "place_ok": false,
+      "secs": 65.3,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s14_forceps.log"
+    },
+    {
+      "seed": 15,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "FAIL_PLACE_UNSTABLE",
+      "grasp_ok": true,
+      "place_ok": false,
+      "secs": 47.1,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s15_scalpel.log"
+    },
+    {
+      "seed": 15,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.8,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s15_hemostat.log"
+    },
+    {
+      "seed": 15,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.8,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s15_forceps.log"
+    },
+    {
+      "seed": 16,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 54.3,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s16_scalpel.log"
+    },
+    {
+      "seed": 16,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.3,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s16_hemostat.log"
+    },
+    {
+      "seed": 16,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.5,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s16_forceps.log"
+    },
+    {
+      "seed": 17,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 46.6,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s17_scalpel.log"
+    },
+    {
+      "seed": 17,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.9,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s17_hemostat.log"
+    },
+    {
+      "seed": 17,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 55.4,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s17_forceps.log"
+    },
+    {
+      "seed": 18,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 47.4,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s18_scalpel.log"
+    },
+    {
+      "seed": 18,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.4,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s18_hemostat.log"
+    },
+    {
+      "seed": 18,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 49.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s18_forceps.log"
+    },
+    {
+      "seed": 19,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 46.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s19_scalpel.log"
+    },
+    {
+      "seed": 19,
+      "tool": "hemostat",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 50.0,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s19_hemostat.log"
+    },
+    {
+      "seed": 19,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "FAIL_PLACE_NOT_RELEASED",
+      "grasp_ok": true,
+      "place_ok": false,
+      "secs": 53.7,
+      "log": "logs\\e2e_20seeds_placefix3_20261206\\s19_forceps.log"
+    }
+  ]
+}

@@ -161,8 +161,14 @@ class SimBackend(ArmBackend):
         if self._poll_stop():
             return
         previous = self.joint_states()
+        # 仅安全验收修正重置后的旧电机目标，避免下一物理步反向冲击；
+        # 默认仿真保持历史轨迹，不让安全专项修复改变规则/BC对照分布。
+        sync_motors = os.environ.get("SAFETY_ENABLE") == "1"
         for j, jid in enumerate(self.robot.arm_controllable_joints):
             p.resetJointState(self.robot.id, jid, target_joints[j], targetVelocity=0)
+            if sync_motors:
+                p.setJointMotorControl2(self.robot.id, jid, p.POSITION_CONTROL,
+                                        target_joints[j], force=2000, maxVelocity=6.0)
         self.set_gripper(gripper_cmd, reset=True)
         p.stepSimulation()
         dt = p.getPhysicsEngineParameters().get("fixedTimeStep", 1 / 240.) or 1 / 240.

@@ -455,6 +455,30 @@ class TestRobotControl(unittest.TestCase):
                  for j in self.robot.arm_controllable_joints]
         np.testing.assert_allclose(after, before, atol=1e-9)
 
+    def test_snap_joints_syncs_motor_targets_only_in_safety_mode(self):
+        """安全模式同步六路电机目标；默认仿真保持旧轨迹行为。"""
+        bk = dg._backend_for(self.robot)
+        target = list(self.HOME)
+        target[1] += 0.02
+        arm_ids = set(self.robot.arm_controllable_joints)
+        with mock.patch.dict(os.environ, {"SAFETY_ENABLE": "1"}), \
+                mock.patch.object(backend.p, "setJointMotorControl2",
+                                  wraps=backend.p.setJointMotorControl2) as control:
+            bk.snap_joints(target, self.robot.gripper_range[1])
+        calls = [call for call in control.call_args_list
+                 if call.args[0] == self.robot.id and call.args[1] in arm_ids]
+        self.assertEqual(len(calls), 6)
+        for call in calls:
+            joint_index = self.robot.arm_controllable_joints.index(call.args[1])
+            self.assertAlmostEqual(call.args[3], target[joint_index])
+        with mock.patch.dict(os.environ, {"SAFETY_ENABLE": "0"}), \
+                mock.patch.object(backend.p, "setJointMotorControl2",
+                                  wraps=backend.p.setJointMotorControl2) as control:
+            bk.snap_joints(target, self.robot.gripper_range[1])
+        calls = [call for call in control.call_args_list
+                 if call.args[0] == self.robot.id and call.args[1] in arm_ids]
+        self.assertEqual(calls, [])
+
     def test_reset_motion_uses_effective_joint_speed(self):
         limits = safety.SafetyLimits()
         limits.enabled = True
@@ -789,6 +813,29 @@ class TestForceControl(unittest.TestCase):
         d.update(drift=0.01)
         d.reset()
         self.assertFalse(d.update(drift=0.01))
+
+    def test_force_target_explicit_override(self):
+        sensor = SimpleNamespace(grip_force=mock.Mock(return_value=6.0))
+        with mock.patch.object(dg, "_active_force_target", return_value=0.0), \
+                mock.patch.object(dg, "_force_sensor", return_value=sensor):
+            self.assertFalse(dg.force_target_reached(None, 1))
+            self.assertTrue(dg.force_target_reached(None, 1, target_n=6.0))
+
+    def test_force_target_optionally_requires_bilateral_contact(self):
+        sensor = SimpleNamespace(grip_force=mock.Mock(return_value=6.0))
+        backend = SimpleNamespace(
+            is_real=False,
+            contact_sides=mock.Mock(return_value=(1, 0, 6.0, 0.0)))
+        with mock.patch.object(dg, "_force_sensor", return_value=sensor), \
+                mock.patch.object(dg, "_backend_for", return_value=backend):
+            self.assertFalse(dg.force_target_reached(
+                None, 1, target_n=6.0, require_bilateral=True))
+            backend.contact_sides.return_value = (1, 1, 6.0, 0.6)
+            self.assertTrue(dg.force_target_reached(
+                None, 1, target_n=6.0, require_bilateral=True))
+            # 旧调用默认只检查目标力，保持既有接口行为。
+            backend.contact_sides.return_value = (1, 0, 6.0, 0.0)
+            self.assertTrue(dg.force_target_reached(None, 1, target_n=6.0))
 
 
 class TestGraspLanguage(unittest.TestCase):
@@ -2034,6 +2081,15 @@ class TestOfflinePipelineIntegration(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "WRIST_TARGET_PROVIDER"):
                 pipeline._wrist_refine_offset(host, "scalpel", [0.5, 0.5])
 
+    def test_probe_revalidation_requires_bilateral_force(self):
+        from core import grasp_pipeline as pipeline
+        backend = SimpleNamespace(contact_sides=lambda _tool: (1, 1, 0.6, 0.7))
+        self.assertTrue(pipeline._has_bilateral_contact(backend, 3, 0.5))
+        for sides in (None, (0, 0, 0.0, 0.0), (1, 0, 2.0, 0.0),
+                      (1, 1, 0.5, 2.0)):
+            backend.contact_sides = lambda _tool, value=sides: value
+            self.assertFalse(pipeline._has_bilateral_contact(backend, 3, 0.5))
+
     def test_collision_gate_does_not_merge_finger_aabbs(self):
         """两指之间空区里的邻近器械不能被合并后的大包围盒误判。"""
         from core import grasp_pipeline as pipeline
@@ -2068,12 +2124,13 @@ class TestRepoConsistency(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         return os.path.join(root, *parts)
 
-    def test_forceps_fix_experiments_default_off(self):
-        # 2026-11-29 A/B：三项同开会让 forceps BC 失败点从 seed1 变成 seed14，
-        # 未通过"其余 19 粒零回退"约束，必须保持默认关闭。
-        self.assertFalse(dg.BC_FORCE_CLOSE_STOP)
+    def test_bc_control_fixes_default_on_and_miss_retry_off(self):
+        # 力控停止只在网络置信度足够且双侧接触时生效；抓空重试仍保持关闭。
+        self.assertTrue(dg.BC_FORCE_CLOSE_STOP)
         self.assertFalse(dg.BC_MISS_RETRY)
-        self.assertFalse(dg.BC_REACTIVE_T2)
+        self.assertTrue(dg.BC_REACTIVE_T2)
+        self.assertEqual(dg.POLICY_STALL_GUARD_BC_TOOLS,
+                         {"scalpel", "hemostat", "forceps"})
 
     def test_perception_legacy_and_force_defaults(self):
         # 2026-11-29 perception 8 项回退修复：

@@ -1,0 +1,74 @@
+{
+  "kind": "scissors_enable_review",
+  "validation_type": "simulation_only",
+  "note": "仅仿真/PURE_PHYSICAL 抓取矩阵；不改变 config/tools.json，scissors 仍保持 enabled=false，真机启用需另行评审",
+  "baseline": "logs\\sweep_3cls_network4_control_20261206\\summary.json",
+  "sweep": "logs\\sweep_scissors_review_4cls_20261206_r3\\summary.json",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "old_three_no_regression": false,
+  "regressions": [
+    {
+      "seed": 4,
+      "tool": "forceps",
+      "new_tag": "FAIL_SLIP",
+      "baseline_tag": "PURE_PHYSICAL"
+    }
+  ],
+  "improvements": [
+    {
+      "seed": 14,
+      "tool": "forceps",
+      "new_tag": "PURE_PHYSICAL",
+      "baseline_tag": "FAIL"
+    }
+  ],
+  "old_three_aggregate": {
+    "new": {
+      "forceps": 19,
+      "hemostat": 20,
+      "scalpel": 20
+    },
+    "baseline": {
+      "scalpel": 20,
+      "hemostat": 20,
+      "forceps": 19
+    }
+  },
+  "interpretation": "旧三类存在逐 seed 翻转（见 regressions/improvements）。若回退与改善落在同一器械且总数不变，说明该器械处于临界稳定态，加入第 4 件器械会改变接触求解顺序；但按冻结的逐 seed 判据仍视为回退，故不启用剪刀。",
+  "scissors": {
+    "ok": 20,
+    "n": 20,
+    "rate": 1.0,
+    "wilson95": [
+      0.8389,
+      1.0
+    ],
+    "fail_tags": {}
+  },
+  "decision": {
+    "enabled_after_review": false,
+    "reason": "存在旧三类逐 seed 回退",
+    "scissors_evidence": "20/20 PURE_PHYSICAL，Wilson95=[0.839,1.000]"
+  }
+}

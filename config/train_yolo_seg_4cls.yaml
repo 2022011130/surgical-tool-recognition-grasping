@@ -1,0 +1,21 @@
+# 四类 YOLOv8-seg 正式合成数据训练；所有权重均为本地文件，不在训练中联网下载。
+train:
+  data: data/seg_yolo_4cls_contour_v2/data.yaml
+  model: data/models/yolov8n-seg.pt
+  seeds: [0, 1, 2]
+  epochs: 100
+  batch: 16
+  imgsz: 256
+  workers: 8
+  optimizer: AdamW
+  lr0: 0.00125
+  min_samples: 100
+  min_batch: 8
+  min_steps: 100
+  val: true
+  plots: true
+runtime:
+  device: auto
+  amp: true
+output:
+  out: runs/yolo_seg_4cls_contour_v2

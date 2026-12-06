@@ -20,6 +20,7 @@ import pybullet as p
 
 from core import contract
 from core import force_control
+from core import tool_model
 
 # 真机下降安全参数（抓取中不做微调，只用固定阈值做中止判定）
 REAL_PAD_TABLE_CLEARANCE = float(
@@ -46,6 +47,65 @@ REAL_WORK_SURFACE_OFFSET_M = float(
 def real_work_surface_z(host, x, y):
     """真机可抓取工作面高度（基座系）：标定平面 + 绿色本子厚度。"""
     return host.real_table_height_at(x, y) + REAL_WORK_SURFACE_OFFSET_M
+
+
+# ---- 失败根因时序采集（GRASP_TRACE_CSV=路径，默认关闭） ----
+# 逐拍记录：垫间距、垫中心、器械中心、相对漂移、左右接触力、器械速度、夹爪指令。
+# 用于区分"几何对中问题"（漂移在闭合前就存在/单侧接触）与"摩擦/接触模型问题"
+# （闭合时双侧有力，但抬升中漂移随力/速度增长）。
+_TRACE = {"fh": None, "rel0": None, "t": 0.0}
+
+
+def _trace_sample(host, robot, tool_id, tool_type, phase, i, grip_cmd=None):
+    path = os.environ.get("GRASP_TRACE_CSV", "").strip()
+    if not path or not isinstance(tool_id, int):
+        return
+    try:
+        lp = np.array(p.getLinkState(robot.id, host.L_PAD_LINK,
+                                     computeForwardKinematics=1)[0])
+        rp = np.array(p.getLinkState(robot.id, host.R_PAD_LINK,
+                                     computeForwardKinematics=1)[0])
+        mid = (lp + rp) / 2.0
+        gap = float(np.linalg.norm(rp - lp))
+        tc = np.asarray(host.get_tool_center(tool_id, tool_type), float)
+        if _TRACE["rel0"] is None:
+            _TRACE["rel0"] = tc - mid
+        drift = float(np.linalg.norm((tc - mid) - _TRACE["rel0"]))
+        sides = host._backend_for(robot).contact_sides(tool_id)
+        if sides is None:
+            l_cnt = r_cnt = 0
+            l_f = r_f = 0.0
+        else:
+            l_cnt, r_cnt, l_f, r_f = sides
+        lv, av = p.getBaseVelocity(tool_id)
+        lin = float(np.linalg.norm(lv))
+        ang = float(np.linalg.norm(av))
+        if _TRACE["fh"] is None:
+            _TRACE["fh"] = open(path, "w", encoding="utf-8", newline="")
+            _TRACE["fh"].write(
+                "t,phase,i,pad_x,pad_y,pad_z,gap_mm,tool_x,tool_y,tool_z,"
+                "drift_mm,left_cnt,right_cnt,left_force,right_force,"
+                "lin_mm_s,ang_deg_s,grip_cmd\n")
+        _TRACE["t"] += 1.0 / 240.0
+        _TRACE["fh"].write(
+            f"{_TRACE['t']:.4f},{phase},{i},{mid[0]:.5f},{mid[1]:.5f},{mid[2]:.5f},"
+            f"{gap*1000:.3f},{tc[0]:.5f},{tc[1]:.5f},{tc[2]:.5f},{drift*1000:.3f},"
+            f"{l_cnt},{r_cnt},{l_f:.3f},{r_f:.3f},"
+            f"{lin*1000:.2f},{math.degrees(ang):.2f},"
+            f"{'' if grip_cmd is None else round(float(grip_cmd), 5)}\n")
+        _TRACE["fh"].flush()
+    except Exception as exc:   # 采集失败绝不能影响抓取
+        print(f"  [时序采集] 跳过一拍: {exc}", flush=True)
+
+
+def _has_bilateral_contact(backend, tool_id, min_force):
+    """两侧均有超过最小法向力的真实接触。"""
+    sides = backend.contact_sides(tool_id)
+    if sides is None:
+        return False
+    l_cnt, r_cnt, l_force, r_force = sides
+    return (l_cnt > 0 and r_cnt > 0 and
+            l_force > min_force and r_force > min_force)
 
 
 def _collision_gate(host, robot, st, tool_id, tool_center):
@@ -96,6 +156,303 @@ def _wrist_refine_offset(host, tool_type, planned_xy):
             max_correction_m=float(os.environ.get("WRIST_REFINE_MAX_M", "0.015")))
     except Exception as exc:
         raise host.SafetyStop(f"腕部相机微调观测失败：{exc}") from exc
+
+
+# ---- 仿真放置验收（SIM_PLACE=1，仅仿真；真机放置仍走 REAL_PLACE_POINTS_JSON） ----
+# 放置区候选：整张桌面（留 2cm 边距）的 2cm 网格，优先器械初始摆放矩形之外。
+# 旧实现只有 4 个固定点，某件器械停在边缘时 4 点会同时被净空判据排除，
+# 直接判 NO_ZONE；网格化后可选落点更多，但净空/落点半径判据完全不变。
+SIM_PLACE_RADIUS = float(os.environ.get("SIM_PLACE_RADIUS", "0.055"))
+SIM_PLACE_TOOL_CLEAR = float(os.environ.get("SIM_PLACE_TOOL_CLEAR", "0.16"))
+SIM_PLACE_GRID_STEP = float(os.environ.get("SIM_PLACE_GRID_STEP", "0.02"))
+SIM_PLACE_EDGE_MARGIN = float(os.environ.get("SIM_PLACE_EDGE_MARGIN", "0.02"))
+SIM_PLACE_DEBUG = os.environ.get("SIM_PLACE_DEBUG", "0") == "1"
+
+
+def _place_zone_candidates(center, half):
+    """桌面候选落点网格（留边距），供净空/器械足印/IK 筛选。"""
+    cx, cy = float(center[0]), float(center[1])
+    h = float(half)
+    m = SIM_PLACE_EDGE_MARGIN
+    step = max(1e-3, SIM_PLACE_GRID_STEP)
+
+    def _lin(a, b):
+        n = max(1, int(round((b - a) / step)))
+        return [a + (b - a) * i / n for i in range(n + 1)]
+
+    return [(x, y) for y in _lin(cy - h + m, cy + h - m)
+            for x in _lin(cx - h + m, cx + h - m)]
+
+
+def _sim_place(host, robot, st, tool_id, tool_type, grip_safe):
+    """抓取成功后把器械搬到放置区并松开，判定放置结果。
+
+    仅仿真可用（真机放置走 REAL_PLACE_POINTS_JSON + 视觉跟踪）。只输出
+    ``[放置结果] PASS_PLACE/FAIL_PLACE_*``，不改变抓取本身的验收标签。
+    """
+    spec = host.TOOL_SPECS[tool_type]
+    tool_h = float(spec["height"])
+    table = host.TABLE_HEIGHT
+    others = [(_k, _v) for _k, _v in st.tools.items()
+              if isinstance(_v, int) and _v != tool_id]
+
+    def _fail(tag, detail=""):
+        print(f"  [放置结果] {tag} tool={tool_type} {detail}".rstrip(), flush=True)
+        return False
+
+    def _hits():
+        """放置过程中与其它器械的接触（夹爪或已夹器械碰到都算碰撞）。"""
+        bad = []
+        for _k, _v in others:
+            if p.getContactPoints(bodyA=robot.id, bodyB=_v) or \
+                    p.getContactPoints(bodyA=tool_id, bodyB=_v):
+                bad.append(_k)
+        return bad
+
+    # 1) 器械中心相对末端的偏移：先测量，供选点 IK 与实际搬运共用同一目标。
+    #    必须沿用抬升结束时的实际 EE 姿态：器械常被夹在偏离几何中心 30–50mm
+    #    处，若搬运改用另一个姿态分支（如 flip 后 yaw 差 180°），该偏置会随
+    #    姿态旋转，器械中心会偏离落点约 2×夹持偏置（实测 70–90mm）。
+    #    搬运前先把夹持收紧约 0.8mm：6N 抓握在偏中心夹持时（止血钳偏 44mm）
+    #    横向搬运会滑转 20–90mm，收紧可提高摩擦转矩；释放仍用原安全开度。
+    grip_hold = max(0.0015, float(grip_safe) - 0.0008)
+    for _ in range(15):
+        host.grip_position_control(robot, grip_hold)
+        p.stepSimulation()
+        host.safety_gate(robot)
+    tc0 = host.get_tool_center(tool_id, tool_type)
+    ee_state = p.getLinkState(robot.id, robot.eef_id, computeForwardKinematics=1)
+    ee0 = np.array(ee_state[0])
+    place_orn = p.getEulerFromQuaternion(ee_state[1])
+    tool_ee_off = np.asarray(tc0, float) - ee0
+    # 器械足印与最低点：按当前姿态算，倾角存在时不能再拿厚度一半当安全高度，
+    # 否则长器械一端会在下降段压到桌面被拖偏（e2e forceps seed4 实测 70mm）。
+    tb = tool_model.tool_bounds(spec)
+    fp_hx = (tb[0][1] - tb[0][0]) / 2.0
+    fp_hy = (tb[1][1] - tb[1][0]) / 2.0
+    fp_hz = (tb[2][1] - tb[2][0]) / 2.0
+    tbase_orn = p.getBasePositionAndOrientation(tool_id)[1]
+    rot = np.array(p.getMatrixFromQuaternion(tbase_orn)).reshape(3, 3)
+    ext_x = fp_hx * abs(rot[0, 0]) + fp_hy * abs(rot[0, 1])
+    ext_y = fp_hx * abs(rot[1, 0]) + fp_hy * abs(rot[1, 1])
+    low_off = fp_hx * abs(rot[2, 0]) + fp_hy * abs(rot[2, 1]) + fp_hz * abs(rot[2, 2])
+    target_tc_z = table + low_off + 0.004
+
+    def _ee_target(zx0, zy0, z):
+        return [zx0 - tool_ee_off[0], zy0 - tool_ee_off[1], z - tool_ee_off[2]]
+
+    def _solve_placed(zx0, zy0, z, seed=None):
+        """按器械偏置补偿后的真实 EE 目标求 IK（与搬运执行用同一姿态与目标）。"""
+        return host.ik_solve_simple(robot, _ee_target(zx0, zy0, z), place_orn,
+                                    seed=seed, quiet=True)
+
+    # 2) 选放置区：全桌网格中净空达标、足印不悬空、且趋近与落位 IK 都可达的点。
+    #    优先放在器械初始摆放矩形之外；若桌面边缘会悬空，则退回桌面内部，
+    #    避免长器械一端搭在桌沿、释放后翻落（e2e scalpel 实测 DROP/UNSTABLE）。
+    center = np.asarray(getattr(host, "TABLE_CENTER", (0.5, 0.5)), float)[:2]
+    half = float(getattr(host, "TABLE_HALF", 0.30))
+    other_centers = [(_k, np.asarray(host.get_tool_center(_v, _k), float)[:2])
+                     for _k, _v in others]
+    spawn_x, spawn_y = 0.6 * half, 0.6 * half
+    cands = []
+    for zx0, zy0 in _place_zone_candidates(center, half):
+        clear = min((float(np.hypot(zx0 - ox, zy0 - oy))
+                     for _k, (ox, oy) in other_centers), default=9.9)
+        if clear < SIM_PLACE_TOOL_CLEAR:
+            continue
+        fp = min(zx0 - (center[0] - half) - ext_x, (center[0] + half) - zx0 - ext_x,
+                 zy0 - (center[1] - half) - ext_y, (center[1] + half) - zy0 - ext_y)
+        outside = (abs(zx0 - center[0]) > spawn_x) or (abs(zy0 - center[1]) > spawn_y)
+        cands.append((fp >= 0.0, outside, clear, fp, zx0, zy0))
+    cands.sort(reverse=True)
+    zone = None
+    for _fp_ok, _outside, _clear, _fp, zx0, zy0 in cands:
+        if (_solve_placed(zx0, zy0, host.APPROACH_HEIGHT) is not None
+                and _solve_placed(zx0, zy0, target_tc_z) is not None):
+            zone = (zx0, zy0)
+            break
+    if SIM_PLACE_DEBUG:
+        print(f"  [放置选点] 其它器械={len(other_centers)} 净空合格={len(cands)} "
+              f"足印外扩=({ext_x*1000:.0f},{ext_y*1000:.0f})mm 选中={zone}",
+              flush=True)
+    if zone is None:
+        return _fail("FAIL_PLACE_NO_ZONE")
+    zx, zy = zone
+
+    def _move_holding(j_target, steps=140):
+        """保持收紧后的夹持指令搬运：不能用 move_joints（它 reset 夹爪会松脱）。"""
+        start = [p.getJointState(robot.id, j)[0]
+                 for j in robot.arm_controllable_joints]
+        # 按关节最大速度补足步数：否则大角度搬运会在规定步数内走不到位，
+        # 末端落后于 IK 目标，表现为“器械偏离落点 70–100mm”。
+        dmax = max(abs(a - b) for a, b in zip(start, j_target))
+        steps = max(steps, int(math.ceil(dmax / 2.0 * 240.)) + 20)
+        interp = max(1, steps - 20)
+        for i in range(steps):
+            t = min(1.0, i / interp)
+            s = t * t * (3 - 2 * t)
+            host.grip_position_control(robot, grip_hold)
+            for k, jid in enumerate(robot.arm_controllable_joints):
+                p.setJointMotorControl2(
+                    robot.id, jid, p.POSITION_CONTROL,
+                    start[k] + (j_target[k] - start[k]) * s,
+                    force=2000, maxVelocity=2.0)
+            p.stepSimulation()
+            host.safety_gate(robot)
+            time.sleep(1 / 240.)
+
+    def _move_open(j_target, gripper_cmd, steps=50):
+        """物理驱动移动并保持张开指令：抬离不能用 move_joints，它会每步
+        reset 关节/夹爪， fingertips 会在器械附近瞬移扫过并把它打飞。"""
+        start = [p.getJointState(robot.id, j)[0]
+                 for j in robot.arm_controllable_joints]
+        dmax = max(abs(a - b) for a, b in zip(start, j_target))
+        steps = max(steps, int(math.ceil(dmax / 2.0 * 240.)) + 10)
+        interp = max(1, steps - 10)
+        for i in range(steps):
+            t = min(1.0, i / interp)
+            s = t * t * (3 - 2 * t)
+            host.grip_position_control(robot, gripper_cmd)
+            for k, jid in enumerate(robot.arm_controllable_joints):
+                p.setJointMotorControl2(
+                    robot.id, jid, p.POSITION_CONTROL,
+                    start[k] + (j_target[k] - start[k]) * s,
+                    force=2000, maxVelocity=2.0)
+            p.stepSimulation()
+            host.safety_gate(robot)
+            time.sleep(1 / 240.)
+
+    # 3) 抬到趋近高度，横移到放置区正上方
+    tgt_x, tgt_y = zx, zy
+    j_ap = _solve_placed(tgt_x, tgt_y, host.APPROACH_HEIGHT)
+    if j_ap is None:
+        return _fail("FAIL_PLACE_IK", "approach")
+    _move_holding(j_ap, steps=220)
+    hit = _hits()
+    if hit:
+        return _fail("FAIL_PLACE_COLLISION", f"transport={hit}")
+
+    # 3b) 横向修正一次：器械常被夹在偏离几何中心 30–50mm 处，搬运中会在
+    #     夹爪里转动，导致中心偏离落点（实测 70–90mm）。实测表明第一次按
+    #     残差平移能显著减小误差，但第二次横向移动会让器械再次滑转 60–70mm，
+    #     所以只修正一次；之后纯垂直下降，避免继续拖动器械。
+    tc_now = host.get_tool_center(tool_id, tool_type)
+    ex, ey = float(tc_now[0] - zx), float(tc_now[1] - zy)
+    if math.hypot(ex, ey) > 0.008:
+        ee_now = np.array(p.getLinkState(robot.id, robot.eef_id,
+                                         computeForwardKinematics=1)[0])
+        ee_goal = [ee_now[0] - ex, ee_now[1] - ey, ee_now[2]]
+        j = host.ik_solve_simple(robot, ee_goal, place_orn, seed=j_ap, quiet=True)
+        if SIM_PLACE_DEBUG:
+            print(f"  [放置对齐] 残差=({ex*1000:.1f},{ey*1000:.1f})mm "
+                  f"IK={'OK' if j is not None else 'NONE'}", flush=True)
+        if j is not None:
+            _move_holding(j, steps=80)
+            j_ap = j
+            hit = _hits()
+            if hit:
+                return _fail("FAIL_PLACE_COLLISION", f"align={hit}")
+
+    # 4) 纯垂直分步下降（约 3cm/段，最后两段更慢）：XY 固定为当前实际 EE。
+    ee_now = np.array(p.getLinkState(robot.id, robot.eef_id,
+                                     computeForwardKinematics=1)[0])
+    ee_goal = [ee_now[0], ee_now[1], target_tc_z - tool_ee_off[2]]
+    n_desc = max(1, int(round(abs(ee_now[2] - ee_goal[2]) / 0.03)))
+    seed = list(j_ap)
+    for i in range(1, n_desc + 1):
+        z = ee_now[2] + (ee_goal[2] - ee_now[2]) * i / n_desc
+        j = host.ik_solve_simple(robot, [ee_goal[0], ee_goal[1], z],
+                                 place_orn, seed=seed, quiet=True)
+        if j is None:
+            return _fail("FAIL_PLACE_IK", f"descend i={i}/{n_desc}")
+        _move_holding(j, steps=30 if i > n_desc - 2 else 20)
+        seed = list(j)
+        hit = _hits()
+        if hit:
+            return _fail("FAIL_PLACE_COLLISION", f"descend={hit}")
+    if SIM_PLACE_DEBUG:
+        ee_end = p.getLinkState(robot.id, robot.eef_id,
+                                computeForwardKinematics=1)[0]
+        print(f"  [放置诊断] EE目标=({ee_goal[0]:.3f},{ee_goal[1]:.3f},{ee_goal[2]:.3f}) "
+              f"EE实际=({ee_end[0]:.3f},{ee_end[1]:.3f},{ee_end[2]:.3f})", flush=True)
+
+    # 5) 张开夹爪释放并抬离，留足时间让器械落稳
+    pre_tc = host.get_tool_center(tool_id, tool_type)
+    ee_pre = np.array(p.getLinkState(robot.id, robot.eef_id,
+                                     computeForwardKinematics=1)[0])
+    pre_err = float(np.hypot(pre_tc[0] - zx, pre_tc[1] - zy))
+    off_pre = pre_tc[:2] - ee_pre[:2]
+    open_len = host.opening_to_grip_len(0.05)
+    for _ in range(40):
+        host.grip_position_control(robot, open_len)
+        p.stepSimulation()
+        host.safety_gate(robot)
+    # 松开后先原地等器械落稳，再抬离：否则指尖仍贴着器械，抬升会把止血钳等
+    # 圆环器械拖/带出放置区（e2e hemostat seed3 实测滚出 93.6mm）。
+    for _ in range(80):
+        host.grip_position_control(robot, open_len)
+        p.stepSimulation()
+        host.safety_gate(robot)
+    settle_tc = host.get_tool_center(tool_id, tool_type)
+    settle_err = float(np.hypot(settle_tc[0] - zx, settle_tc[1] - zy))
+    off_drift = float(np.hypot(off_pre[0] - tool_ee_off[0], off_pre[1] - tool_ee_off[1]))
+    print(f"  [放置诊断] 释放前偏差={pre_err*1000:.1f}mm "
+          f"落稳后偏差={settle_err*1000:.1f}mm 释放后位移="
+          f"{float(np.hypot(settle_tc[0]-pre_tc[0], settle_tc[1]-pre_tc[1]))*1000:.1f}mm "
+          f"夹持偏移漂移={off_drift*1000:.1f}mm", flush=True)
+    # 抬离必须沿搬运终点同一 EE 位置垂直上升；直接用 zone 中心会让 EE 水平
+    # 平移一个器械偏置，张开的手指会顺势把器械拖出落点。器械刚释放时仍在
+    # 指尖附近，快速或带弧线的运动会把器械打飞（e2e scalpel 实测 1.7m/s、
+    # z 被抛到 0.38m），所以前 8cm 用 1cm 小步慢速直上，脱离后再抬到趋近高度。
+    ee_lift = np.array(p.getLinkState(robot.id, robot.eef_id,
+                                      computeForwardKinematics=1)[0])
+    # 松爪后夹爪仍可能与器械保持轻接触；快速/大跨度回撤会把器械拖走
+    # （e2e scalpel seed0：加速段再拖 40mm，把 5mm 成功放置变成 55mm 失败）。
+    # 只做 8cm 慢速直上，一旦拖动超过 8mm 立即停手，不再快速抬到趋近高度。
+    ee_lift = np.array(p.getLinkState(robot.id, robot.eef_id,
+                                      computeForwardKinematics=1)[0])
+    for i in range(1, 9):
+        j = host.ik_solve_simple(robot, [ee_lift[0], ee_lift[1],
+                                         ee_lift[2] + 0.01 * i],
+                                 place_orn, quiet=True)
+        if j is None:
+            break
+        _move_open(j, open_len, steps=60)
+        _tc = host.get_tool_center(tool_id, tool_type)
+        _drag = float(np.hypot(_tc[0] - settle_tc[0], _tc[1] - settle_tc[1]))
+        if SIM_PLACE_DEBUG:
+            _ct = p.getContactPoints(bodyA=robot.id, bodyB=tool_id)
+            print(f"  [抬离] dz={0.01*i*1000:.0f}mm tc=({_tc[0]:.3f},{_tc[1]:.3f}) "
+                  f"拖动={_drag*1000:.1f}mm 接触={len(_ct)} "
+                  f"连杆={sorted({c[3] for c in _ct})}", flush=True)
+        if _drag > 0.008:
+            break
+    for _ in range(480):
+        p.stepSimulation()
+        host.safety_gate(robot)
+
+    # 6) 判定：落点在放置区、落在桌面高度、已脱离夹爪、静止、无其它器械接触
+    final_tc = host.get_tool_center(tool_id, tool_type)
+    pos_err = float(np.hypot(final_tc[0] - zx, final_tc[1] - zy))
+    lin_v, ang_v = p.getBaseVelocity(tool_id)
+    spd = float(np.linalg.norm(lin_v))
+    aspd = float(np.linalg.norm(ang_v))
+    detail = (f"zone=({zx:.3f},{zy:.3f}) final=({final_tc[0]:.3f},{final_tc[1]:.3f},"
+              f"{final_tc[2]:.3f}) xy_err={pos_err*1000:.1f}mm "
+              f"v={spd*1000:.1f}mm/s w={math.degrees(aspd):.1f}°/s")
+    hit = _hits()
+    if hit:
+        return _fail("FAIL_PLACE_COLLISION", f"rest={hit} " + detail)
+    if not ((table - 0.008) <= final_tc[2] <= (table + tool_h + 0.03)):
+        return _fail("FAIL_PLACE_DROP", detail)
+    if pos_err > SIM_PLACE_RADIUS:
+        return _fail("FAIL_PLACE_OUT_OF_ZONE", detail)
+    if p.getContactPoints(bodyA=robot.id, bodyB=tool_id):
+        return _fail("FAIL_PLACE_NOT_RELEASED", detail)
+    if spd > 0.03 or aspd > 0.3:
+        return _fail("FAIL_PLACE_UNSTABLE", detail)
+    print(f"  [放置结果] PASS_PLACE tool={tool_type} {detail}", flush=True)
+    return True
 
 
 def run(host, st, ui, robot, init_pose, cmd):
@@ -526,6 +883,7 @@ def run(host, st, ui, robot, init_pose, cmd):
         print(f"    [下降结束] 闭合方向={pad_angle_dbg:.0f}° 工具长轴={tool_yaw_deg:.0f}°  "
               f"线夹角={line_angle:.0f}° 垂直偏差={perpendicular_err:.0f}°  "
               f"({'✅ 垂直' if perpendicular_err < 15 else '❌ 需修正'})")
+        _trace_sample(host, robot, tool_id, tool_type, "preclose", 0, L_preshape)
 
         # 低位高度探测：下降到规划高度后立即停止，不闭合、不微调。
         # 配合 REAL_PAD_TABLE_CLEARANCE 从 10mm → 4mm → 1mm 逐级验证。
@@ -598,7 +956,9 @@ def run(host, st, ui, robot, init_pose, cmd):
             if grip_limited:            # 超限：回退到最后一个未超限的开度
                 break
             grip_safe = cmd
-            if host.force_target_reached(robot, tool_id):   # 力控闭合达到目标
+            if i % 5 == 0:
+                _trace_sample(host, robot, tool_id, tool_type, "close", i, cmd)
+            if host.force_target_reached(robot, tool_id, require_bilateral=True):   # 力控闭合达到目标
                 stop_close = True
                 break
             # 真机：每 5 tick 喂一次稳定判定累计（不用看返回值）
@@ -630,7 +990,9 @@ def run(host, st, ui, robot, init_pose, cmd):
             if grip_limited:            # 超限：回退到最后一个未超限的开度
                 break
             grip_safe = cmd
-            if host.force_target_reached(robot, tool_id):
+            if i % 5 == 0:
+                _trace_sample(host, robot, tool_id, tool_type, "clamp", i, cmd)
+            if host.force_target_reached(robot, tool_id, require_bilateral=True):
                 stop_close = True
                 break
             if backend.is_real and i % 5 == 0:
@@ -645,6 +1007,8 @@ def run(host, st, ui, robot, init_pose, cmd):
         print(f"    保持... 安全开度={grip_safe*1000:.2f}mm")
         for i in range(200):
             backend.hold_step(j_hold, grip_safe, force=3000, max_velocity=1.0)
+            if i % 10 == 0:
+                _trace_sample(host, robot, tool_id, tool_type, "hold", i, grip_safe)
             # 保持阶段扭矩稳定，持续累计稳定时间
             if backend.is_real and i % 3 == 0:
                 host.force_closure_real(robot)
@@ -800,7 +1164,7 @@ def run(host, st, ui, robot, init_pose, cmd):
                          else max(ft_target * 1.5, ft_target + 5.0))
         if ft_target > 0 and not is_real:
             servo = force_control.GripForceServo(ft_target, max_n=ft_target_max)
-            slip_detector = force_control.SlipDetector()
+            slip_detector = force_control.SlipDetector(drift_tol=host.SLIP_DRIFT_TOL)
             print(f"    [力控] 抬升/保持阶段维持夹持力 {ft_target:g}N"
                   f"（上限 {ft_target_max:g}N）")
 
@@ -874,6 +1238,13 @@ def run(host, st, ui, robot, init_pose, cmd):
                       f"姿态变化={dangle:.1f}° 抬升={rise*1000:.1f}mm")
             else:
                 print("    [打滑检验] 跳过（无器械位姿反馈）")
+            # 器械可能在 2cm 探针中从单侧预接触坐稳为双侧夹持。只有探针
+            # 无滑移且此时双侧力均超过闭合阈值才更新旧快照；验收标准不放松。
+            if (not force_closure and not slipped and not is_real and can_verify
+                    and _has_bilateral_contact(
+                        backend_now, tool_id, host.FORCE_CLOSE_MIN)):
+                force_closure = True
+                print("    [力闭合] ✅ 2cm 无滑移探针后双侧受力，更新闭合状态")
             if slipped:
                 if host.ALLOW_CONSTRAINT and tool_id is not None:
                     print("    ⚠️ 判定打滑 → 启用兜底约束（仿真中替代力控闭环，属合理技术手段）")
@@ -927,6 +1298,7 @@ def run(host, st, ui, robot, init_pose, cmd):
                         host._ft_safety_gate(robot, tool_id)
                         time.sleep(1 / 240.)
                         if i % 10 == 0:
+                            _trace_sample(host, robot, tool_id, tool_type, "lift", i, grip_safe)
                             if servo is not None:
                                 f_now = host._force_sensor(robot).grip_force(tool_id)
                                 grip_safe = servo.update(
@@ -1106,6 +1478,10 @@ def run(host, st, ui, robot, init_pose, cmd):
               f"抬起后接触=左{l_cnt2}/右{r_cnt2} "
               f"法向力=左{l_force2:.2f}N/右{r_force2:.2f}N "
               f"抬升倾角={tilt_deg:.1f}° 峰值角速度={math.degrees(peak_ang_speed):.1f}°/s")
+
+        # ---- 仿真放置验收（SIM_PLACE=1）：抓取成功后搬到放置区并判定 ----
+        if (not is_real) and success and os.environ.get("SIM_PLACE") == "1":
+            _sim_place(host, robot, st, tool_id, tool_type, grip_safe)
 
         # 真机：失败/中止后软停夹爪，避免持续高扭矩空夹或夹着器械。
         # 成功时不能软停——effort 归零会让已夹住的器械松脱。

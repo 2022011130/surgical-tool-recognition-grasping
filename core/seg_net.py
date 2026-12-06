@@ -195,7 +195,7 @@ def infer_ensemble(rgb, depth, with_conf=False, metal_weight=0.4):
 
 
 def save_model(model, path=MODEL_PATH):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     torch.save(model.state_dict(), path)
     return path
 

@@ -95,6 +95,11 @@
         "avoid": "blade_end",
         "close_scale": 1.0
       },
+      "color_hint": {
+        "hsv_lo": [132, 70, 50],
+        "hsv_hi": [175, 255, 255],
+        "_note": "仿真评审用紫色色标（仅 GRASP_REVIEW_ENABLE=scissors 时参与颜色分割）；真实不锈钢下不适用"
+      },
       "weights": "data/seg_net/seg_net_b.pt"
     }
   ]

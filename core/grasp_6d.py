@@ -10,24 +10,177 @@
 当前执行层只使用固定 roll/pitch + 工具长轴 yaw，并不执行任意 6D 末端姿态。
 因此这里只接受长轴近似水平的工具，不能用固定姿态冒充全姿态抓取。
 """
+import json
 import math
+import os
 from dataclasses import dataclass
 
 import numpy as np
 
-from core.tool_model import tool_bounds
-
 __all__ = [
     "GraspCandidate",
+    "ToolSymmetry",
     "generate_grasp_candidates",
     "candidate_to_grasp_param",
     "candidates_to_grasp_param",
     "thresholded_offset",
+    "validate_cad_mesh_path",
+    "validate_template_description",
+    "validate_template_manifest",
+    "load_template_manifest",
+    "save_template_manifest",
+    "pose6d_errors",
+    "evaluate_pose6d",
 ]
 
 # 与 demo_grasp.predict_grasp_params 的现有 UR5 ee 接口约定一致。
 _EXECUTION_ROLL = math.pi
 _EXECUTION_PITCH = math.pi / 2.0
+
+
+@dataclass(frozen=True)
+class ToolSymmetry:
+    """器械局部 Z 轴的离散旋转对称；180 表示正反 yaw 等效。"""
+
+    yaw_period_deg: float = 360.0
+
+    def __post_init__(self):
+        period = float(self.yaw_period_deg)
+        turns = 360.0 / period if period > 0.0 else 0.0
+        if (not math.isfinite(period) or period <= 0.0 or period > 360.0
+                or not math.isclose(turns, round(turns), abs_tol=1e-8)):
+            raise ValueError("yaw_period_deg 必须在 (0,360] 内且能整除 360")
+        object.__setattr__(self, "yaw_period_deg", period)
+
+    @classmethod
+    def from_value(cls, value):
+        if value is None:
+            return cls()
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, dict):
+            unknown = set(value) - {"yaw_period_deg"}
+            if unknown:
+                raise ValueError(f"symmetry 含未知字段：{sorted(unknown)}")
+            if "yaw_period_deg" not in value:
+                raise ValueError("symmetry 缺少 yaw_period_deg")
+            return cls(value["yaw_period_deg"])
+        return cls(value)
+
+    def to_dict(self):
+        return {"yaw_period_deg": self.yaw_period_deg}
+
+    def equivalent_rotations(self):
+        """返回包含恒等旋转的局部等效旋转，供 ADD-S 枚举。"""
+        count = int(round(360.0 / self.yaw_period_deg))
+        rotations = []
+        for index in range(count):
+            angle = math.radians(index * self.yaw_period_deg)
+            c, s = math.cos(angle), math.sin(angle)
+            rotations.append(np.array([[c, -s, 0.0], [s, c, 0.0],
+                                       [0.0, 0.0, 1.0]]))
+        return tuple(rotations)
+
+
+def validate_cad_mesh_path(path, base_dir=None):
+    """校验并返回 CAD/网格文件绝对路径；只检查文件，不伪装解析模型。"""
+    try:
+        raw_path = os.fspath(path)
+    except TypeError as exc:
+        raise ValueError("CAD/网格路径必须是字符串或 PathLike") from exc
+    if not raw_path.strip():
+        raise ValueError("CAD/网格路径不能为空")
+    base_dir = os.fspath(base_dir) if base_dir is not None else os.getcwd()
+    full_path = os.path.abspath(raw_path if os.path.isabs(raw_path)
+                                else os.path.join(base_dir, raw_path))
+    if not os.path.exists(full_path):
+        raise FileNotFoundError(f"CAD/网格文件不存在：{full_path}")
+    if not os.path.isfile(full_path):
+        raise ValueError(f"CAD/网格路径不是文件：{full_path}")
+    if os.path.getsize(full_path) == 0:
+        raise ValueError(f"CAD/网格文件为空：{full_path}")
+    return full_path
+
+
+def _as_model_points(points):
+    array = np.asarray(points, dtype=float)
+    if array.ndim != 2 or array.shape[1] != 3 or array.shape[0] < 1:
+        raise ValueError(f"model_points 必须为 Nx3 且 N>=1，实际 {array.shape}")
+    if not np.all(np.isfinite(array)):
+        raise ValueError("model_points 含 NaN/Inf")
+    return array
+
+
+def validate_template_description(template, base_dir=None):
+    """校验单个模板：key、mesh、Nx3 model_points 与可选 symmetry。"""
+    if not isinstance(template, dict):
+        raise ValueError("模板描述必须是 JSON object")
+    for field in ("key", "mesh", "model_points"):
+        if field not in template:
+            raise ValueError(f"模板描述缺少字段 {field}")
+    key = template["key"]
+    if not isinstance(key, str) or not key.strip():
+        raise ValueError("模板 key 必须是非空字符串")
+    normalized = dict(template)
+    normalized["key"] = key.strip()
+    normalized["mesh"] = validate_cad_mesh_path(template["mesh"], base_dir)
+    normalized["model_points"] = _as_model_points(
+        template["model_points"]).tolist()
+    normalized["symmetry"] = ToolSymmetry.from_value(
+        template.get("symmetry")).to_dict()
+    if "description" in normalized and not isinstance(normalized["description"], str):
+        raise ValueError("模板 description 必须是字符串")
+    return normalized
+
+
+def validate_template_manifest(data, base_dir=None):
+    """校验模板清单并规范化路径；相对 mesh 路径以 base_dir 为基准。"""
+    if not isinstance(data, dict):
+        raise ValueError("模板清单必须是 JSON object")
+    if data.get("version") != 1:
+        raise ValueError("模板清单 version 必须为 1")
+    templates = data.get("templates")
+    if not isinstance(templates, list) or not templates:
+        raise ValueError("模板清单 templates 必须是非空数组")
+    normalized, keys = [], set()
+    for index, template in enumerate(templates):
+        try:
+            item = validate_template_description(template, base_dir)
+        except (OSError, ValueError) as exc:
+            raise type(exc)(f"templates[{index}]：{exc}") from exc
+        if item["key"] in keys:
+            raise ValueError(f"模板 key 重复：{item['key']}")
+        keys.add(item["key"])
+        normalized.append(item)
+    return {"version": 1, "templates": normalized}
+
+
+def load_template_manifest(path):
+    """读取并校验模板清单；文件缺失或 JSON 错误均明确失败。"""
+    manifest_path = os.path.abspath(os.fspath(path))
+    if not os.path.exists(manifest_path):
+        raise FileNotFoundError(f"模板清单不存在：{manifest_path}")
+    if not os.path.isfile(manifest_path):
+        raise ValueError(f"模板清单路径不是文件：{manifest_path}")
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as stream:
+            data = json.load(stream)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"模板清单 JSON 无效：{manifest_path}（{exc}）") from exc
+    return validate_template_manifest(data, os.path.dirname(manifest_path))
+
+
+def save_template_manifest(path, data):
+    """校验后写入模板清单，返回输出绝对路径；不自动创建父目录。"""
+    output_path = os.path.abspath(os.fspath(path))
+    parent = os.path.dirname(output_path)
+    if not os.path.isdir(parent):
+        raise FileNotFoundError(f"模板清单输出目录不存在：{parent}")
+    normalized = validate_template_manifest(data, parent)
+    with open(output_path, "w", encoding="utf-8") as stream:
+        json.dump(normalized, stream, ensure_ascii=False, indent=2, allow_nan=False)
+        stream.write("\n")
+    return output_path
 
 
 @dataclass(frozen=True)
@@ -42,18 +195,18 @@ class GraspCandidate:
     segment_index: int
 
 
-def _as_transform(T_world_tool):
+def _as_transform(T_world_tool, name="T_world_tool"):
     T = np.asarray(T_world_tool, dtype=float)
     if T.shape != (4, 4):
-        raise ValueError(f"T_world_tool 必须为 4x4，实际 {T.shape}")
+        raise ValueError(f"{name} 必须为 4x4，实际 {T.shape}")
     if not np.all(np.isfinite(T)):
-        raise ValueError("T_world_tool 含 NaN/Inf")
+        raise ValueError(f"{name} 含 NaN/Inf")
     if not np.allclose(T[3], [0.0, 0.0, 0.0, 1.0], atol=1e-8):
-        raise ValueError("T_world_tool 最后一行必须为 [0,0,0,1]")
+        raise ValueError(f"{name} 最后一行必须为 [0,0,0,1]")
     R = T[:3, :3]
     if (not np.allclose(R.T @ R, np.eye(3), atol=1e-5)
             or not math.isclose(float(np.linalg.det(R)), 1.0, abs_tol=1e-5)):
-        raise ValueError("T_world_tool 的旋转块必须是右手正交旋转矩阵")
+        raise ValueError(f"{name} 的旋转块必须是右手正交旋转矩阵")
     return T
 
 
@@ -111,6 +264,9 @@ def generate_grasp_candidates(
     ``endpoint_inset`` 是端点相对该段长度的内缩比例，须在 (0, 0.5) 内。
     超过 max_opening 的段整段跳过；全部超宽时返回空列表。
     """
+    # 仅候选生成依赖 PyBullet 几何；资产校验和离线指标不导入仿真。
+    from core.tool_model import tool_bounds
+
     T = _as_transform(T_world_tool)
     _check_pose_cov(pose_cov, max_translation_std_m, max_orientation_std_rad)
     max_opening = float(max_opening)
@@ -230,3 +386,95 @@ def thresholded_offset(observed_xy, planned_xy, threshold_m=0.003,
     if norm <= threshold_m or norm <= 1e-15:
         return np.zeros(2, dtype=float)
     return residual * min(1.0, max_correction_m / norm)
+
+
+def _rotation_error_deg(R_est, R_gt):
+    relative = R_est @ R_gt.T
+    cosine = (float(np.trace(relative)) - 1.0) / 2.0
+    return math.degrees(math.acos(min(1.0, max(-1.0, cosine))))
+
+
+def pose6d_errors(T_gt, T_est, model_points, symmetry=None):
+    """计算 ADD 与离散 yaw 对称 ADD-S，长度单位为米。
+
+    ADD-S 对 ``T_est @ S`` 的所有局部对称变换取最小 ADD，同时给出对应的
+    对称旋转误差；它不是通用最近邻点云 ICP，也不会修改输入位姿。
+    """
+    gt = _as_transform(T_gt, "T_gt")
+    est = _as_transform(T_est, "T_est")
+    points = _as_model_points(model_points)
+    symmetry = ToolSymmetry.from_value(symmetry)
+    gt_points = points @ gt[:3, :3].T + gt[:3, 3]
+
+    add_values, rotation_errors = [], []
+    for local_rotation in symmetry.equivalent_rotations():
+        est_rotation = est[:3, :3] @ local_rotation
+        est_points = points @ est_rotation.T + est[:3, 3]
+        add_values.append(float(np.mean(np.linalg.norm(
+            est_points - gt_points, axis=1))))
+        rotation_errors.append(_rotation_error_deg(est_rotation, gt[:3, :3]))
+    add = add_values[0]
+    add_s = min(add_values)
+    return {
+        "add_m": add,
+        "add_s_m": add_s,
+        "translation_error_m": float(np.linalg.norm(est[:3, 3] - gt[:3, 3])),
+        "rotation_error_deg": rotation_errors[0],
+        "add_s_rotation_error_deg": min(rotation_errors),
+    }
+
+
+def evaluate_pose6d(samples, model_points=None, symmetry=None,
+                    translation_threshold_m=0.05, rotation_threshold_deg=5.0):
+    """离线评估 4x4 位姿样本，默认命中条件为 5cm 且对称旋转误差 5deg。
+
+    每个样本是含 ``T_gt``/``T_est`` 的 dict，可覆盖全局 model_points 和
+    symmetry；也可提供 id。命中使用对称等效旋转误差，平移误差不变。
+    """
+    translation_threshold_m = float(translation_threshold_m)
+    rotation_threshold_deg = float(rotation_threshold_deg)
+    if (not math.isfinite(translation_threshold_m)
+            or translation_threshold_m < 0.0
+            or not math.isfinite(rotation_threshold_deg)
+            or rotation_threshold_deg < 0.0):
+        raise ValueError("5cm/5deg 命中阈值必须为有限非负数")
+    if not isinstance(samples, (list, tuple)) or not samples:
+        raise ValueError("位姿评估 samples 必须是非空数组")
+
+    results = []
+    for index, sample in enumerate(samples):
+        if not isinstance(sample, dict):
+            raise ValueError(f"samples[{index}] 必须是 JSON object")
+        for field in ("T_gt", "T_est"):
+            if field not in sample:
+                raise ValueError(f"samples[{index}] 缺少字段 {field}")
+        points = sample.get("model_points", model_points)
+        if points is None:
+            raise ValueError(f"samples[{index}] 未提供 model_points")
+        errors = pose6d_errors(
+            sample["T_gt"], sample["T_est"], points,
+            sample.get("symmetry", symmetry))
+        hit = (errors["translation_error_m"] <= translation_threshold_m
+               and errors["add_s_rotation_error_deg"] <= rotation_threshold_deg)
+        results.append({"id": sample.get("id", str(index)), **errors, "hit": hit})
+
+    count = len(results)
+    hit_count = sum(item["hit"] for item in results)
+    return {
+        "samples": results,
+        "summary": {
+            "count": count,
+            "hit_count": hit_count,
+            "hit_rate": hit_count / count,
+            "mean_add_m": float(np.mean([item["add_m"] for item in results])),
+            "mean_add_s_m": float(np.mean([item["add_s_m"] for item in results])),
+            "mean_translation_error_m": float(np.mean(
+                [item["translation_error_m"] for item in results])),
+            "mean_rotation_error_deg": float(np.mean(
+                [item["rotation_error_deg"] for item in results])),
+            "mean_add_s_rotation_error_deg": float(np.mean(
+                [item["add_s_rotation_error_deg"] for item in results])),
+            "translation_threshold_m": translation_threshold_m,
+            "rotation_threshold_deg": rotation_threshold_deg,
+        },
+    }

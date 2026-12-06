@@ -1,0 +1,1518 @@
+{
+  "generated_at": "2026-12-06 22:15:07",
+  "sweeps": [
+    {
+      "path": "logs\\sweep_scissors_review_4cls_20261206_r3\\summary.json",
+      "source": "network",
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "total": 80,
+      "ok": 79,
+      "tools": {
+        "forceps": {
+          "ok": 19,
+          "n": 20,
+          "rate": 0.95,
+          "wilson95": [
+            0.7639,
+            0.9911
+          ],
+          "fail_tags": {
+            "FAIL_SLIP": 1
+          }
+        },
+        "hemostat": {
+          "ok": 20,
+          "n": 20,
+          "rate": 1.0,
+          "wilson95": [
+            0.8389,
+            1.0
+          ],
+          "fail_tags": {}
+        },
+        "scalpel": {
+          "ok": 20,
+          "n": 20,
+          "rate": 1.0,
+          "wilson95": [
+            0.8389,
+            1.0
+          ],
+          "fail_tags": {}
+        },
+        "scissors": {
+          "ok": 20,
+          "n": 20,
+          "rate": 1.0,
+          "wilson95": [
+            0.8389,
+            1.0
+          ],
+          "fail_tags": {}
+        }
+      }
+    }
+  ],
+  "scissors_review": {
+    "kind": "scissors_enable_review",
+    "validation_type": "simulation_only",
+    "note": "仅仿真/PURE_PHYSICAL 抓取矩阵；不改变 config/tools.json，scissors 仍保持 enabled=false，真机启用需另行评审",
+    "baseline": "logs\\sweep_3cls_network4_control_20261206\\summary.json",
+    "sweep": "logs\\sweep_scissors_review_4cls_20261206_r3\\summary.json",
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "old_three_no_regression": false,
+    "regressions": [
+      {
+        "seed": 4,
+        "tool": "forceps",
+        "new_tag": "FAIL_SLIP",
+        "baseline_tag": "PURE_PHYSICAL"
+      }
+    ],
+    "improvements": [
+      {
+        "seed": 14,
+        "tool": "forceps",
+        "new_tag": "PURE_PHYSICAL",
+        "baseline_tag": "FAIL"
+      }
+    ],
+    "old_three_aggregate": {
+      "new": {
+        "forceps": 19,
+        "hemostat": 20,
+        "scalpel": 20
+      },
+      "baseline": {
+        "scalpel": 20,
+        "hemostat": 20,
+        "forceps": 19
+      }
+    },
+    "interpretation": "旧三类存在逐 seed 翻转（见 regressions/improvements）。若回退与改善落在同一器械且总数不变，说明该器械处于临界稳定态，加入第 4 件器械会改变接触求解顺序；但按冻结的逐 seed 判据仍视为回退，故不启用剪刀。",
+    "scissors": {
+      "ok": 20,
+      "n": 20,
+      "rate": 1.0,
+      "wilson95": [
+        0.8389,
+        1.0
+      ],
+      "fail_tags": {}
+    },
+    "decision": {
+      "enabled_after_review": false,
+      "reason": "存在旧三类逐 seed 回退",
+      "scissors_evidence": "20/20 PURE_PHYSICAL，Wilson95=[0.839,1.000]"
+    }
+  },
+  "e2e_language_place": {
+    "kind": "sim_language_grasp_place",
+    "note": "仿真验收，不能当作真机成功率；放置判据见 core.grasp_pipeline._sim_place",
+    "source": "perception",
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "tools": [
+      "scalpel",
+      "hemostat",
+      "forceps"
+    ],
+    "commands": {
+      "scalpel": {
+        "ok": true,
+        "grasp": {
+          "action": "grasp",
+          "target": "scalpel"
+        },
+        "place": {
+          "action": "place"
+        },
+        "grasp_text": "抓取手术刀",
+        "place_text": "放下手术刀"
+      },
+      "hemostat": {
+        "ok": true,
+        "grasp": {
+          "action": "grasp",
+          "target": "hemostat"
+        },
+        "place": {
+          "action": "place"
+        },
+        "grasp_text": "抓取止血钳",
+        "place_text": "放下止血钳"
+      },
+      "forceps": {
+        "ok": true,
+        "grasp": {
+          "action": "grasp",
+          "target": "forceps"
+        },
+        "place": {
+          "action": "place"
+        },
+        "grasp_text": "抓取镊子",
+        "place_text": "放下镊子"
+      }
+    },
+    "parse_all_ok": true,
+    "grasp_ok": 59,
+    "place_ok": 57,
+    "total": 60,
+    "grasp_wilson95": [
+      0.9114,
+      0.9971
+    ],
+    "place_wilson95": [
+      0.863,
+      0.9829
+    ],
+    "per_tool": {
+      "scalpel": {
+        "grasp": {
+          "ok": 20,
+          "n": 20,
+          "rate": 1.0,
+          "wilson95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "place": {
+          "ok": 19,
+          "n": 20,
+          "rate": 0.95,
+          "wilson95": [
+            0.7639,
+            0.9911
+          ]
+        }
+      },
+      "hemostat": {
+        "grasp": {
+          "ok": 20,
+          "n": 20,
+          "rate": 1.0,
+          "wilson95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "place": {
+          "ok": 20,
+          "n": 20,
+          "rate": 1.0,
+          "wilson95": [
+            0.8389,
+            1.0
+          ]
+        }
+      },
+      "forceps": {
+        "grasp": {
+          "ok": 19,
+          "n": 20,
+          "rate": 0.95,
+          "wilson95": [
+            0.7639,
+            0.9911
+          ]
+        },
+        "place": {
+          "ok": 18,
+          "n": 20,
+          "rate": 0.9,
+          "wilson95": [
+            0.699,
+            0.9721
+          ]
+        }
+      }
+    },
+    "grasp_fail_hist": {
+      "FAIL_SLIP": 1
+    },
+    "place_fail_hist": {
+      "FAIL_PLACE_UNSTABLE": 1,
+      "FAIL_PLACE_NOT_RELEASED": 1
+    },
+    "elapsed_sec": 404.1,
+    "rows": [
+      {
+        "seed": 0,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 46.4,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s00_scalpel.log"
+      },
+      {
+        "seed": 0,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.3,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s00_hemostat.log"
+      },
+      {
+        "seed": 0,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s00_forceps.log"
+      },
+      {
+        "seed": 1,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 55.5,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s01_scalpel.log"
+      },
+      {
+        "seed": 1,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s01_hemostat.log"
+      },
+      {
+        "seed": 1,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 47.2,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s01_forceps.log"
+      },
+      {
+        "seed": 2,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 45.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s02_scalpel.log"
+      },
+      {
+        "seed": 2,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s02_hemostat.log"
+      },
+      {
+        "seed": 2,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.9,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s02_forceps.log"
+      },
+      {
+        "seed": 3,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 46.9,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s03_scalpel.log"
+      },
+      {
+        "seed": 3,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 57.6,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s03_hemostat.log"
+      },
+      {
+        "seed": 3,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.8,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s03_forceps.log"
+      },
+      {
+        "seed": 4,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 54.4,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s04_scalpel.log"
+      },
+      {
+        "seed": 4,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 55.1,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s04_hemostat.log"
+      },
+      {
+        "seed": 4,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.8,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s04_forceps.log"
+      },
+      {
+        "seed": 5,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 47.1,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s05_scalpel.log"
+      },
+      {
+        "seed": 5,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.8,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s05_hemostat.log"
+      },
+      {
+        "seed": 5,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.8,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s05_forceps.log"
+      },
+      {
+        "seed": 6,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 47.1,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s06_scalpel.log"
+      },
+      {
+        "seed": 6,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.4,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s06_hemostat.log"
+      },
+      {
+        "seed": 6,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 45.6,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s06_forceps.log"
+      },
+      {
+        "seed": 7,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 47.1,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s07_scalpel.log"
+      },
+      {
+        "seed": 7,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.1,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s07_hemostat.log"
+      },
+      {
+        "seed": 7,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.5,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s07_forceps.log"
+      },
+      {
+        "seed": 8,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 47.0,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s08_scalpel.log"
+      },
+      {
+        "seed": 8,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.5,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s08_hemostat.log"
+      },
+      {
+        "seed": 8,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s08_forceps.log"
+      },
+      {
+        "seed": 9,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 54.2,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s09_scalpel.log"
+      },
+      {
+        "seed": 9,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.9,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s09_hemostat.log"
+      },
+      {
+        "seed": 9,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 55.6,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s09_forceps.log"
+      },
+      {
+        "seed": 10,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 46.9,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s10_scalpel.log"
+      },
+      {
+        "seed": 10,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.4,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s10_hemostat.log"
+      },
+      {
+        "seed": 10,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.6,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s10_forceps.log"
+      },
+      {
+        "seed": 11,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 53.9,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s11_scalpel.log"
+      },
+      {
+        "seed": 11,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 58.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s11_hemostat.log"
+      },
+      {
+        "seed": 11,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.9,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s11_forceps.log"
+      },
+      {
+        "seed": 12,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 47.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s12_scalpel.log"
+      },
+      {
+        "seed": 12,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.1,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s12_hemostat.log"
+      },
+      {
+        "seed": 12,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 47.1,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s12_forceps.log"
+      },
+      {
+        "seed": 13,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 46.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s13_scalpel.log"
+      },
+      {
+        "seed": 13,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 63.3,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s13_hemostat.log"
+      },
+      {
+        "seed": 13,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.8,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s13_forceps.log"
+      },
+      {
+        "seed": 14,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 40.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s14_scalpel.log"
+      },
+      {
+        "seed": 14,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 90.4,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s14_hemostat.log"
+      },
+      {
+        "seed": 14,
+        "tool": "forceps",
+        "grasp_tag": "FAIL_SLIP",
+        "place_tag": "NO_PLACE",
+        "grasp_ok": false,
+        "place_ok": false,
+        "secs": 65.3,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s14_forceps.log"
+      },
+      {
+        "seed": 15,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "FAIL_PLACE_UNSTABLE",
+        "grasp_ok": true,
+        "place_ok": false,
+        "secs": 47.1,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s15_scalpel.log"
+      },
+      {
+        "seed": 15,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.8,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s15_hemostat.log"
+      },
+      {
+        "seed": 15,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.8,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s15_forceps.log"
+      },
+      {
+        "seed": 16,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 54.3,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s16_scalpel.log"
+      },
+      {
+        "seed": 16,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.3,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s16_hemostat.log"
+      },
+      {
+        "seed": 16,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.5,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s16_forceps.log"
+      },
+      {
+        "seed": 17,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 46.6,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s17_scalpel.log"
+      },
+      {
+        "seed": 17,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.9,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s17_hemostat.log"
+      },
+      {
+        "seed": 17,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 55.4,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s17_forceps.log"
+      },
+      {
+        "seed": 18,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 47.4,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s18_scalpel.log"
+      },
+      {
+        "seed": 18,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.4,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s18_hemostat.log"
+      },
+      {
+        "seed": 18,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 49.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s18_forceps.log"
+      },
+      {
+        "seed": 19,
+        "tool": "scalpel",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 46.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s19_scalpel.log"
+      },
+      {
+        "seed": 19,
+        "tool": "hemostat",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "PASS_PLACE",
+        "grasp_ok": true,
+        "place_ok": true,
+        "secs": 50.0,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s19_hemostat.log"
+      },
+      {
+        "seed": 19,
+        "tool": "forceps",
+        "grasp_tag": "PURE_PHYSICAL",
+        "place_tag": "FAIL_PLACE_NOT_RELEASED",
+        "grasp_ok": true,
+        "place_ok": false,
+        "secs": 53.7,
+        "log": "logs\\e2e_20seeds_placefix3_20261206\\s19_forceps.log"
+      }
+    ]
+  },
+  "failure_trace": {
+    "kind": "sim_failure_trace",
+    "note": "仿真时序证据；分类为启发式，判据未放宽，不代表真机结论",
+    "source": "perception",
+    "cases": [
+      {
+        "tag": "FAIL_SLIP",
+        "classification": "CONTACT_MODEL",
+        "evidence_flags": [
+          "OVERFORCE",
+          "SINGLE_SIDE"
+        ],
+        "preclose_align_mm": 2.4,
+        "preclose_perp_deg": 0.0,
+        "preclose_gap_mm": 37.035,
+        "preclose_drift_mm": 0.0,
+        "close_bilateral": false,
+        "close_max_left_N": 0.0,
+        "close_max_right_N": 178.868,
+        "max_total_force_N": 178.868,
+        "lift_drift_max_mm": 294.523,
+        "lift_drift_growth_mm": 284.91,
+        "trace_rows": 392,
+        "phases": [
+          "clamp",
+          "close",
+          "hold",
+          "lift",
+          "preclose"
+        ],
+        "tool": "forceps",
+        "seed": 14,
+        "safety": false,
+        "csv": "logs\\diag_slip_20261206\\forceps_s14_safety0.csv",
+        "log": "logs\\diag_slip_20261206\\forceps_s14_safety0.log"
+      },
+      {
+        "tag": "FAIL",
+        "classification": "INCONCLUSIVE",
+        "evidence_flags": [],
+        "preclose_align_mm": null,
+        "preclose_perp_deg": null,
+        "preclose_gap_mm": null,
+        "preclose_drift_mm": 0.0,
+        "close_bilateral": false,
+        "close_max_left_N": 0.0,
+        "close_max_right_N": 0.0,
+        "max_total_force_N": 0.0,
+        "lift_drift_max_mm": 0.0,
+        "lift_drift_growth_mm": 0.0,
+        "trace_rows": 0,
+        "phases": [],
+        "tool": "forceps",
+        "seed": 1,
+        "safety": true,
+        "csv": "logs\\diag_slip_20261206\\forceps_s1_safety1.csv",
+        "log": "logs\\diag_slip_20261206\\forceps_s1_safety1.log"
+      },
+      {
+        "tag": "FAIL",
+        "classification": "CONTACT_MODEL",
+        "evidence_flags": [
+          "OVERFORCE",
+          "SINGLE_SIDE"
+        ],
+        "preclose_align_mm": 2.9,
+        "preclose_perp_deg": 0.0,
+        "preclose_gap_mm": 37.035,
+        "preclose_drift_mm": 0.0,
+        "close_bilateral": false,
+        "close_max_left_N": 0.0,
+        "close_max_right_N": 262.649,
+        "max_total_force_N": 262.649,
+        "lift_drift_max_mm": 0.0,
+        "lift_drift_growth_mm": 0.0,
+        "trace_rows": 72,
+        "phases": [
+          "close",
+          "hold",
+          "preclose"
+        ],
+        "tool": "forceps",
+        "seed": 14,
+        "safety": true,
+        "csv": "logs\\diag_slip_20261206\\forceps_s14_safety1.csv",
+        "log": "logs\\diag_slip_20261206\\forceps_s14_safety1.log"
+      },
+      {
+        "tag": "FAIL",
+        "classification": "GEOMETRY_XY_ALIGN",
+        "evidence_flags": [
+          "XY_MISALIGN",
+          "OVERFORCE"
+        ],
+        "preclose_align_mm": 36.3,
+        "preclose_perp_deg": 0.0,
+        "preclose_gap_mm": 34.039,
+        "preclose_drift_mm": 0.0,
+        "close_bilateral": true,
+        "close_max_left_N": 72.091,
+        "close_max_right_N": 34.897,
+        "max_total_force_N": 98.866,
+        "lift_drift_max_mm": 0.0,
+        "lift_drift_growth_mm": 0.0,
+        "trace_rows": 161,
+        "phases": [
+          "clamp",
+          "close",
+          "hold",
+          "preclose"
+        ],
+        "tool": "hemostat",
+        "seed": 6,
+        "safety": true,
+        "csv": "logs\\diag_slip_20261206\\hemostat_s6_safety1.csv",
+        "log": "logs\\diag_slip_20261206\\hemostat_s6_safety1.log"
+      }
+    ]
+  },
+  "pose6d_synthetic": {
+    "validation_type": "synthetic_mesh_only",
+    "caveat": "程序化几何导出的 STL 合成网格；仅验证 pose6d 接口与模板渲染→ICP→ADD-S 链路，不代表真实 6D 精度。真实精度需 CAD/多视角网格与真实 RGB-D 重测。",
+    "mesh_source": "core.tool_model.TOOL_SPECS_B (procedural box/cylinder)",
+    "icp": "point-to-point Kabsch + trim 0.8 + 3% uniform outliers + 0.8mm noise",
+    "initial_guess": "GT yaw+6deg, translation +(10,-8,6)mm",
+    "thresholds": {
+      "translation_m": 0.05,
+      "rotation_deg": 5.0
+    },
+    "seed": 0,
+    "tools": [
+      {
+        "tool": "scalpel",
+        "stl": "logs\\pose6d_synthetic_20261206_r2\\mesh\\scalpel.stl",
+        "mesh_vertices": 24,
+        "mesh_triangles": 36,
+        "render_source": "stl_mesh",
+        "template_points": 6012,
+        "samples": [
+          {
+            "sample": 0,
+            "yaw_deg": 17.57,
+            "add_m": 0.006660514260134081,
+            "add_s_m": 0.006660514260134081,
+            "translation_error_m": 0.0066520720076561944,
+            "rotation_error_deg": 5.5140509027764075,
+            "add_s_rotation_error_deg": 5.5140509027764075,
+            "hit_5cm_5deg": false
+          },
+          {
+            "sample": 1,
+            "yaw_deg": 0.84,
+            "add_m": 0.009076505116268287,
+            "add_s_m": 0.009076505116268287,
+            "translation_error_m": 0.009070901790769428,
+            "rotation_error_deg": 4.309009983597255,
+            "add_s_rotation_error_deg": 4.309009983597255,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 2,
+            "yaw_deg": 93.66,
+            "add_m": 0.008508253906989205,
+            "add_s_m": 0.008508253906989205,
+            "translation_error_m": 0.008510407923075253,
+            "rotation_error_deg": 5.180852571138062,
+            "add_s_rotation_error_deg": 5.180852571138062,
+            "hit_5cm_5deg": false
+          },
+          {
+            "sample": 3,
+            "yaw_deg": -29.5,
+            "add_m": 0.012111606564847695,
+            "add_s_m": 0.012111606564847695,
+            "translation_error_m": 0.012019637624765721,
+            "rotation_error_deg": 1.213628648830023,
+            "add_s_rotation_error_deg": 1.213628648830023,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 4,
+            "yaw_deg": -32.74,
+            "add_m": 0.012437610190968904,
+            "add_s_m": 0.012437610190968904,
+            "translation_error_m": 0.01237929449890435,
+            "rotation_error_deg": 3.4888077772873127,
+            "add_s_rotation_error_deg": 3.4888077772873127,
+            "hit_5cm_5deg": true
+          }
+        ],
+        "mean_add_s_m": 0.009758898007841634,
+        "median_add_s_m": 0.009076505116268287,
+        "hit_rate_5cm_5deg": 0.6
+      },
+      {
+        "tool": "hemostat",
+        "stl": "logs\\pose6d_synthetic_20261206_r2\\mesh\\hemostat.stl",
+        "mesh_vertices": 132,
+        "mesh_triangles": 232,
+        "render_source": "stl_mesh",
+        "template_points": 7422,
+        "samples": [
+          {
+            "sample": 0,
+            "yaw_deg": -25.34,
+            "add_m": 0.011136621238724725,
+            "add_s_m": 0.011136621238724725,
+            "translation_error_m": 0.011134424704140776,
+            "rotation_error_deg": 0.17186088131978378,
+            "add_s_rotation_error_deg": 0.17186088131978378,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 1,
+            "yaw_deg": 162.12,
+            "add_m": 0.009875095614672974,
+            "add_s_m": 0.009875095614672974,
+            "translation_error_m": 0.009869466950925191,
+            "rotation_error_deg": 1.3072609660505992,
+            "add_s_rotation_error_deg": 1.3072609660505992,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 2,
+            "yaw_deg": 20.93,
+            "add_m": 0.005103003424316136,
+            "add_s_m": 0.005103003424316136,
+            "translation_error_m": 0.004747359758151545,
+            "rotation_error_deg": 1.3868333284416319,
+            "add_s_rotation_error_deg": 1.3868333284416319,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 3,
+            "yaw_deg": -113.31,
+            "add_m": 0.002201887641707727,
+            "add_s_m": 0.002201887641707727,
+            "translation_error_m": 0.0018222567764783276,
+            "rotation_error_deg": 1.3772562165406321,
+            "add_s_rotation_error_deg": 1.3772562165406321,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 4,
+            "yaw_deg": 175.57,
+            "add_m": 0.008872494930528258,
+            "add_s_m": 0.008872494930528258,
+            "translation_error_m": 0.008860371693656827,
+            "rotation_error_deg": 1.334871351071817,
+            "add_s_rotation_error_deg": 1.334871351071817,
+            "hit_5cm_5deg": true
+          }
+        ],
+        "mean_add_s_m": 0.0074378205699899645,
+        "median_add_s_m": 0.008872494930528258,
+        "hit_rate_5cm_5deg": 1.0
+      },
+      {
+        "tool": "forceps",
+        "stl": "logs\\pose6d_synthetic_20261206_r2\\mesh\\forceps.stl",
+        "mesh_vertices": 56,
+        "mesh_triangles": 84,
+        "render_source": "stl_mesh",
+        "template_points": 5738,
+        "samples": [
+          {
+            "sample": 0,
+            "yaw_deg": -127.76,
+            "add_m": 0.0031158348600659118,
+            "add_s_m": 0.0031158348600659118,
+            "translation_error_m": 0.00019986850945884568,
+            "rotation_error_deg": 4.503320939644025,
+            "add_s_rotation_error_deg": 4.503320939644025,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 1,
+            "yaw_deg": 152.71,
+            "add_m": 0.012756708177546828,
+            "add_s_m": 0.012756708177546828,
+            "translation_error_m": 0.012297421044377279,
+            "rotation_error_deg": 3.501748751110291,
+            "add_s_rotation_error_deg": 3.501748751110291,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 2,
+            "yaw_deg": 71.38,
+            "add_m": 0.005364465097436734,
+            "add_s_m": 0.005364465097436734,
+            "translation_error_m": 0.006017440349112405,
+            "rotation_error_deg": 3.038554966910878,
+            "add_s_rotation_error_deg": 3.038554966910878,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 3,
+            "yaw_deg": -111.88,
+            "add_m": 0.004781365386880111,
+            "add_s_m": 0.004781365386880111,
+            "translation_error_m": 0.0035028278054735277,
+            "rotation_error_deg": 3.5586934813098625,
+            "add_s_rotation_error_deg": 3.5586934813098625,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 4,
+            "yaw_deg": 39.49,
+            "add_m": 0.0035145368913471276,
+            "add_s_m": 0.0035145368913471276,
+            "translation_error_m": 0.004984081642371813,
+            "rotation_error_deg": 2.2673225611296415,
+            "add_s_rotation_error_deg": 2.2673225611296415,
+            "hit_5cm_5deg": true
+          }
+        ],
+        "mean_add_s_m": 0.005906582082655342,
+        "median_add_s_m": 0.004781365386880111,
+        "hit_rate_5cm_5deg": 1.0
+      },
+      {
+        "tool": "scissors",
+        "stl": "logs\\pose6d_synthetic_20261206_r2\\mesh\\scissors.stl",
+        "mesh_vertices": 132,
+        "mesh_triangles": 232,
+        "render_source": "stl_mesh",
+        "template_points": 7873,
+        "samples": [
+          {
+            "sample": 0,
+            "yaw_deg": 78.96,
+            "add_m": 0.005393274314859105,
+            "add_s_m": 0.005393274314859105,
+            "translation_error_m": 0.004983274833775035,
+            "rotation_error_deg": 1.6806432408080283,
+            "add_s_rotation_error_deg": 1.6806432408080283,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 1,
+            "yaw_deg": 27.69,
+            "add_m": 0.0044715759036231635,
+            "add_s_m": 0.0044715759036231635,
+            "translation_error_m": 0.0038215669186674453,
+            "rotation_error_deg": 1.9299432896438942,
+            "add_s_rotation_error_deg": 1.9299432896438942,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 2,
+            "yaw_deg": 135.64,
+            "add_m": 0.011468366771619392,
+            "add_s_m": 0.011468366771619392,
+            "translation_error_m": 0.011462315155607502,
+            "rotation_error_deg": 1.211656522191814,
+            "add_s_rotation_error_deg": 1.211656522191814,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 3,
+            "yaw_deg": -69.31,
+            "add_m": 0.009583309416748604,
+            "add_s_m": 0.009583309416748604,
+            "translation_error_m": 0.009578326592923575,
+            "rotation_error_deg": 0.7405491813795965,
+            "add_s_rotation_error_deg": 0.7405491813795965,
+            "hit_5cm_5deg": true
+          },
+          {
+            "sample": 4,
+            "yaw_deg": 39.18,
+            "add_m": 0.0036177512336457063,
+            "add_s_m": 0.0036177512336457063,
+            "translation_error_m": 0.0027988575270315313,
+            "rotation_error_deg": 2.1207284242390485,
+            "add_s_rotation_error_deg": 2.1207284242390485,
+            "hit_5cm_5deg": true
+          }
+        ],
+        "mean_add_s_m": 0.006906855528099195,
+        "median_add_s_m": 0.005393274314859105,
+        "hit_rate_5cm_5deg": 1.0
+      }
+    ]
+  },
+  "ablations": [
+    {
+      "kind": "yolo_v4_frozen_test_review",
+      "note": "仿真冻结 test；depth_holes 覆盖全部帧、no_depth_holes=0，无孔洞场景不可由本测试集外推。不是真机精度。",
+      "seeds": 3,
+      "test_frames": 40,
+      "test_instances": 320,
+      "overall": {
+        "AP50": [
+          0.7396676808963883,
+          0.015681982313636586
+        ],
+        "AP50_95": [
+          0.3160106940445041,
+          0.002286764521066414
+        ]
+      },
+      "per_class": {
+        "scalpel": {
+          "AP50_mean": 0.7114317129226274,
+          "AP50_std": 0.013888272841926645,
+          "AP50_95_mean": 0.37039380932432103,
+          "AP50_95_std": 0.004495627519588607,
+          "per_seed": [
+            {
+              "AP50": 0.707946303803987,
+              "AP50_95": 0.3696384111671865
+            },
+            {
+              "AP50": 0.7267307099318976,
+              "AP50_95": 0.3752192827916169
+            },
+            {
+              "AP50": 0.6996181250319976,
+              "AP50_95": 0.3663237340141596
+            }
+          ]
+        },
+        "hemostat": {
+          "AP50_mean": 0.8729674045240552,
+          "AP50_std": 0.014603264369961014,
+          "AP50_95_mean": 0.386648032335089,
+          "AP50_95_std": 0.0009361730617885838,
+          "per_seed": [
+            {
+              "AP50": 0.8655206511631225,
+              "AP50_95": 0.38727654379049514
+            },
+            {
+              "AP50": 0.8897928699137714,
+              "AP50_95": 0.3855721008138648
+            },
+            {
+              "AP50": 0.8635886924952718,
+              "AP50_95": 0.38709545240090704
+            }
+          ]
+        },
+        "forceps": {
+          "AP50_mean": 0.7258773376962427,
+          "AP50_std": 0.011458334579848206,
+          "AP50_95_mean": 0.3352555043464143,
+          "AP50_95_std": 0.004553050994831693,
+          "per_seed": [
+            {
+              "AP50": 0.7190693273042496,
+              "AP50_95": 0.3376133588734316
+            },
+            {
+              "AP50": 0.7194562893442615,
+              "AP50_95": 0.33000709740073425
+            },
+            {
+              "AP50": 0.739106396440217,
+              "AP50_95": 0.3381460567650771
+            }
+          ]
+        },
+        "scissors": {
+          "AP50_mean": 0.6483942684426278,
+          "AP50_std": 0.04117997035380205,
+          "AP50_95_mean": 0.17174543017219213,
+          "AP50_95_std": 0.007691987490554379,
+          "per_seed": [
+            {
+              "AP50": 0.6331058774035179,
+              "AP50_95": 0.17894102352495994
+            },
+            {
+              "AP50": 0.6950319093462016,
+              "AP50_95": 0.172656984755252
+            },
+            {
+              "AP50": 0.6170450185781639,
+              "AP50_95": 0.16363828223636437
+            }
+          ]
+        }
+      },
+      "confusion_labels": [
+        "background",
+        "scalpel",
+        "hemostat",
+        "forceps",
+        "scissors"
+      ],
+      "confusion_orientation": "rows=GT (background row=FP), columns=prediction (background column=FN)",
+      "confusion_matrix_sum": [
+        [
+          0,
+          297,
+          256,
+          344,
+          311
+        ],
+        [
+          20,
+          164,
+          10,
+          41,
+          5
+        ],
+        [
+          14,
+          11,
+          212,
+          0,
+          3
+        ],
+        [
+          18,
+          34,
+          9,
+          176,
+          3
+        ],
+        [
+          54,
+          3,
+          5,
+          3,
+          175
+        ]
+      ],
+      "confusion_matrix_row_normalized": [
+        [
+          0.0,
+          0.2459,
+          0.2119,
+          0.2848,
+          0.2575
+        ],
+        [
+          0.0833,
+          0.6833,
+          0.0417,
+          0.1708,
+          0.0208
+        ],
+        [
+          0.0583,
+          0.0458,
+          0.8833,
+          0.0,
+          0.0125
+        ],
+        [
+          0.075,
+          0.1417,
+          0.0375,
+          0.7333,
+          0.0125
+        ],
+        [
+          0.225,
+          0.0125,
+          0.0208,
+          0.0125,
+          0.7292
+        ]
+      ],
+      "strata": {
+        "specular_highlight": {
+          "frames": 20,
+          "AP50_mean": 0.7284041760660717,
+          "AP50_std": 0.026313921559010446,
+          "AP50_95_mean": 0.31360223206212623,
+          "AP50_95_std": 0.002874619287744431
+        },
+        "no_specular_highlight": {
+          "frames": 20,
+          "AP50_mean": 0.7621980444092785,
+          "AP50_std": 0.006863641574961267,
+          "AP50_95_mean": 0.3300810381839579,
+          "AP50_95_std": 0.0038056719104254217
+        },
+        "depth_holes": {
+          "frames": 40,
+          "AP50_mean": 0.7396676808963883,
+          "AP50_std": 0.015681982313636586,
+          "AP50_95_mean": 0.3160106940445041,
+          "AP50_95_std": 0.002286764521066414
+        },
+        "no_depth_holes": {
+          "frames": 0,
+          "AP50_mean": null,
+          "AP50_std": null,
+          "AP50_95_mean": null,
+          "AP50_95_std": null
+        },
+        "contact": {
+          "frames": 25,
+          "AP50_mean": 0.7036780449858949,
+          "AP50_std": 0.019427344802065684,
+          "AP50_95_mean": 0.3060963889522646,
+          "AP50_95_std": 0.004122746665570926
+        },
+        "non_contact": {
+          "frames": 15,
+          "AP50_mean": 0.8192985083574352,
+          "AP50_std": 0.009220812162037817,
+          "AP50_95_mean": 0.34974459065473035,
+          "AP50_95_std": 0.006743623993295943
+        }
+      },
+      "specular_minus_nospecular_AP50": -0.033793868343206857
+    }
+  ]
+}

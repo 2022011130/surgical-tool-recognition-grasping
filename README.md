@@ -20,7 +20,7 @@
 | 端到端 VLA | 未实现 | 当前是模块化语言指令解析，不是以动作为输出的模型 |
 
 > 仿真成功率不代表真机成功率。真机能力边界见第 9 节。
-> 四器械阶段的执行顺序与验收口径见 [docs/roadmap.md](docs/roadmap.md)；手术剪几何已就绪，但分割权重仍为 3 类，暂以 `enabled=false` 保持 staged。
+> 四器械阶段的整体规划、未完成项与验收口径见 [docs/roadmap.md](docs/roadmap.md)；手术剪几何已就绪，但分割权重仍为 3 类，暂以 `enabled=false` 保持 staged。
 
 ---
 

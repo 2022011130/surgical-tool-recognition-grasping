@@ -130,7 +130,6 @@ ALONG_AXIS_GUARD_BC_TOOLS = set(
 # 而非按器械全局关闭。PERCEPTION_LEGACY_TOOLS="" 可关闭此特例做对照。
 PERCEPTION_LEGACY_TOOLS = set(
     settings.env_list("PERCEPTION_LEGACY_TOOLS", "hemostat"))
-
 # 下降末端闭环高度对齐（默认开）：低位 IK 的位置残差会让垫中心比目标高数 mm，
 # 垫片偏高时轻器械落在垫片上缘/指节处，闭合会把器械顶走（seed201 手术刀顶滑）。
 # 用实测垫中心把 z 残差补回。HEIGHT_ALIGN=0 可关闭（对照组）。
@@ -194,12 +193,10 @@ def _along_axis_correct_xy(tool_id, cls, xy, yaw, deadband=None):
 #       驱动 IK 下降到位；垫悬在目标上方（BC 常停在目标上方 ~8mm）则立即兜底下降到目标 z；
 #   (3) xy 与 z 都到位后仍不触发闭合超过 CLOSE_GRACE_STEPS → 强制闭合。
 POLICY_STALL_GUARD_ON = settings.env_bool("POLICY_STALL_GUARD", True)
-# T3（闭合距离门 + 停滞兜底）仅对这些器械的 BC rollout 生效。forceps/scalpel 策略
-# 常停在目标上方/残差大，兜底能救回；hemostat 策略本身能收敛到位，兜底反而把已在
-# 正确轨迹上的抓取拽偏（hemostat seed15 实测：T3 开→抬升失败，关→lift 105mm 成功），
-# 故排除。与 T2 的 ALONG_AXIS_GUARD_BC_TOOLS 一致：hemostat 的 BC 守卫整体关闭。
+# T3（闭合距离门 + 停滞兜底）默认覆盖三类 BC 器械。闭合前同时校正偏高、
+# 偏低及横向残差；低置信度超时闭合不提前力控停止，避免破坏止血钳的闭合行程。
 POLICY_STALL_GUARD_BC_TOOLS = set(
-    settings.env_list("POLICY_STALL_GUARD_BC_TOOLS", "forceps,scalpel"))
+    settings.env_list("POLICY_STALL_GUARD_BC_TOOLS", "forceps,scalpel,hemostat"))
 POLICY_CLOSE_MAX_DIST = settings.env_float("POLICY_CLOSE_MAX_DIST_MM", 30) / 1000.0
 # 闭合的 z 容限：垫中心须落到目标 z（器械厚度中心）上方此值以内才允许闭合。
 # forceps 厚仅 4mm，BC 策略常停在目标上方 7~9mm → 不满足 → 继续下降，避免夹空。
@@ -211,37 +208,18 @@ POLICY_FINE_XY_TOL = settings.env_float("POLICY_FINE_XY_TOL_MM", 4) / 1000.0
 POLICY_STALL_STEPS = settings.env_int("POLICY_STALL_STEPS", 150)
 POLICY_CLOSE_GRACE_STEPS = settings.env_int("POLICY_CLOSE_GRACE_STEPS", 80)
 
-# BC 抓取控制侧修复（forceps BC seed1 顶滑/抓空专项，2026-11-29）：
-#   Fix1 闭合力控停止：BC 闭合 ramp 原是盲闭到 L_final，对 forceps 会过夹到
-#        40N+ 把薄臂挤翻（规则阶段3 用 force_target_reached 在 12N 停）。
-#        BC rollout 同样在达到目标夹持力时停止继续闭合，保持当前开度。
-#   Fix2 抓空重试：感知截断 + T2 沿轴拉回会把 forceps 目标从可抓的手柄拽到
-#        托架内的细杆身，夹爪下降时碰托架卡闭（gap≈18mm、零接触）→ 抓空。
-#        闭合后若双侧零接触，重开→抬升→把目标改回网络原始抓取点（手柄，规则
-#        成功落点）→ 重降重闭。仅在失败样本触发，对成功样本零影响（Pareto 安全）。
-# ⚠️ 默认关闭（BC_FORCE_CLOSE_STOP / BC_MISS_RETRY / BC_REACTIVE_T2 缺省 = "0"）。
-# 2026-11-29 同口径 A/B（forceps BC seeds 0–19，GRASP_ALLOW_CONSTRAINT=0）：
-#   Fix1+2+3 全开 → 19/20，败 seed14（seed1 修好，但 seed14 由 PASS→FAIL）
-#   全关（= 2026-11-28 参考）→ 19/20，败 seed1
-# 打开后只是把失败点从 seed1 换成 seed14，不满足"其余 19 粒零回退"硬约束，
-# 属未验收的实验改动，故默认 OFF；设对应 env=1 可复现实验。仅仿真路径生效
-# （真机无 body id/接触真值，未验证）。详见 docs/forceps_fix/spec.md 第 8 节。
-BC_FORCE_CLOSE_STOP = settings.env_bool("BC_FORCE_CLOSE_STOP", False)
+# BC 闭合力控停止默认开启，但只在网络置信度足够且双侧接触达到目标力时生效；
+# 规则链按器械关闭力控时，BC 使用通用 FORCE_TARGET_N，不改变规则链参数。
+# 抓空重试仍是默认关闭的独立实验路径，仅仿真、仅白名单器械可用。
+BC_FORCE_CLOSE_STOP = settings.env_bool("BC_FORCE_CLOSE_STOP", True)
 BC_MISS_RETRY = settings.env_bool("BC_MISS_RETRY", False)
 BC_RETRY_LIFT_M = settings.env_float("BC_RETRY_LIFT_MM", 30) / 1000.0
 BC_RETRY_LIFT_STEPS = settings.env_int("BC_RETRY_LIFT_STEPS", 40)
-# Fix3 延迟 T2：T2 沿轴拉回默认预先执行，但对 forceps BC seed1 会把可抓的手柄
-# 拽到托架内细杆身（夹爪下降碰托架卡闭抓空）。改为只在策略停滞（不下
-# 降）时才拉回：seed1 策略能直接下降到网络抓取点（手柄）→ 不拉回 → 干净
-# 抓取；seed13/14 停滞 → 拉回 → 兜底下降，行为不变。仅影响沿轴偏置 >10mm 的
-# 种子，对感知良好（偏置<10mm）的种子无影响。
-# ⚠️ 默认关闭：与 Fix1/Fix2 一起 A/B 时导致 seed14 回退，详见上方说明。
-BC_REACTIVE_T2 = settings.env_bool("BC_REACTIVE_T2", False)
-# 专项变更范围白名单：Fix1/Fix3/Fix2 默认仅对 forceps 生效，把本次 seed1 顶滑
-# 修复的影响严格限制在 forceps BC，保证 scalpel/hemostat BC 由构造零回退。
-# scalpel/hemostat 的等价修复留作后续独立专项（spec 推荐按器械分开验证）。
+# 延迟 T2 默认开启：规则死区内的小偏差先保留网络目标，策略停滞时再校正；
+# 大偏差仍预先校正。三项控制的适用范围可用白名单配置做回归对照。
+BC_REACTIVE_T2 = settings.env_bool("BC_REACTIVE_T2", True)
 BC_FORCEPS_FIX_TOOLS = set(
-    settings.env_list("BC_FORCEPS_FIX_TOOLS", "forceps"))
+    settings.env_list("BC_FORCEPS_FIX_TOOLS", "forceps,scalpel,hemostat"))
 # Fix1 力控停止后，策略观测的 gripper≠L_final（示教分布），策略会冻结不抬升
 # （|dq|=0、z 不动，见 logs/forceps_s1_v2.log）。故力控停止后走一段确定性闭环
 # 垂直抬升（对齐规则阶段4 思路，绕开策略），把工具送过验收 100mm 阈值，现有
@@ -443,7 +421,9 @@ def _perception_shaft_target(pr, depth, spec, double_shaft=False):
     _lim = float(os.environ.get("PERCEPTION_SHAFT_MAX_M", "0.12"))
     if _lim > 0:
         da_best = max(-_lim, min(_lim, da_best))
-    return (pos[0] + da_best * ax, pos[1] + da_best * ay, da_best)
+    gx = pos[0] + da_best * ax
+    gy = pos[1] + da_best * ay
+    return (gx, gy, da_best)
 
 
 def _truncation_recover_xy(pr, expected_len, netpick_xy):
@@ -656,17 +636,27 @@ def _force_sensor(robot):
     return sensor
 
 
-def force_target_reached(robot, tool_id):
-    """力控闭合：夹持力达到 FORCE_TARGET_N 时返回 True。
+def force_target_reached(robot, tool_id, target_n=None, require_bilateral=False):
+    """力控闭合：夹持力达到目标时返回 True；target_n 可供 BC 显式指定。
 
-    FORCE_TARGET_N=0 关闭，闭合仍按原几何轨迹执行，行为与旧版一致。
+    默认目标为 0 时关闭，闭合仍按原几何轨迹执行，行为与旧版一致。
+    require_bilateral=True 时，仿真单侧达到目标力仍继续闭合，避免把单侧
+    预接触提前冻结成最终抓取；双侧仍只需超过既有力闭合下限。
     """
-    target = _active_force_target()
+    target = _active_force_target() if target_n is None else float(target_n)
     if target <= 0:
         return False
     force = _force_sensor(robot).grip_force(tool_id)
     if force is None or force < target:
         return False
+    if require_bilateral and not _backend_for(robot).is_real:
+        sides = _backend_for(robot).contact_sides(tool_id)
+        if sides is None:
+            return False
+        l_cnt, r_cnt, l_force, r_force = sides
+        if not (l_cnt > 0 and r_cnt > 0 and
+                l_force > FORCE_CLOSE_MIN and r_force > FORCE_CLOSE_MIN):
+            return False
     print(f"    [力控] 夹持力 {force:.2f}N ≥ 目标 {target:g}N，停止夹紧")
     return True
 
@@ -1132,7 +1122,7 @@ def retry_alt_points(robot, tool_id, tool_type, alts, grasp_orn, pad_offset,
             if grip_limited:
                 break
             grip_safe = cmd
-            if force_target_reached(robot, tool_id):
+            if force_target_reached(robot, tool_id, require_bilateral=True):
                 stop_close = True
                 break
             if backend.is_real and i % 5 == 0:
@@ -1148,7 +1138,7 @@ def retry_alt_points(robot, tool_id, tool_type, alts, grasp_orn, pad_offset,
             if grip_limited:
                 break
             grip_safe = cmd
-            if force_target_reached(robot, tool_id):
+            if force_target_reached(robot, tool_id, require_bilateral=True):
                 stop_close = True
                 break
             if backend.is_real and i % 5 == 0:
@@ -1334,13 +1324,15 @@ def predict_grasp_params(tool_id, tool_type, source="perception", perceived=None
             depth = _frame_depth()
             double_shaft = (tool_type == "hemostat" and
                             os.environ.get("PERCEPTION_HEMOSTAT_DOUBLE_SHAFT") == "1")
-            tgt = _perception_shaft_target(pr, depth, spec, double_shaft=double_shaft)
+            tgt = _perception_shaft_target(
+                pr, depth, spec, double_shaft=double_shaft)
             if double_shaft and tgt is None:
                 raise RuntimeError("真实止血钳双杆段不可用，拒绝退回环柄质心抓取")
             if tgt is not None and abs(tgt[2]) > 0.005:
                 gx, gy = float(tgt[0]), float(tgt[1])
-                print(f"  [感知] 钳杆修正：沿长轴偏移 {tgt[2] * 1000:+.0f}mm "
-                      f"(掩码质心受宽部件偏置，已对准钳杆)")
+                if abs(tgt[2]) > 0.005:
+                    print(f"  [感知] 钳杆修正：沿长轴偏移 {tgt[2] * 1000:+.0f}mm "
+                          f"(掩码质心受宽部件偏置，已对准钳杆)")
         if conditioning is not None and conditioning.along_target is not None:
             half_safe = max(0.0, 0.5 * float(pr["length"]) - 0.020)
             gx, gy, _ = grasp_language.shift_toward(
@@ -1748,20 +1740,45 @@ def spawn_random_tools(robot=None):
         # 器械几何中心相对刚体原点沿长轴的偏移（与 rest_position 同源）
         center_dx = tool_model.tool_center_local(spec)[0]
         cand, rejected = None, 0
-        for _ in range(max(1, SPAWN_REACH_MAX_TRIES) if guard else 50):
-            x = TABLE_CENTER[0] + np.random.uniform(-TABLE_HALF * 0.6, TABLE_HALF * 0.6)
-            y = TABLE_CENTER[1] + np.random.uniform(-TABLE_HALF * 0.6, TABLE_HALF * 0.6)
-            yaw = np.random.uniform(0, 2 * np.pi)
-            cand = (x, y, yaw)
-            if not all(np.hypot(x - px, y - py) > 0.14 for px, py in placed):
-                continue
-            if guard:
-                gx = x + math.cos(yaw) * center_dx
-                gy = y + math.sin(yaw) * center_dx
-                if not grasp_point_reachable(robot, gx, gy, yaw):
-                    rejected += 1
+        # 评审临时启用的类（注册表 enabled=false）固定在桌面边缘，不消耗随机数：
+        # 否则新增第 4 件会改变旧三类的逐 seed 摆放，无法与 3 类基线逐项对比。
+        _cls = tool_registry.REGISTRY.by_key(tool_type)
+        review_only = bool(_cls) and not bool(_cls.get("enabled", True))
+        if review_only:
+            # 用独立随机流（由 GRASP_SEED 派生）：摆放分布与旧三类一致，但不会消耗
+            # 主 np.random 状态，因此旧三类的逐 seed 位置与 3 类基线完全一致。
+            rr = np.random.RandomState(
+                (int(os.environ.get("GRASP_SEED", "0") or 0) * 7919
+                 + sum(ord(ch) for ch in tool_type)) % (2 ** 31 - 1))
+            for _ in range(max(1, SPAWN_REACH_MAX_TRIES) if guard else 50):
+                x = TABLE_CENTER[0] + rr.uniform(-TABLE_HALF * 0.6, TABLE_HALF * 0.6)
+                y = TABLE_CENTER[1] + rr.uniform(-TABLE_HALF * 0.6, TABLE_HALF * 0.6)
+                yaw = rr.uniform(0, 2 * np.pi)
+                cand = (x, y, yaw)
+                if not all(np.hypot(x - px, y - py) > 0.14 for px, py in placed):
                     continue
-            break
+                if guard:
+                    gx = x + math.cos(yaw) * center_dx
+                    gy = y + math.sin(yaw) * center_dx
+                    if not grasp_point_reachable(robot, gx, gy, yaw):
+                        rejected += 1
+                        continue
+                break
+        if cand is None:
+            for _ in range(max(1, SPAWN_REACH_MAX_TRIES) if guard else 50):
+                x = TABLE_CENTER[0] + np.random.uniform(-TABLE_HALF * 0.6, TABLE_HALF * 0.6)
+                y = TABLE_CENTER[1] + np.random.uniform(-TABLE_HALF * 0.6, TABLE_HALF * 0.6)
+                yaw = np.random.uniform(0, 2 * np.pi)
+                cand = (x, y, yaw)
+                if not all(np.hypot(x - px, y - py) > 0.14 for px, py in placed):
+                    continue
+                if guard:
+                    gx = x + math.cos(yaw) * center_dx
+                    gy = y + math.sin(yaw) * center_dx
+                    if not grasp_point_reachable(robot, gx, gy, yaw):
+                        rejected += 1
+                        continue
+                break
         x, y, yaw = cand
         if guard:
             gx = x + math.cos(yaw) * center_dx
@@ -1820,6 +1837,7 @@ class InputDialog:
 
         self.pending_cmd = None  # 用户提交的指令
         self._speech_busy = False
+        self._speech_confirmation = None
 
         # 头部
         head = tk.Frame(self.root, bg=T.BG_DARKEST)
@@ -1881,6 +1899,17 @@ class InputDialog:
 
     def _submit_text(self, text):
         text = (text or "").strip()
+        if text and self._speech_confirmation is not None:
+            resolved = self._speech_confirmation.submit(text)
+            if resolved["status"] == "needs_confirmation":
+                self.set_status(resolved["reason"])
+                return
+            self._speech_confirmation = None
+            self.entry.delete(0, tk.END)
+            if resolved["status"] != "ok":
+                self.set_status(resolved.get("reason") or "已取消冲突指令")
+                return
+            text = resolved["text"]
         if text:
             # 先走 VLA 指令解析：中文自然语言 → 结构化 intent
             from core import vla
@@ -1894,6 +1923,9 @@ class InputDialog:
 
     def _start_speech(self):
         """后台录音识别；输入框已有文本时做文本/语音融合，冲突不执行。"""
+        if self._speech_confirmation is not None:
+            self.set_status("请先选择文本/语音，或输入取消")
+            return
         if self._speech_busy:
             return
         from core import speech
@@ -1927,19 +1959,24 @@ class InputDialog:
             return
         fused = speech.fuse_text_voice(self.entry.get(), voice)
         if fused.get("needs_confirmation"):
-            self.set_status(fused["reason"])
+            self._speech_confirmation = speech.ConflictConfirmation(fused)
+            self.set_status(fused["reason"] + "；输入“选择文本”/“选择语音”，或“取消”")
             return
         print(f"  [语音] 来源={fused['source']} 文本={fused.get('text')!r}")
         self._submit_text(fused.get("text") or "")
         self.set_status(f"语音融合 → {vla.describe(fused['intent'])}")
 
     def _set_cmd(self, cmd):
+        if self._speech_confirmation is not None:
+            self.set_status("冲突未确认，请先选择文本/语音，或输入取消")
+            return
         self.pending_cmd = cmd
         label = {"scalpel": "抓取 · 手术刀", "hemostat": "抓取 · 止血钳",
                  "forceps": "抓取 · 镊子", "reset": "重置场景"}.get(cmd, str(cmd))
         self.set_status(f"识别 → {label}")
 
     def _stop(self):
+        self._speech_confirmation = None
         self.pending_cmd = {"action": "stop"}
         self.set_status("识别 → 停止 / 急停")
 

@@ -1,0 +1,6 @@
+[diag] forceps seed=14 safety=0 -> FAIL_SLIP / CONTACT_MODEL
+[diag] forceps seed=1 safety=1 -> FAIL / INCONCLUSIVE
+[diag] forceps seed=14 safety=1 -> FAIL / CONTACT_MODEL
+[diag] hemostat seed=6 safety=1 -> FAIL / CONTACT_MODEL
+
+[diag] 汇总已写入 logs\diag_slip_20261206\summary.json

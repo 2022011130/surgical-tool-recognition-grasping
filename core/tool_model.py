@@ -57,6 +57,23 @@ TOOL_SPECS_A = {
         "width": 0.012,
         "height": 0.003,
     },
+    # 低保真合成数据个体；不是 CAD 模型，且注册表仍保持剪刀禁用。
+    "scissors": {
+        "name_cn": "手术剪",
+        "mass": 0.040,
+        "parts": [
+            {"type": "box", "half": [0.044, 0.004, 0.0025], "pos": [0, 0, 0], "color": [0.42, 0.43, 0.46, 1.0]},
+            {"type": "cylinder", "radius": 0.009, "height": 0.003, "pos": [-0.050, -0.009, 0], "color": [0.42, 0.43, 0.46, 1.0]},
+            {"type": "cylinder", "radius": 0.009, "height": 0.003, "pos": [-0.050, 0.009, 0], "color": [0.42, 0.43, 0.46, 1.0]},
+            {"type": "box", "half": [0.006, 0.006, 0.003], "pos": [0.047, 0, 0], "color": [0.74, 0.76, 0.80, 1.0]},
+            {"type": "box", "half": [0.030, 0.0022, 0.0015], "pos": [0.074, -0.0025, 0], "color": [0.74, 0.76, 0.80, 1.0]},
+            {"type": "box", "half": [0.030, 0.0022, 0.0015], "pos": [0.074, 0.0025, 0], "color": [0.74, 0.76, 0.80, 1.0]},
+            {"type": "box", "half": [0.008, 0.0016, 0.0012], "pos": [0.110, -0.0012, 0], "color": [0.74, 0.76, 0.80, 1.0]},
+            {"type": "box", "half": [0.008, 0.0016, 0.0012], "pos": [0.110, 0.0012, 0], "color": [0.74, 0.76, 0.80, 1.0]},
+        ],
+        "width": 0.010,
+        "height": 0.006,
+    },
 }
 
 # ---------------- B 档：中保真器械 ----------------
@@ -65,6 +82,9 @@ _B_STEEL_BRIGHT = [0.76, 0.78, 0.82, 1.0]
 _B_STEEL_BLUE = [0.30, 0.38, 0.52, 1.0]
 _B_GOLD = [0.72, 0.62, 0.38, 1.0]
 _B_GOLD_TIP = [0.80, 0.70, 0.45, 1.0]
+# 剪刀评审专用色标（HSV 约 132~150），与灰/蓝/金三类分离；仅在临时启用评审时出现
+_B_SCISSORS_PURPLE = [0.52, 0.20, 0.66, 1.0]
+_B_SCISSORS_LIGHT = [0.70, 0.50, 0.86, 1.0]
 
 TOOL_SPECS_B = {
     # 3 号刀柄 + 10 号刀片，总长 170mm
@@ -126,15 +146,17 @@ TOOL_SPECS_B = {
         "width": 0.010,      # 握持轴体宽，也是主要抓取宽度
         "height": 0.007,
         "friction": 3.0,
+        # 仿真评审色标：紫色系与另外三类的灰/蓝/金在 HSV 上完全分离，供颜色分割
+        # 在 GRASP_REVIEW_ENABLE=scissors 时识别（默认 disabled，不进入正式域）。
         "parts": [
-            {"type": "box", "half": [0.045, 0.0045, 0.0028], "pos": [0, 0, 0], "color": _B_STEEL_DARK},
-            {"type": "cylinder", "radius": 0.010, "height": 0.003, "pos": [-0.052, -0.0095, 0], "color": _B_STEEL_DARK},
-            {"type": "cylinder", "radius": 0.010, "height": 0.003, "pos": [-0.052, 0.0095, 0], "color": _B_STEEL_DARK},
-            {"type": "box", "half": [0.006, 0.007, 0.0035], "pos": [0.048, 0, 0], "color": _B_STEEL_BRIGHT},
-            {"type": "box", "half": [0.033, 0.0022, 0.0016], "pos": [0.079, -0.0026, 0], "color": _B_STEEL_BRIGHT},
-            {"type": "box", "half": [0.033, 0.0022, 0.0016], "pos": [0.079, 0.0026, 0], "color": _B_STEEL_BRIGHT},
-            {"type": "box", "half": [0.008, 0.0016, 0.0012], "pos": [0.117, -0.0012, 0], "color": _B_STEEL_BRIGHT},
-            {"type": "box", "half": [0.008, 0.0016, 0.0012], "pos": [0.117, 0.0012, 0], "color": _B_STEEL_BRIGHT},
+            {"type": "box", "half": [0.045, 0.0045, 0.0028], "pos": [0, 0, 0], "color": _B_SCISSORS_PURPLE},
+            {"type": "cylinder", "radius": 0.010, "height": 0.003, "pos": [-0.052, -0.0095, 0], "color": _B_SCISSORS_PURPLE},
+            {"type": "cylinder", "radius": 0.010, "height": 0.003, "pos": [-0.052, 0.0095, 0], "color": _B_SCISSORS_PURPLE},
+            {"type": "box", "half": [0.006, 0.007, 0.0035], "pos": [0.048, 0, 0], "color": _B_SCISSORS_LIGHT},
+            {"type": "box", "half": [0.033, 0.0022, 0.0016], "pos": [0.079, -0.0026, 0], "color": _B_SCISSORS_LIGHT},
+            {"type": "box", "half": [0.033, 0.0022, 0.0016], "pos": [0.079, 0.0026, 0], "color": _B_SCISSORS_LIGHT},
+            {"type": "box", "half": [0.008, 0.0016, 0.0012], "pos": [0.117, -0.0012, 0], "color": _B_SCISSORS_LIGHT},
+            {"type": "box", "half": [0.008, 0.0016, 0.0012], "pos": [0.117, 0.0012, 0], "color": _B_SCISSORS_LIGHT},
         ],
     },
 }

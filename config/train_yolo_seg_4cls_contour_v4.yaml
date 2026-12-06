@@ -1,0 +1,28 @@
+# 四类 YOLOv8s-seg v4：在 v3 冻结 test 不变的前提下新增 640 帧独立场次，
+# 并升级到 s 规模主干以提升薄长器械（尤其剪刀）的掩码精度。
+train:
+  data: data/seg_yolo_4cls_contour_v4/data.yaml
+  model: data/models/yolov8s-seg.pt
+  seeds: [0, 1, 2]
+  epochs: 200
+  batch: 16
+  imgsz: 256
+  workers: 8
+  optimizer: AdamW
+  lr0: 0.00125
+  min_samples: 1360
+  min_batch: 8
+  min_steps: 100
+  min_train_multi: 1200
+  min_train_contact: 1150
+  min_val_multi: 80
+  min_val_contact: 20
+  min_val_eight_instances: 80
+  min_val_sessions: 3
+  val: true
+  plots: true
+runtime:
+  device: auto
+  amp: true
+output:
+  out: runs/yolo_seg_4cls_contour_v4

@@ -12,6 +12,7 @@
 parse_command(text) 返回：
   {"action": "grasp", "target": "scalpel"}        # 抓某个工具
   {"action": "grasp", "target": "scalpel", "count": 3}  # 抓某个工具 N 次
+  {"action": "place"}                              # 放置/放下当前器械
   {"action": "reset"}                              # 重置场景
   {"action": "stop"}                               # 停止/急停/暂停
   {"action": "resume"}                            # 继续/恢复
@@ -67,20 +68,29 @@ _TOOL_ALIASES = {
     "止血钳":            "hemostat",
     "止血器":            "hemostat",
     "血管钳":            "hemostat",
+    "血管前":            "hemostat",   # 离线 ASR 常见同音误识别
+    "血管钱":            "hemostat",
     "持针器":            "hemostat",   # 持针器外观类似止血钳
+    "吃真气":            "hemostat",   # 持针器同音误识别
     "针持":             "hemostat",
     "钳":               "hemostat",
     "止血":             "hemostat",
     # 镊子
     "forceps":         "forceps",
     "镊子":             "forceps",
+    "捏子":             "forceps",    # 镊子同音误识别
+    "孽子":             "forceps",
     "组织镊":            "forceps",
+    "组织孽":            "forceps",
+    "组织面":            "forceps",
     "解剖镊":            "forceps",
     "眼科镊":            "forceps",
+    "眼科念":            "forceps",
     "镊":               "forceps",
     # 手术剪（注册表 staged；4 类分割权重就绪后启用）
     "scissors":        "scissors",
     "手术剪":            "scissors",
+    "手术劫":            "scissors",   # 离线 ASR 误识别
     "剪刀":             "scissors",
     "剪":               "scissors",
 }
@@ -90,8 +100,11 @@ _GRASP_KEYS = (
     "抓取", "抓起", "抓起一个", "抓", "取下", "取一个", "取", "拿取", "拿起", "拿",
     "grasp", "grab", "pickup", "pick", "take", "fetch",
 )
+_PLACE_KEYS = (
+    "放置", "放下", "放到指定位置", "place", "putdown", "release",
+)
 _RESET_KEYS = (
-    "重置", "复位", "重新摆放", "恢复场景", "恢复默认", "清空", "reset",
+    "重置", "复位", "复文", "付完", "重新摆放", "恢复场景", "恢复默认", "清空", "reset",
 )
 _RESUME_KEYS = (
     "继续", "恢复", "继续执行", "恢复运行", "恢复抓取", "resume", "continue",
@@ -141,6 +154,11 @@ def _normalize(text):
         "abcdefghijklmnopqrstuvwxyz0123456789,.!?;:_"
     )
     t = t.translate(_FULL2HALF)
+    # faster-whisper 中文输出可能混用繁体；只归一当前命令词表涉及的字符。
+    t = t.translate(str.maketrans({
+        "術": "术", "鉗": "钳", "鑷": "镊", "組": "组", "織": "织",
+        "復": "复", "選": "选", "擇": "择", "語": "语", "錢": "钱",
+    }))
     # 去掉空格和常见标点
     t = re.sub(r"[\s,.;:!?，。！？；：、_]+", "", t)
     return t
@@ -197,7 +215,10 @@ def parse_rule(text):
         if kw in tn:
             return {"action": "home"}
 
-    # -- 5) 重置 / 恢复 / 列表 --
+    # -- 5) 放置 / 重置 / 恢复 / 列表 --
+    for kw in _PLACE_KEYS:
+        if kw in tn:
+            return {"action": "place"}
     for kw in _RESET_KEYS:
         if kw in tn:
             return {"action": "reset"}
@@ -321,6 +342,7 @@ def describe(intent):
         count = intent.get("count")
         return f"抓取 · {name}" + (f" ×{count}" if count and count > 1 else "")
     return {
+        "place": "放置 / 放下器械",
         "reset": "重置场景",
         "stop": "停止 / 急停",
         "resume": "继续 / 恢复",
@@ -354,5 +376,5 @@ def intent_to_cmd(intent):
         # target 必须在注册表启用的器械 key 里（动态白名单，不再硬编码）
         if target in _ENABLED_KEYS:
             return target
-    # stop / list / unknown 都返回 None，上层主循环自己处理
+    # stop / place / list / unknown 都返回 None，上层主循环自己处理
     return None

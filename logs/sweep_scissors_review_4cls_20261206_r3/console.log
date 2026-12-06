@@ -1,0 +1,150 @@
+[sweep] python=C:\Users\HP\Miniconda3\envs\pybullet310\python.exe
+[sweep] camera_config=D:\robot_project\pybullet_grasp\pybullet_ur5_robotiq\logs\sweep_scissors_review_4cls_20261206_r3\_sim_camera.json
+[sweep] source=network  seeds=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]  tools=['scalpel', 'hemostat', 'forceps', 'scissors']  close_scale=default(0.6)  total=80  timeout=300s  jobs=4
+[sweep] 日志输出目录: logs\sweep_scissors_review_4cls_20261206_r3
+[1/80] seed=0   tool=scissors  -> OK  attempts=1  30.9s
+[2/80] seed=0   tool=scalpel   -> OK  attempts=1  33.5s
+[3/80] seed=0   tool=hemostat  -> OK  attempts=1  34.9s
+[4/80] seed=0   tool=forceps   -> OK  attempts=1  37.3s
+[5/80] seed=1   tool=scalpel   -> OK  attempts=1  33.0s
+[6/80] seed=1   tool=hemostat  -> OK  attempts=1  33.5s
+[7/80] seed=1   tool=scissors  -> OK  attempts=1  30.3s
+[8/80] seed=1   tool=forceps   -> OK  attempts=1  36.8s
+[9/80] seed=2   tool=scalpel   -> OK  attempts=1  33.0s
+[10/80] seed=2   tool=hemostat  -> OK  attempts=1  33.7s
+[11/80] seed=2   tool=forceps   -> OK  attempts=1  36.8s
+[12/80] seed=2   tool=scissors  -> OK  attempts=1  33.4s
+[13/80] seed=3   tool=scalpel   -> OK  attempts=1  33.1s
+[14/80] seed=3   tool=hemostat  -> OK  attempts=1  32.9s
+[15/80] seed=3   tool=scissors  -> OK  attempts=1  30.2s
+[16/80] seed=3   tool=forceps   -> OK  attempts=1  36.6s
+[17/80] seed=4   tool=scalpel   -> OK  attempts=1  38.4s
+[18/80] seed=4   tool=scissors  -> OK  attempts=1  30.2s
+[19/80] seed=4   tool=hemostat  -> OK  attempts=1  38.1s
+[20/80] seed=5   tool=scalpel   -> OK  attempts=1  33.2s
+[21/80] seed=5   tool=hemostat  -> OK  attempts=1  33.0s
+[22/80] seed=5   tool=forceps   -> OK  attempts=1  36.6s
+[23/80] seed=4   tool=forceps   -> FAIL(FAIL_SLIP)  attempts=2  99.4s
+[24/80] seed=5   tool=scissors  -> OK  attempts=1  33.7s
+[25/80] seed=6   tool=scalpel   -> OK  attempts=1  33.4s
+[26/80] seed=6   tool=hemostat  -> OK  attempts=1  33.2s
+[27/80] seed=6   tool=scissors  -> OK  attempts=1  34.1s
+[28/80] seed=7   tool=scalpel   -> OK  attempts=1  33.2s
+[29/80] seed=6   tool=forceps   -> OK  attempts=1  36.6s
+[30/80] seed=7   tool=hemostat  -> OK  attempts=1  33.5s
+[31/80] seed=7   tool=scissors  -> OK  attempts=1  30.3s
+[32/80] seed=8   tool=scalpel   -> OK  attempts=1  33.2s
+[33/80] seed=7   tool=forceps   -> OK  attempts=1  36.7s
+[34/80] seed=8   tool=hemostat  -> OK  attempts=1  32.5s
+[35/80] seed=8   tool=scissors  -> OK  attempts=1  30.1s
+[36/80] seed=8   tool=forceps   -> OK  attempts=1  36.4s
+[37/80] seed=9   tool=scalpel   -> OK  attempts=1  33.7s
+[38/80] seed=9   tool=hemostat  -> OK  attempts=1  32.6s
+[39/80] seed=9   tool=scissors  -> OK  attempts=1  30.1s
+[40/80] seed=10  tool=scalpel   -> OK  attempts=1  33.5s
+[41/80] seed=10  tool=hemostat  -> OK  attempts=1  33.5s
+[42/80] seed=9   tool=forceps   -> OK  attempts=1  41.9s
+[43/80] seed=10  tool=scissors  -> OK  attempts=1  30.1s
+[44/80] seed=10  tool=forceps   -> OK  attempts=1  36.4s
+[45/80] seed=11  tool=scalpel   -> OK  attempts=1  33.0s
+[46/80] seed=11  tool=hemostat  -> OK  attempts=1  32.4s
+[47/80] seed=11  tool=scissors  -> OK  attempts=1  33.7s
+[48/80] seed=12  tool=scalpel   -> OK  attempts=1  32.9s
+[49/80] seed=11  tool=forceps   -> OK  attempts=1  36.6s
+[50/80] seed=12  tool=hemostat  -> OK  attempts=1  33.4s
+[51/80] seed=12  tool=scissors  -> OK  attempts=1  34.2s
+[52/80] seed=13  tool=scalpel   -> OK  attempts=1  33.7s
+[53/80] seed=12  tool=forceps   -> OK  attempts=1  36.5s
+[54/80] seed=13  tool=hemostat  -> OK  attempts=1  38.1s
+[55/80] seed=13  tool=scissors  -> OK  attempts=1  33.9s
+[56/80] seed=14  tool=scalpel   -> OK  attempts=1  33.5s
+[57/80] seed=13  tool=forceps   -> OK  attempts=1  36.7s
+[58/80] seed=14  tool=hemostat  -> OK  attempts=1  34.5s
+[59/80] seed=14  tool=scissors  -> OK  attempts=1  30.0s
+[60/80] seed=15  tool=scalpel   -> OK  attempts=1  33.1s
+[61/80] seed=14  tool=forceps   -> OK  attempts=1  53.4s
+[62/80] seed=15  tool=hemostat  -> OK  attempts=1  47.1s
+[63/80] seed=15  tool=forceps   -> OK  attempts=1  36.2s
+[64/80] seed=15  tool=scissors  -> OK  attempts=1  33.4s
+[65/80] seed=16  tool=scalpel   -> OK  attempts=1  33.4s
+[66/80] seed=16  tool=hemostat  -> OK  attempts=1  33.5s
+[67/80] seed=16  tool=scissors  -> OK  attempts=1  29.8s
+[68/80] seed=16  tool=forceps   -> OK  attempts=1  36.2s
+[69/80] seed=17  tool=scalpel   -> OK  attempts=1  33.6s
+[70/80] seed=17  tool=hemostat  -> OK  attempts=1  33.6s
+[71/80] seed=17  tool=scissors  -> OK  attempts=1  29.9s
+[72/80] seed=17  tool=forceps   -> OK  attempts=1  41.7s
+[73/80] seed=18  tool=scalpel   -> OK  attempts=1  32.7s
+[74/80] seed=18  tool=hemostat  -> OK  attempts=1  32.9s
+[75/80] seed=18  tool=forceps   -> OK  attempts=1  36.2s
+[76/80] seed=18  tool=scissors  -> OK  attempts=1  29.7s
+[77/80] seed=19  tool=scalpel   -> OK  attempts=1  32.6s
+[78/80] seed=19  tool=hemostat  -> OK  attempts=1  33.2s
+[79/80] seed=19  tool=scissors  -> OK  attempts=1  29.9s
+[80/80] seed=19  tool=forceps   -> OK  attempts=1  36.4s
+
+seed    scalpel  hemostat  forceps  scissors  成功数     总数      成功率   
+--------------------------------------------------------------------
+0       OK       OK        OK       OK        4       4       4/4 (100%)
+1       OK       OK        OK       OK        4       4       4/4 (100%)
+2       OK       OK        OK       OK        4       4       4/4 (100%)
+3       OK       OK        OK       OK        4       4       4/4 (100%)
+4       OK       OK        FAIL_SLIP  OK        3       4       3/4 (75%)
+5       OK       OK        OK       OK        4       4       4/4 (100%)
+6       OK       OK        OK       OK        4       4       4/4 (100%)
+7       OK       OK        OK       OK        4       4       4/4 (100%)
+8       OK       OK        OK       OK        4       4       4/4 (100%)
+9       OK       OK        OK       OK        4       4       4/4 (100%)
+10      OK       OK        OK       OK        4       4       4/4 (100%)
+11      OK       OK        OK       OK        4       4       4/4 (100%)
+12      OK       OK        OK       OK        4       4       4/4 (100%)
+13      OK       OK        OK       OK        4       4       4/4 (100%)
+14      OK       OK        OK       OK        4       4       4/4 (100%)
+15      OK       OK        OK       OK        4       4       4/4 (100%)
+16      OK       OK        OK       OK        4       4       4/4 (100%)
+17      OK       OK        OK       OK        4       4       4/4 (100%)
+18      OK       OK        OK       OK        4       4       4/4 (100%)
+19      OK       OK        OK       OK        4       4       4/4 (100%)
+--------------------------------------------------------------------
+合计      20/20    20/20     19/20    20/20     79      80      79/80 (98.8%)
+
+失败标签分布：
+  FAIL_SLIP          1
+
+[sweep] 完成：纯物理 79/80 (98.8%)  耗时 712.7s  汇总: logs\sweep_scissors_review_4cls_20261206_r3\summary.json
+
+===== 回归对比（基线 logs\sweep_perception60_final_20261206\summary.json）=====
+[警告] 数据来源不一致：基线='perception'  本次='network'
+[警告] 工具集合不一致：基线=['scalpel', 'hemostat', 'forceps']  本次=['scalpel', 'hemostat', 'forceps', 'scissors']
+纯物理成功率：基线 59/60 (98.3%)  本次 79/80 (98.8%)  差 +20
+  scalpel   基线 20/20 (100.0%)  ->  本次 20/20 (100.0%)
+  hemostat  基线 20/20 (100.0%)  ->  本次 20/20 (100.0%)
+  forceps   基线 19/20 (95.0%)  ->  本次 19/20 (95.0%)
+  scissors  基线 -  ->  本次 20/20 (100.0%)
+回退 1 项（基线 OK -> 本次失败）：
+  seed=4   tool=forceps   PURE_PHYSICAL -> FAIL_SLIP
+改善 1 项（基线失败 -> 本次 OK）：
+  seed=14  tool=forceps   FAIL_SLIP -> PURE_PHYSICAL
+基线缺失 20 项（本次新增，无法对比）：
+  seed=0   tool=scissors
+  seed=1   tool=scissors
+  seed=2   tool=scissors
+  seed=3   tool=scissors
+  seed=4   tool=scissors
+  seed=5   tool=scissors
+  seed=6   tool=scissors
+  seed=7   tool=scissors
+  seed=8   tool=scissors
+  seed=9   tool=scissors
+  seed=10  tool=scissors
+  seed=11  tool=scissors
+  seed=12  tool=scissors
+  seed=13  tool=scissors
+  seed=14  tool=scissors
+  seed=15  tool=scissors
+  seed=16  tool=scissors
+  seed=17  tool=scissors
+  seed=18  tool=scissors
+  seed=19  tool=scissors
+
+[sweep][回归] 检测到 1 项回退，退出码 1

@@ -1,0 +1,27 @@
+# 四类 YOLOv8-seg v3：保持 v2 优化超参，补充八实例训练/验证分布并启用数据门禁。
+train:
+  data: data/seg_yolo_4cls_contour_v3/data.yaml
+  model: data/models/yolov8n-seg.pt
+  seeds: [0, 1, 2]
+  epochs: 100
+  batch: 16
+  imgsz: 256
+  workers: 8
+  optimizer: AdamW
+  lr0: 0.00125
+  min_samples: 720
+  min_batch: 8
+  min_steps: 100
+  min_train_multi: 600
+  min_train_contact: 480
+  min_val_multi: 80
+  min_val_contact: 20
+  min_val_eight_instances: 80
+  min_val_sessions: 3
+  val: true
+  plots: true
+runtime:
+  device: auto
+  amp: true
+output:
+  out: runs/yolo_seg_4cls_contour_v3

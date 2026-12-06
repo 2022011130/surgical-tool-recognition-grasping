@@ -1,0 +1,798 @@
+{
+  "schema": 1,
+  "session": "session_05_b",
+  "session_id": "session_05_b",
+  "seed": 1005,
+  "start": 0,
+  "scenes": 50,
+  "tool_model": "b",
+  "tool_instance": "b:scalpel+b:hemostat+b:forceps+b:scissors",
+  "tool_instances": {
+    "scalpel": "b:scalpel",
+    "hemostat": "b:hemostat",
+    "forceps": "b:forceps",
+    "scissors": "b:scissors"
+  },
+  "lighting": "depth_invariant",
+  "pose_bin": "mixed",
+  "pose_bin_by_scene": {
+    "0": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_5;forceps:yaw_1;scissors:yaw_4",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_1",
+        "scissors": "yaw_4"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.9561036459605137,
+        "hemostat": -1.7573548978632063,
+        "forceps": 1.1031420269884793,
+        "scissors": -2.5548412198367076
+      }
+    },
+    "1": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_4;forceps:yaw_0;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_4",
+        "forceps": "yaw_0",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.6488890873068933,
+        "hemostat": -2.6085151889426323,
+        "forceps": 0.5869396413783341,
+        "scissors": 2.769997900949543
+      }
+    },
+    "2": {
+      "pose_bin": "scalpel:yaw_0;hemostat:yaw_0;forceps:yaw_0;scissors:yaw_2",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_0",
+        "hemostat": "yaw_0",
+        "forceps": "yaw_0",
+        "scissors": "yaw_2"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 0.31005184093615273,
+        "hemostat": 0.33767521822942703,
+        "forceps": 0.7222433644249641,
+        "scissors": 2.1822205453526378
+      }
+    },
+    "3": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_3;forceps:yaw_5;scissors:yaw_7",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_3",
+        "forceps": "yaw_5",
+        "scissors": "yaw_7"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.3351974026452114,
+        "hemostat": 2.540267211924349,
+        "forceps": -2.339111510846082,
+        "scissors": -0.11321969189362277
+      }
+    },
+    "4": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_0;forceps:yaw_6;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_0",
+        "forceps": "yaw_6",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.717437128074828,
+        "hemostat": 0.7619342791824422,
+        "forceps": -1.508701629175538,
+        "scissors": 2.809911654049852
+      }
+    },
+    "5": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_4;forceps:yaw_1;scissors:yaw_6",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_4",
+        "forceps": "yaw_1",
+        "scissors": "yaw_6"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.1604872914389093,
+        "hemostat": -2.7033095272284786,
+        "forceps": 1.2561121250442775,
+        "scissors": -1.3511992224408016
+      }
+    },
+    "6": {
+      "pose_bin": "scalpel:yaw_6;hemostat:yaw_3;forceps:yaw_5;scissors:yaw_5",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_6",
+        "hemostat": "yaw_3",
+        "forceps": "yaw_5",
+        "scissors": "yaw_5"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.0827767451078105,
+        "hemostat": 3.06235749923453,
+        "forceps": -2.0285397875752307,
+        "scissors": -2.239987290923592
+      }
+    },
+    "7": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_0;forceps:yaw_5;scissors:yaw_4",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_0",
+        "forceps": "yaw_5",
+        "scissors": "yaw_4"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 1.9463523228989366,
+        "hemostat": 0.24339471369030813,
+        "forceps": -2.314214153190107,
+        "scissors": -2.718177664283608
+      }
+    },
+    "8": {
+      "pose_bin": "scalpel:yaw_1;hemostat:yaw_1;forceps:yaw_6;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_1",
+        "hemostat": "yaw_1",
+        "forceps": "yaw_6",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 0.9314912439603585,
+        "hemostat": 1.0768678954423476,
+        "forceps": -1.298769680992264,
+        "scissors": 3.0329588893916792
+      }
+    },
+    "9": {
+      "pose_bin": "scalpel:yaw_4;hemostat:yaw_3;forceps:yaw_7;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_4",
+        "hemostat": "yaw_3",
+        "forceps": "yaw_7",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -2.729128312572034,
+        "hemostat": 3.0997225831132567,
+        "forceps": -0.6557357067555117,
+        "scissors": 3.0461425071843804
+      }
+    },
+    "10": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_6;forceps:yaw_0;scissors:yaw_7",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_6",
+        "forceps": "yaw_0",
+        "scissors": "yaw_7"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.235386558582497,
+        "hemostat": -0.8874447879501065,
+        "forceps": 0.18267505996231603,
+        "scissors": -0.41583132398360045
+      }
+    },
+    "11": {
+      "pose_bin": "scalpel:yaw_6;hemostat:yaw_2;forceps:yaw_3;scissors:yaw_6",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_6",
+        "hemostat": "yaw_2",
+        "forceps": "yaw_3",
+        "scissors": "yaw_6"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.5430488594866807,
+        "hemostat": 2.0800802493465005,
+        "forceps": 2.495684397925746,
+        "scissors": -1.3284235041461
+      }
+    },
+    "12": {
+      "pose_bin": "scalpel:yaw_1;hemostat:yaw_7;forceps:yaw_4;scissors:yaw_5",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_1",
+        "hemostat": "yaw_7",
+        "forceps": "yaw_4",
+        "scissors": "yaw_5"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 0.9701815230601527,
+        "hemostat": -0.463105915538519,
+        "forceps": -2.7012767373834707,
+        "scissors": -2.1788409681027527
+      }
+    },
+    "13": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_2;forceps:yaw_1;scissors:yaw_1",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_2",
+        "forceps": "yaw_1",
+        "scissors": "yaw_1"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -2.120825921735793,
+        "hemostat": 1.726903438564947,
+        "forceps": 1.1621235906239815,
+        "scissors": 1.1948799646372061
+      }
+    },
+    "14": {
+      "pose_bin": "scalpel:yaw_4;hemostat:yaw_5;forceps:yaw_5;scissors:yaw_5",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_4",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_5",
+        "scissors": "yaw_5"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -2.40468060407421,
+        "hemostat": -1.8204489907259038,
+        "forceps": -2.3274150648112326,
+        "scissors": -1.8470857699179024
+      }
+    },
+    "15": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_5;forceps:yaw_1;scissors:yaw_1",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_1",
+        "scissors": "yaw_1"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.6401055100516495,
+        "hemostat": -2.2712114283404574,
+        "forceps": 0.916296882925324,
+        "scissors": 1.2111778052567115
+      }
+    },
+    "16": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_5;forceps:yaw_5;scissors:yaw_1",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_5",
+        "scissors": "yaw_1"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.3599585250843504,
+        "hemostat": -1.5919825870664446,
+        "forceps": -1.7856335894077529,
+        "scissors": 1.4778961881879586
+      }
+    },
+    "17": {
+      "pose_bin": "scalpel:yaw_4;hemostat:yaw_1;forceps:yaw_6;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_4",
+        "hemostat": "yaw_1",
+        "forceps": "yaw_6",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -2.598699468497467,
+        "hemostat": 1.0274691252917696,
+        "forceps": -0.8479219231420014,
+        "scissors": 3.036580704883081
+      }
+    },
+    "18": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_5;forceps:yaw_3;scissors:yaw_5",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_3",
+        "scissors": "yaw_5"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.672724849384997,
+        "hemostat": -1.842945915996526,
+        "forceps": 3.0841972540744567,
+        "scissors": -1.7596317093854996
+      }
+    },
+    "19": {
+      "pose_bin": "scalpel:yaw_7;hemostat:yaw_5;forceps:yaw_6;scissors:yaw_6",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_7",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_6",
+        "scissors": "yaw_6"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -0.7432255283729768,
+        "hemostat": -2.2438855235545283,
+        "forceps": -1.264566527546841,
+        "scissors": -1.049316504595963
+      }
+    },
+    "20": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_5;forceps:yaw_5;scissors:yaw_1",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_5",
+        "scissors": "yaw_1"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.7602875682544978,
+        "hemostat": -1.761244243927953,
+        "forceps": -2.0580018034216825,
+        "scissors": 1.3261291435773483
+      }
+    },
+    "21": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_6;forceps:yaw_6;scissors:yaw_6",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_6",
+        "forceps": "yaw_6",
+        "scissors": "yaw_6"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.873180167492685,
+        "hemostat": -1.2770199089220469,
+        "forceps": -0.820992219909416,
+        "scissors": -1.4927950319213354
+      }
+    },
+    "22": {
+      "pose_bin": "scalpel:yaw_1;hemostat:yaw_4;forceps:yaw_3;scissors:yaw_4",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_1",
+        "hemostat": "yaw_4",
+        "forceps": "yaw_3",
+        "scissors": "yaw_4"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 1.0178100906657572,
+        "hemostat": -3.132592156740698,
+        "forceps": 2.3657821836851576,
+        "scissors": -2.417211276913673
+      }
+    },
+    "23": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_4;forceps:yaw_4;scissors:yaw_1",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_4",
+        "forceps": "yaw_4",
+        "scissors": "yaw_1"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 1.6264851251121515,
+        "hemostat": -2.457883587326133,
+        "forceps": -2.9261654472638563,
+        "scissors": 0.9978537493937137
+      }
+    },
+    "24": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_5;forceps:yaw_7;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_7",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.727482007751207,
+        "hemostat": -1.7450307300571186,
+        "forceps": -0.5926983699397299,
+        "scissors": 2.5392178185489342
+      }
+    },
+    "25": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_4;forceps:yaw_5;scissors:yaw_4",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_4",
+        "forceps": "yaw_5",
+        "scissors": "yaw_4"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 3.1156472634702146,
+        "hemostat": -2.388893230020697,
+        "forceps": -1.9168355837406625,
+        "scissors": -3.0415633452347897
+      }
+    },
+    "26": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_1;forceps:yaw_0;scissors:yaw_7",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_1",
+        "forceps": "yaw_0",
+        "scissors": "yaw_7"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.6470128609003138,
+        "hemostat": 0.8093031161813447,
+        "forceps": 0.14173718204506136,
+        "scissors": -0.4671319238095216
+      }
+    },
+    "27": {
+      "pose_bin": "scalpel:yaw_6;hemostat:yaw_7;forceps:yaw_0;scissors:yaw_6",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_6",
+        "hemostat": "yaw_7",
+        "forceps": "yaw_0",
+        "scissors": "yaw_6"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.0584254235318011,
+        "hemostat": -0.6137677824594218,
+        "forceps": 0.3221567298617172,
+        "scissors": -1.260074321770609
+      }
+    },
+    "28": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_2;forceps:yaw_2;scissors:yaw_4",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_2",
+        "forceps": "yaw_2",
+        "scissors": "yaw_4"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 3.1198703008263764,
+        "hemostat": 2.1444880036372203,
+        "forceps": 1.8397740590038125,
+        "scissors": -2.582721118063954
+      }
+    },
+    "29": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_2;forceps:yaw_7;scissors:yaw_2",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_2",
+        "forceps": "yaw_7",
+        "scissors": "yaw_2"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.9894600815233616,
+        "hemostat": 2.2881081599229898,
+        "forceps": -0.5218538010392375,
+        "scissors": 1.9609179409865534
+      }
+    },
+    "30": {
+      "pose_bin": "scalpel:yaw_7;hemostat:yaw_6;forceps:yaw_7;scissors:yaw_4",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_7",
+        "hemostat": "yaw_6",
+        "forceps": "yaw_7",
+        "scissors": "yaw_4"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -0.7616330320757458,
+        "hemostat": -1.2568018949992614,
+        "forceps": -0.12293502864444514,
+        "scissors": -2.841801878163232
+      }
+    },
+    "31": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_6;forceps:yaw_1;scissors:yaw_6",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_6",
+        "forceps": "yaw_1",
+        "scissors": "yaw_6"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.8345321513930064,
+        "hemostat": -0.884557374339634,
+        "forceps": 1.086093143576208,
+        "scissors": -1.069778077362268
+      }
+    },
+    "32": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_4;forceps:yaw_1;scissors:yaw_2",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_4",
+        "forceps": "yaw_1",
+        "scissors": "yaw_2"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -2.0246514519102727,
+        "hemostat": -3.016010358261298,
+        "forceps": 1.0572650869138882,
+        "scissors": 1.8774805114958748
+      }
+    },
+    "33": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_3;forceps:yaw_0;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_3",
+        "forceps": "yaw_0",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.9298153094824486,
+        "hemostat": 2.5264922178597544,
+        "forceps": 0.5725383775142863,
+        "scissors": 2.509703100724855
+      }
+    },
+    "34": {
+      "pose_bin": "scalpel:yaw_6;hemostat:yaw_2;forceps:yaw_5;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_6",
+        "hemostat": "yaw_2",
+        "forceps": "yaw_5",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.112855236959575,
+        "hemostat": 1.8148409781144825,
+        "forceps": -1.846665102122651,
+        "scissors": 2.718359385347776
+      }
+    },
+    "35": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_4;forceps:yaw_0;scissors:yaw_0",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_4",
+        "forceps": "yaw_0",
+        "scissors": "yaw_0"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.047905139633593,
+        "hemostat": -2.757034221398421,
+        "forceps": 0.16574678635670287,
+        "scissors": 0.3695881242466593
+      }
+    },
+    "36": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_2;forceps:yaw_7;scissors:yaw_5",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_2",
+        "forceps": "yaw_7",
+        "scissors": "yaw_5"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 3.1011563373288604,
+        "hemostat": 2.235044792748031,
+        "forceps": -0.6861101104757005,
+        "scissors": -1.9837400935231706
+      }
+    },
+    "37": {
+      "pose_bin": "scalpel:yaw_3;hemostat:yaw_1;forceps:yaw_7;scissors:yaw_7",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_3",
+        "hemostat": "yaw_1",
+        "forceps": "yaw_7",
+        "scissors": "yaw_7"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.6444743170798564,
+        "hemostat": 1.2804140055913455,
+        "forceps": -0.10205551394505685,
+        "scissors": -0.4892517915502797
+      }
+    },
+    "38": {
+      "pose_bin": "scalpel:yaw_7;hemostat:yaw_6;forceps:yaw_2;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_7",
+        "hemostat": "yaw_6",
+        "forceps": "yaw_2",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -0.11389799745477079,
+        "hemostat": -1.211595439594134,
+        "forceps": 1.9091863081298452,
+        "scissors": 2.9485599137665526
+      }
+    },
+    "39": {
+      "pose_bin": "scalpel:yaw_0;hemostat:yaw_0;forceps:yaw_0;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_0",
+        "hemostat": "yaw_0",
+        "forceps": "yaw_0",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 0.7290673530328176,
+        "hemostat": 0.3163648569153968,
+        "forceps": 0.41279430665092387,
+        "scissors": 2.6678313305589847
+      }
+    },
+    "40": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_1;forceps:yaw_4;scissors:yaw_3",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_1",
+        "forceps": "yaw_4",
+        "scissors": "yaw_3"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.605065863473851,
+        "hemostat": 1.4630958222629946,
+        "forceps": -2.8658719363998366,
+        "scissors": 2.8313968766818864
+      }
+    },
+    "41": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_7;forceps:yaw_3;scissors:yaw_5",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_7",
+        "forceps": "yaw_3",
+        "scissors": "yaw_5"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.7758199241667645,
+        "hemostat": -0.1122089690371075,
+        "forceps": 2.4911022788523955,
+        "scissors": -1.893372162476589
+      }
+    },
+    "42": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_0;forceps:yaw_3;scissors:yaw_2",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_0",
+        "forceps": "yaw_3",
+        "scissors": "yaw_2"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.0486541165276284,
+        "hemostat": 0.7548490181067046,
+        "forceps": 2.4634093160338444,
+        "scissors": 2.31374775419063
+      }
+    },
+    "43": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_7;forceps:yaw_7;scissors:yaw_4",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_7",
+        "forceps": "yaw_7",
+        "scissors": "yaw_4"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 2.1345808559978603,
+        "hemostat": -0.059206310599796884,
+        "forceps": -0.6310582431810464,
+        "scissors": -2.629282430481645
+      }
+    },
+    "44": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_6;forceps:yaw_2;scissors:yaw_6",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_6",
+        "forceps": "yaw_2",
+        "scissors": "yaw_6"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -1.9469876252254965,
+        "hemostat": -1.4520875091973777,
+        "forceps": 1.8572126947878695,
+        "scissors": -0.8573521713549425
+      }
+    },
+    "45": {
+      "pose_bin": "scalpel:yaw_5;hemostat:yaw_5;forceps:yaw_6;scissors:yaw_4",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_5",
+        "hemostat": "yaw_5",
+        "forceps": "yaw_6",
+        "scissors": "yaw_4"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -2.2661480929309743,
+        "hemostat": -2.3175668692108125,
+        "forceps": -1.1605498371905998,
+        "scissors": -2.6713489321969597
+      }
+    },
+    "46": {
+      "pose_bin": "scalpel:yaw_1;hemostat:yaw_6;forceps:yaw_2;scissors:yaw_0",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_1",
+        "hemostat": "yaw_6",
+        "forceps": "yaw_2",
+        "scissors": "yaw_0"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 1.1320587757841045,
+        "hemostat": -1.1853029464372389,
+        "forceps": 1.8169300143865492,
+        "scissors": 0.0036194389407298365
+      }
+    },
+    "47": {
+      "pose_bin": "scalpel:yaw_7;hemostat:yaw_4;forceps:yaw_6;scissors:yaw_7",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_7",
+        "hemostat": "yaw_4",
+        "forceps": "yaw_6",
+        "scissors": "yaw_7"
+      },
+      "tool_yaw_rad": {
+        "scalpel": -0.020452400745295744,
+        "hemostat": -2.7301100759960217,
+        "forceps": -1.3796679068305036,
+        "scissors": -0.6135359737003686
+      }
+    },
+    "48": {
+      "pose_bin": "scalpel:yaw_2;hemostat:yaw_6;forceps:yaw_6;scissors:yaw_5",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_2",
+        "hemostat": "yaw_6",
+        "forceps": "yaw_6",
+        "scissors": "yaw_5"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 1.6445512489684828,
+        "hemostat": -1.1839463754631103,
+        "forceps": -1.5426615794076746,
+        "scissors": -1.8560681222957178
+      }
+    },
+    "49": {
+      "pose_bin": "scalpel:yaw_1;hemostat:yaw_7;forceps:yaw_3;scissors:yaw_0",
+      "pose_bin_by_tool": {
+        "scalpel": "yaw_1",
+        "hemostat": "yaw_7",
+        "forceps": "yaw_3",
+        "scissors": "yaw_0"
+      },
+      "tool_yaw_rad": {
+        "scalpel": 1.50401519929078,
+        "hemostat": -0.5172000432366901,
+        "forceps": 2.4289411023332304,
+        "scissors": 0.7702376549974727
+      }
+    }
+  },
+  "camera_config": "D:\\robot_project\\pybullet_grasp\\pybullet_ur5_robotiq\\data\\grasp_net_4cls_formal_v1\\session_05_b\\_sim_camera.json",
+  "classes": [
+    "scalpel",
+    "hemostat",
+    "forceps",
+    "scissors"
+  ],
+  "class_ids": {
+    "scalpel": 1,
+    "hemostat": 2,
+    "forceps": 3,
+    "scissors": 4
+  },
+  "label_columns": [
+    "u",
+    "v",
+    "phi",
+    "width",
+    "q"
+  ],
+  "class_label_key": "label_classes",
+  "coverage": {
+    "scalpel": 800,
+    "hemostat": 849,
+    "forceps": 812,
+    "scissors": 889
+  },
+  "total_labels": 3350
+}

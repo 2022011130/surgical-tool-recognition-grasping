@@ -39,6 +39,18 @@ _LEGACY_CLASSES = [
 ]
 
 
+# 只用于"启用评审"的临时开关：逗号分隔的类 key，只影响仿真抓取矩阵的可用类
+# （spawn / 颜色分割 / VLA 白名单），不改写 config/tools.json，也不影响分割网络
+# 的类别维度（n_class/class_names/class_keys 始终按真实 enabled 计算）。
+# 例：GRASP_REVIEW_ENABLE=scissors 临时把剪刀纳入评审，跑完即失效。
+REVIEW_ENABLE_ENV = "GRASP_REVIEW_ENABLE"
+
+
+def _review_enabled_keys():
+    raw = os.environ.get(REVIEW_ENABLE_ENV, "")
+    return {k.strip() for k in raw.split(",") if k.strip()}
+
+
 def _validate(data):
     """校验注册表数据：id 唯一、key 合法、字段完整。"""
     classes = data.get("classes", [])
@@ -110,15 +122,21 @@ class Registry:
         """全部已注册的类（含 enabled=false 的禁用类）。"""
         return list(self._classes)
 
-    def classes(self, enabled_only=True):
-        """返回启用的类列表 [{id, key, name_cn, ...}, ...]（按 id 排序）。"""
-        out = [c for c in self._classes if (c.get("enabled", True) if enabled_only else True)]
+    def classes(self, enabled_only=True, review=True):
+        """返回启用的类列表 [{id, key, name_cn, ...}, ...]（按 id 排序）。
+
+        review=True 时把 GRASP_REVIEW_ENABLE 里的暂存类也视为启用（仅评审用）。
+        """
+        keys = _review_enabled_keys() if (enabled_only and review) else set()
+        out = [c for c in self._classes
+               if (True if not enabled_only
+                   else (bool(c.get("enabled", True)) or c["key"] in keys))]
         out.sort(key=lambda c: c["id"])
         return out
 
-    def enabled_keys(self):
+    def enabled_keys(self, review=True):
         """启用的类 key 列表（用于白名单校验等）。"""
-        return [c["key"] for c in self.classes(True)]
+        return [c["key"] for c in self.classes(True, review=review)]
 
     def by_key(self, key):
         """按 key 查一个类；返回 dict 或 None。"""
@@ -141,24 +159,29 @@ class Registry:
     # ---- 分割网络相关 ----
 
     def n_class(self, enabled_only=True):
-        """分割网络输出类别数（= 背景 + 启用的器械数）。"""
-        return 1 + len(self.classes(enabled_only))
+        """分割网络输出类别数（= 背景 + 启用的器械数）。
+
+        评审开关不改变分割网络维度：权重按真实 enabled 训练，扩类必须重训。
+        """
+        return 1 + len(self.classes(enabled_only, review=False))
 
     def class_names(self, enabled_only=True):
         """分割网络的 CLASS_NAMES 元组：("背景", "手术刀", ...)。"""
-        return ("背景",) + tuple(c["name_cn"] for c in self.classes(enabled_only))
+        return ("背景",) + tuple(c["name_cn"]
+                                 for c in self.classes(enabled_only, review=False))
 
     def class_keys(self, enabled_only=True):
         """分割网络的类别 key 元组：("background", "scalpel", ...)。"""
-        return ("background",) + tuple(c["key"] for c in self.classes(enabled_only))
+        return ("background",) + tuple(c["key"]
+                                       for c in self.classes(enabled_only, review=False))
 
     # ---- 颜色路径 ----
 
-    def color_hints(self, enabled_only=True):
+    def color_hints(self, enabled_only=True, review=True):
         """返回 [(key, lo, hi), ...] 形式的颜色提示（用于颜色分割）。
         无 color_hint 的类会被跳过（颜色阈值无法匹配时不浪费时间）。"""
         out = []
-        for c in self.classes(enabled_only):
+        for c in self.classes(enabled_only, review=review):
             hint = c.get("color_hint")
             if not hint:
                 continue

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -137,20 +138,36 @@ class TestSpeechIO(unittest.TestCase):
         model = mock.Mock()
         model.transcribe.return_value = (iter(()), object())
         module.WhisperModel = mock.Mock(return_value=model)
-        with mock.patch.dict(sys.modules, {"faster_whisper": module}):
-            result = speech.transcribe(object(), self.cfg)
+        with tempfile.TemporaryDirectory() as model_dir:
+            cfg = speech.SpeechConfig(enabled=True, model=model_dir)
+            with mock.patch.dict(sys.modules, {"faster_whisper": module}):
+                result = speech.transcribe(object(), cfg)
         self.assertTrue(result["ok"])
         module.WhisperModel.assert_called_once_with(
-            "small", device="cpu", local_files_only=True)
+            os.path.abspath(model_dir), device="cpu", local_files_only=True)
 
     def test_missing_local_model_is_clear_failure(self):
         module = types.ModuleType("faster_whisper")
         module.WhisperModel = mock.Mock(side_effect=OSError("not cached"))
-        with mock.patch.dict(sys.modules, {"faster_whisper": module}):
-            result = speech.transcribe(object(), self.cfg)
+        with tempfile.TemporaryDirectory() as model_dir:
+            cfg = speech.SpeechConfig(enabled=True, model=model_dir)
+            with mock.patch.dict(sys.modules, {"faster_whisper": module}):
+                result = speech.transcribe(object(), cfg)
         self.assertFalse(result["ok"])
         self.assertIn("本地模型", result["error"])
         self.assertIn("不会自动下载", result["error"])
+
+    def test_nonexistent_model_path_fails_before_loading(self):
+        module = types.ModuleType("faster_whisper")
+        module.WhisperModel = mock.Mock()
+        missing = os.path.join(os.path.dirname(__file__), "no_such_whisper_model")
+        cfg = speech.SpeechConfig(enabled=True, model=missing)
+        with mock.patch.dict(sys.modules, {"faster_whisper": module}):
+            result = speech.transcribe(object(), cfg)
+        self.assertFalse(result["ok"])
+        self.assertIn("模型目录不存在", result["error"])
+        self.assertIn("不会自动下载", result["error"])
+        module.WhisperModel.assert_not_called()
 
 
 class TestSpeechCli(unittest.TestCase):

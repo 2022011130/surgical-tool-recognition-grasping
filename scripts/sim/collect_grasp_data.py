@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """采集抓取网络训练数据（深度图 + 抓取标签）
 
-流程：DIRECT 模式搭好手术台场景 -> 随机摆放 3 件工具 -> 拍深度图 ->
+流程：DIRECT 模式搭好手术台场景 -> 按类别随机摆放工具 -> 拍深度图 ->
      用仿真真值把每件工具的抓取点/长轴方向/宽度投影成标签 -> 存 npz。
 
 标签只在训练时使用；网络推理只吃深度图。
@@ -34,6 +34,65 @@ import demo_grasp as dg
 from core import grasp_net as gn
 from core import tool_model
 from core import perception
+from core import tool_registry
+
+CLS_ID = {key: cid for key, cid in tool_registry.REGISTRY.class_ids().items()
+          if key != "background"}
+DEFAULT_CLASSES = tuple(c["key"] for c in tool_registry.REGISTRY.classes(enabled_only=True)
+                        if c["key"] in dg.TOOL_SPECS)
+
+
+def resolve_classes(classes=None):
+    """按注册表 ID 稳定排序；staged 器械只能显式选择，不改变部署启用状态。"""
+    if classes is None:
+        keys = list(DEFAULT_CLASSES)
+    else:
+        if isinstance(classes, str):
+            classes = classes.split(",")
+        keys = list(dict.fromkeys(k.strip() for k in classes if k.strip()))
+    if not keys:
+        raise ValueError("--classes 至少需要一个器械类别")
+    unknown = [k for k in keys if k not in CLS_ID]
+    if unknown:
+        raise ValueError(f"未知器械类别: {', '.join(unknown)}；可选: {', '.join(sorted(CLS_ID))}")
+    missing = [k for k in keys if k not in dg.TOOL_SPECS]
+    if missing:
+        raise ValueError(f"类别缺少 TOOL_SPECS 几何: {', '.join(missing)}")
+    return tuple(sorted(keys, key=CLS_ID.__getitem__))
+
+
+def default_output_dir(classes):
+    """旧三类沿用原目录；其他类别组合独立存放，避免混入旧数据集。"""
+    base = os.path.join(_ROOT, "data",
+                        "grasp_net_region_b" if dg.TOOL_MODEL == "b" else "grasp_net_region")
+    classes = tuple(classes)
+    if classes == DEFAULT_CLASSES:
+        return base
+    return base + "_" + "-".join(classes)
+
+
+def session_output_dir(out, session):
+    """显式 session 写入独立子目录，并拒绝路径穿越。"""
+    if session is None:
+        return out
+    if not session or session in (".", "..") or os.path.basename(session) != session:
+        raise ValueError("--session 只能是非空单层目录名")
+    return os.path.join(out, session)
+
+
+def configure_sim_camera(out):
+    """仿真采集默认使用内置俯视相机，避免项目里的真机外参导致全图漏标。"""
+    explicit = os.environ.get("CAMERA_CONFIG")
+    if explicit:
+        return os.path.abspath(explicit)
+    path = os.path.join(out, "_sim_camera.json")
+    if not os.path.exists(path):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("{}\n")
+    os.environ["CAMERA_CONFIG"] = os.path.abspath(path)
+    perception.reload_camera()
+    return os.path.abspath(path)
+
 
 # 可行抓取区采样（沿工具长轴）：间距、距两端的最小距离、端点质量渐降区间（米）
 GRASP_STEP = 0.010
@@ -110,10 +169,10 @@ def build_scene():
                       [tx, ty, dg.TABLE_HEIGHT - 0.0003])
 
 
-def spawn_tools():
-    """随机摆放三件工具（含托架），返回 (tools{类别: id}, stands[id...])。"""
+def spawn_tools(classes=None):
+    """按类别随机摆放工具（含托架），返回 (tools{类别: id}, stands[id...])。"""
     tools, stands, placed = {}, [], []
-    for tool_type in ["scalpel", "hemostat", "forceps"]:
+    for tool_type in resolve_classes(classes):
         spec = dg.TOOL_SPECS[tool_type]
         x = y = yaw = 0.0
         for _ in range(200):
@@ -185,14 +244,18 @@ def feasible_points(tool_type, tool_id):
     return pts
 
 
-def labels_for(tools, depth):
+def labels_for(tools, depth, classes=None):
     """用真值生成"可行抓取区"标签。
 
     返回 (labels, info)：labels = [(u, v, phi, width, quality)]（网络像素坐标）。
     一条器械会生成多个不同质量的点，网络学的是整条器械上的可行抓取区域。
     """
     labels, info = [], []
-    for tool_type, tool_id in tools.items():
+    selected = list(tools) if classes is None else resolve_classes(classes)
+    for tool_type in selected:
+        if tool_type not in tools:
+            continue
+        tool_id = tools[tool_type]
         spec = dg.TOOL_SPECS[tool_type]
         base_pos, base_orn = p.getBasePositionAndOrientation(tool_id)
         yaw = p.getEulerFromQuaternion(base_orn)[2]
@@ -226,44 +289,159 @@ def labels_for(tools, depth):
     return labels, info
 
 
+def yaw_pose_bin(yaw, n_bins=8):
+    """按实际长轴 yaw 的 [0,2π) 方向分桶；保留原始 yaw 供逐工具审计。"""
+    fraction = (float(yaw) % (2 * np.pi)) / (2 * np.pi)
+    return f"yaw_{min(n_bins - 1, int(fraction * n_bins))}"
+
+
+def tool_pose_metadata(tools):
+    """返回场景级正式分层字段及逐工具真实 yaw/实例明细。"""
+    ordered = sorted(tools, key=CLS_ID.__getitem__)
+    instances = {key: f"{dg.TOOL_MODEL}:{key}" for key in ordered}
+    yaws, bins = {}, {}
+    for key in ordered:
+        _, orn = p.getBasePositionAndOrientation(tools[key])
+        yaw = float(p.getEulerFromQuaternion(orn)[2])
+        yaws[key] = yaw
+        bins[key] = yaw_pose_bin(yaw)
+    return {
+        "tool_instance": "+".join(instances[key] for key in ordered),
+        "tool_instances": instances,
+        "lighting": "depth_invariant",
+        "pose_bin": ";".join(f"{key}:{bins[key]}" for key in ordered),
+        "pose_bin_by_tool": bins,
+        "tool_yaw_rad": yaws,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenes", type=int, default=300)
+    ap.add_argument("--classes", default=None,
+                    help="逗号分隔的器械类别；默认旧三类，可显式包含 staged scissors")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out", default=os.path.join(_ROOT, "data",
-                                                  "grasp_net_region_b" if dg.TOOL_MODEL == "b"
-                                                  else "grasp_net_region"),
-                    help="默认写可行抓取区数据集（5 列标签，目录随 TOOL_MODEL 走）")
+    ap.add_argument("--start", type=int, default=0, help="文件序号起点（追加数据时避免覆盖）")
+    ap.add_argument("--session", default=None,
+                    help="可选 session 名；指定后写入 --out 下的独立子目录并记录元信息")
+    ap.add_argument("--out", default=None,
+                    help="输出目录；默认旧三类沿用原目录，其他类别组合使用独立目录")
     args = ap.parse_args()
+    try:
+        classes = resolve_classes(args.classes)
+        base_out = args.out or default_output_dir(classes)
+        args.out = session_output_dir(base_out, args.session)
+    except ValueError as e:
+        ap.error(str(e))
+    if args.scenes < 1:
+        ap.error("--scenes 必须 >= 1")
+    if args.start < 0:
+        ap.error("--start 必须 >= 0")
+
+    session_id = args.session or f"seed{args.seed}_start{args.start}"
+    output_files = [os.path.join(args.out, f"ep{args.start + ep:04d}.npz")
+                    for ep in range(args.scenes)]
+    existing = [path for path in output_files if os.path.exists(path)]
+    if existing:
+        raise SystemExit(f"拒绝覆盖已有场景: {existing[0]}；请改用 --start 或 --session")
+    session_name = "session.json" if args.session else f"session_{session_id}.json"
+    session_path = os.path.join(args.out, session_name)
+    if os.path.exists(session_path):
+        raise SystemExit(f"session 元信息已存在: {session_path}；请改用 --start 或 --session")
 
     np.random.seed(args.seed)
     os.makedirs(args.out, exist_ok=True)
+    camera_path = configure_sim_camera(args.out)
     build_scene()
 
     tools, stands = {}, []
     total, n_tools, yaw_errs = 0, 0, []
+    coverage = {key: 0 for key in classes}
+    session_poses = {}
     for ep in range(args.scenes):
         for tid in list(tools.values()) + stands:
             p.removeBody(tid)
-        tools, stands = spawn_tools()
-        rgb, depth = perception.capture()
-        labels, info = labels_for(tools, depth)
+        tools, stands = spawn_tools(classes)
+        _, depth = perception.capture()
+        labels, info = labels_for(tools, depth, classes=classes)
+        pose_meta = tool_pose_metadata(tools)
+        scene_key = str(args.start + ep)
+        session_poses[scene_key] = {
+            "pose_bin": pose_meta["pose_bin"],
+            "pose_bin_by_tool": pose_meta["pose_bin_by_tool"],
+            "tool_yaw_rad": pose_meta["tool_yaw_rad"],
+        }
+        label_classes = np.array([key for key, count, _ in info for _ in range(count)],
+                                 dtype=np.str_)
+        scene_counts = {key: 0 for key in classes}
+        for key, count, _ in info:
+            scene_counts[key] = count
+            coverage[key] += count
+        scene_meta = {
+            "schema": 1,
+            "session": session_id,
+            "session_id": session_id,
+            "scene": args.start + ep,
+            **pose_meta,
+            "seed": args.seed,
+            "tool_model": dg.TOOL_MODEL,
+            "camera_config": camera_path,
+            "classes": list(classes),
+            "class_ids": {key: CLS_ID[key] for key in classes},
+            "label_columns": ["u", "v", "phi", "width", "q"],
+            "class_counts": scene_counts,
+        }
 
-        # 存网络输入的原始深度（米），归一化留给训练/推理时做
+        # 类别独立存 label_classes；labels 始终只含 u,v,phi,width,q。
         crop = depth[gn.CROP_Y0:gn.CROP_Y0 + gn.NET_H, gn.CROP_X0:gn.CROP_X0 + gn.NET_W]
-        np.savez_compressed(os.path.join(args.out, f"ep{ep:04d}.npz"),
+        np.savez_compressed(output_files[ep],
                             depth=crop.astype(np.float16),
-                            labels=np.array(labels, np.float32).reshape(-1, 5))
+                            labels=np.array(labels, np.float32).reshape(-1, 5),
+                            label_classes=label_classes,
+                            meta=np.array(json.dumps(scene_meta, ensure_ascii=False)))
 
         total += len(labels)
         n_tools += len(info)
         yaw_errs += [i[2] for i in info]
         if (ep + 1) % 20 == 0 or ep == args.scenes - 1:
+            yaw_mean = float(np.mean(yaw_errs)) if yaw_errs else 0.0
+            yaw_max = float(np.max(yaw_errs)) if yaw_errs else 0.0
             print(f"  场景 {ep + 1}/{args.scenes}  可行点累计={total}  "
                   f"平均每件={total / max(1, n_tools):.1f} 个  "
-                  f"yaw反算误差={np.mean(yaw_errs):.2f}°(max {np.max(yaw_errs):.2f}°)", flush=True)
+                  f"yaw反算误差={yaw_mean:.2f}°(max {yaw_max:.2f}°)  "
+                  f"类别覆盖={coverage}", flush=True)
 
-    print(f"\n完成：{args.scenes} 个场景，{total} 个可行抓取点，已存到 {args.out}")
+    missing = [key for key in classes if coverage[key] < 1]
+    if missing:
+        p.disconnect()
+        raise SystemExit(f"类别覆盖门禁失败，以下器械没有任何实际标签: {', '.join(missing)}；"
+                         "请检查几何映射、遮挡与相机视角，本次不报告采集成功")
+    scene_pose_values = {entry["pose_bin"] for entry in session_poses.values()}
+    session_meta = {
+        "schema": 1,
+        "session": session_id,
+        "session_id": session_id,
+        "seed": args.seed,
+        "start": args.start,
+        "scenes": args.scenes,
+        "tool_model": dg.TOOL_MODEL,
+        "tool_instance": "+".join(f"{dg.TOOL_MODEL}:{key}" for key in classes),
+        "tool_instances": {key: f"{dg.TOOL_MODEL}:{key}" for key in classes},
+        "lighting": "depth_invariant",
+        "pose_bin": next(iter(scene_pose_values)) if len(scene_pose_values) == 1 else "mixed",
+        "pose_bin_by_scene": session_poses,
+        "camera_config": camera_path,
+        "classes": list(classes),
+        "class_ids": {key: CLS_ID[key] for key in classes},
+        "label_columns": ["u", "v", "phi", "width", "q"],
+        "class_label_key": "label_classes",
+        "coverage": coverage,
+        "total_labels": total,
+    }
+    with open(session_path, "w", encoding="utf-8") as f:
+        json.dump(session_meta, f, ensure_ascii=False, indent=2)
+    print(f"\n完成：{args.scenes} 个场景，{total} 个可行抓取点，类别覆盖={coverage}，"
+          f"已存到 {args.out}")
     p.disconnect()
 
 

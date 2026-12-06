@@ -1,0 +1,29 @@
+# 所有相对路径均从项目根目录执行；输出不得指向活跃权重。
+data:
+  path: data/seg_net_4cls
+  extra: null
+  classes: [scalpel, hemostat, forceps, scissors]
+model:
+  width: 16
+  init: null
+train:
+  epochs: 60
+  batch: 16
+  lr: 0.001
+  workers: 4
+  seeds: [0, 1, 2]
+  min_train: 64
+  min_val: 8
+split:
+  mode: session_stratified
+  seed: 0
+  validation_fraction: 0.1
+  test_fraction: 0.1
+  manifest: data/seg_net_4cls/frozen_split.json
+runtime:
+  device: auto
+  amp: true
+  benchmark: false
+output:
+  path: data/seg_net/seg_net_b_4cls.pt
+  force: false

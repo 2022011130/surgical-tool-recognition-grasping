@@ -94,14 +94,18 @@ def main():
                     "ok": bool(res.get("ok")), "tag": res.get("tag", "NO_RESULT"),
                     "lift": None if math.isnan(lift) else lift,
                 })
-            print(f"[{tool} seed={seed}] "
-                  f"rule={'OK' if rule and rule['ok'] else 'FAIL'} "
-                  f"bc={'OK' if bc and bc['ok'] else 'FAIL'}", flush=True)
+            arms = []
+            if not args.bc_only:
+                arms.append(f"rule={'OK' if rule and rule['ok'] else 'FAIL'}")
+            if not args.rule_only:
+                arms.append(f"bc={'OK' if bc and bc['ok'] else 'FAIL'}")
+            print(f"[{tool} seed={seed}] " + " ".join(arms), flush=True)
 
     n = len(rows)
     rule_ok = sum(1 for _, _, r, _ in rows if r and r["ok"])
     bc_ok = sum(1 for _, _, _, b in rows if b and b["ok"])
-    lifts = [b["lift"] for _, _, _, b in rows if b and b.get("lift") == b.get("lift")]
+    lifts = [b["lift"] for _, _, _, b in rows
+             if b and b.get("ok") and b.get("lift") == b.get("lift")]
     print("\n" + "=" * 60)
     if not args.bc_only:
         print(f"规则原语成功率: {rule_ok}/{n} ({100.0 * rule_ok / max(1, n):.0f}%)")

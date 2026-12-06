@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "mode": "recorded_audio",
+  "cases": [
+    {"id": "scalpel_zh", "audio": "speech_audio/scalpel_zh.mp3", "reference_text": "抓取手术刀", "expect": {"action": "grasp", "target": "scalpel", "source": "voice"}},
+    {"id": "scalpel_blade_alias", "audio": "speech_audio/scalpel_blade_alias.mp3", "reference_text": "拿刀片", "expect": {"action": "grasp", "target": "scalpel"}},
+    {"id": "scalpel_en", "audio": "speech_audio/scalpel_en.mp3", "reference_text": "grasp scalpel", "expect": {"action": "grasp", "target": "scalpel"}},
+    {"id": "hemostat_zh", "audio": "speech_audio/hemostat_zh.mp3", "reference_text": "抓起止血钳", "expect": {"action": "grasp", "target": "hemostat"}},
+    {"id": "hemostat_vessel_alias", "audio": "speech_audio/hemostat_vessel_alias.mp3", "reference_text": "拿血管钳", "expect": {"action": "grasp", "target": "hemostat"}},
+    {"id": "hemostat_needle_alias", "audio": "speech_audio/hemostat_needle_alias.mp3", "reference_text": "取持针器", "expect": {"action": "grasp", "target": "hemostat"}},
+    {"id": "hemostat_en", "audio": "speech_audio/hemostat_en.mp3", "reference_text": "pick up hemostat", "expect": {"action": "grasp", "target": "hemostat"}},
+    {"id": "forceps_zh", "audio": "speech_audio/forceps_zh.mp3", "reference_text": "抓镊子", "expect": {"action": "grasp", "target": "forceps"}},
+    {"id": "forceps_tissue_alias", "audio": "speech_audio/forceps_tissue_alias.mp3", "reference_text": "拿组织镊", "expect": {"action": "grasp", "target": "forceps"}},
+    {"id": "forceps_eye_alias", "audio": "speech_audio/forceps_eye_alias.mp3", "reference_text": "取眼科镊", "expect": {"action": "grasp", "target": "forceps"}},
+    {"id": "forceps_en", "audio": "speech_audio/forceps_en.mp3", "reference_text": "grasp forceps", "expect": {"action": "grasp", "target": "forceps"}},
+    {"id": "scissors_zh", "audio": "speech_audio/scissors_zh.mp3", "reference_text": "抓取手术剪", "expect": {"action": "grasp", "target": "scissors"}},
+    {"id": "scissors_alias", "audio": "speech_audio/scissors_alias.mp3", "reference_text": "拿剪刀", "expect": {"action": "grasp", "target": "scissors"}},
+    {"id": "scissors_en", "audio": "speech_audio/scissors_en.mp3", "reference_text": "grasp scissors", "expect": {"action": "grasp", "target": "scissors"}},
+    {"id": "place_zh", "audio": "speech_audio/place_zh.mp3", "reference_text": "放下器械", "expect": {"action": "place"}},
+    {"id": "place_en", "audio": "speech_audio/place_en.mp3", "reference_text": "place", "expect": {"action": "place"}},
+    {"id": "reset", "audio": "speech_audio/reset.mp3", "reference_text": "复位", "expect": {"action": "reset"}},
+    {"id": "emergency_stop", "audio": "speech_audio/emergency_stop.mp3", "reference_text": "急停", "expect": {"action": "stop"}},
+    {"id": "same_target", "text": "抓手术刀", "audio": "speech_audio/same_target.mp3", "reference_text": "grasp scalpel", "expect": {"action": "grasp", "target": "scalpel", "source": "text+voice"}},
+    {"id": "conflict_choose_text", "text": "抓手术刀", "audio": "speech_audio/conflict_choose_text.mp3", "reference_text": "抓镊子", "confirmation_audio": "speech_audio/conflict_choose_text_confirm.mp3", "confirmation_reference_text": "选择文本", "expect": {"action": "grasp", "target": "scalpel", "source": "text", "confirmed_source": "text"}},
+    {"id": "conflict_choose_voice", "text": "抓止血钳", "audio": "speech_audio/conflict_choose_voice.mp3", "reference_text": "抓手术剪", "confirmation_audio": "speech_audio/conflict_choose_voice_confirm.mp3", "confirmation_reference_text": "选择语音", "expect": {"action": "grasp", "target": "scissors", "source": "voice", "confirmed_source": "voice"}},
+    {"id": "conflict_irrelevant", "text": "抓手术刀", "audio": "speech_audio/conflict_irrelevant.mp3", "reference_text": "抓镊子", "confirmation_audio": "speech_audio/conflict_irrelevant_confirm.mp3", "confirmation_reference_text": "今天天气不错", "expect": {"status": "needs_confirmation", "executable": false}},
+    {"id": "conflict_cancel", "text": "抓手术刀", "audio": "speech_audio/conflict_cancel.mp3", "reference_text": "抓镊子", "confirmation_audio": "speech_audio/conflict_cancel_confirm.mp3", "confirmation_reference_text": "取消", "expect": {"status": "cancelled", "executable": false}}
+  ]
+}

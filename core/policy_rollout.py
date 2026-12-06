@@ -37,9 +37,8 @@ def run(host, robot, tools, init_pose):
             return {"ok": False, "reason": "no_target"}
         target = cands[0]
     tool_id = tools[target]
-    host._set_current_grasp_tool(target)   # Fix1：闭合力控按器械选目标力（forceps 12N）
-    # T3 守卫按器械白名单门控：hemostat 的 BC 策略能自行收敛，兜底会拽偏（seed15），
-    # 故仅 forceps/scalpel 启用（见 POLICY_STALL_GUARD_BC_TOOLS 注释）。
+    host._set_current_grasp_tool(target)   # 闭合力控读取当前器械与抓取源配置
+    # T3 守卫按器械白名单门控；默认覆盖三类 BC 器械，可用环境变量做对照。
     _t3_guard = host.POLICY_STALL_GUARD_ON and target in host.POLICY_STALL_GUARD_BC_TOOLS
     cond = grasp_language.parse(os.environ.get("GRASP_CONDITION", ""))
     try:
@@ -60,10 +59,10 @@ def run(host, robot, tools, init_pose):
             tool_id, target, target_pos[:2], target_yaw,
             deadband=host.ALONG_AXIS_GUARD_MM_BC)
         if host.ALONG_AXIS_GUARD_MM_BC < abs(_along) <= host.ALONG_AXIS_GUARD_MAX:
-            if host.BC_REACTIVE_T2 and target in host.BC_FORCEPS_FIX_TOOLS:
-                # Fix3：暂存拉回目标，等策略停滞时再应用（见停滞分支）。
-                # 未停滞的种子保留网络原始抓取点（forceps 手柄），避免被拽到
-                # 托架内细杆身抓空。
+            if (host.BC_REACTIVE_T2 and target in host.BC_FORCEPS_FIX_TOOLS
+                    and abs(_along) <= host.ALONG_AXIS_GUARD_MM):
+                # 小幅偏差先保留网络抓取点，停滞时再校正；超过规则死区的
+                # 偏差与专家一致预先校正，避免在明显错误的位置直接闭合。
                 _t2_xy = (float(_cxy[0]), float(_cxy[1]))
             else:
                 target_pos[0], target_pos[1] = float(_cxy[0]), float(_cxy[1])
@@ -198,6 +197,9 @@ def run(host, robot, tools, init_pose):
         L_mid = host.opening_to_grip_len(target_width + 0.003)
         L_final = host.opening_to_grip_len(max(0.002, target_width * 0.6
                                           * max(host.CLOSE_SCALE, 1.0)))
+        # 规则链可能按器械关闭力控；高置信度 BC 闭合仍需与示教一致地
+        # 建立夹持力，此时沿用通用目标，而不是退化成盲闭到最小开度。
+        bc_force_target = host._active_force_target() or host.FORCE_TARGET_N
         for _ in range(20):
             host.reset_gripper_joints(robot, L_preshape)
             if not backend.is_real:
@@ -270,7 +272,7 @@ def run(host, robot, tools, init_pose):
                 # 冻结不抬升（|dq|=0、z 不动，见 logs/forceps_s1_v2.log）。走确定
                 # 性闭环垂直抬升：XY 锁定在初始垫中心（手柄上方），z 线性抬
                 # BC_FORCE_LIFT_M，把工具送过验收 100mm 阈值后由现有保持 30 步验收
-                # 接管。开度保持 _force_hold_grip（12N 甜区，不过夹）。
+                # 接管。开度保持双侧接触达到目标力时的 _force_hold_grip。
                 grip = (float(np.clip(_force_hold_grip, 0.0, robot.gripper_range[1]))
                         if _force_hold_grip is not None else
                         float(np.clip(L_final, 0.0, robot.gripper_range[1])))
@@ -316,14 +318,16 @@ def run(host, robot, tools, init_pose):
                     grip = float(np.clip(close_ramp[close_i], 0.0,
                                          robot.gripper_range[1]))
                     close_i += 1
-                    # Fix1：达到目标夹持力（连续 FORCE_CLOSE_MIN 步，对齐规则阶段3）
-                    # 即停止继续闭合，防止 BC 盲闭到 L_final 过夹、把薄臂器械挤翻
-                    # （forceps 12N 甜区）。停在当前开度并记录，进入确定性抬升
-                    # （绕开策略在 gripper≠L_final 时的冻结）。仅白名单器械（默认
-                    # forceps）生效，scalpel/hemostat 保持原盲闭行为不变。
+                    # 网络确认的闭合且双侧接触达到目标力后，对齐专家阶段3停止
+                    # 继续闭合，避免盲闭到 L_final 过夹。单侧接触或低置信度
+                    # 超时强制闭合仍完成原开度曲线，不在未稳定夹持时提前抬升。
                     if (host.BC_FORCE_CLOSE_STOP and target in host.BC_FORCEPS_FIX_TOOLS
+                            and close_prob >= close_thresh - 0.15
                             and not backend.is_real):
-                        if host.force_target_reached(robot, tool_id):
+                        _sides = backend.contact_sides(tool_id)
+                        _bilateral = bool(_sides and _sides[0] > 0 and _sides[1] > 0)
+                        if (_bilateral and host.force_target_reached(
+                                robot, tool_id, target_n=bc_force_target)):
                             _force_consec += 1
                         else:
                             _force_consec = 0
@@ -336,6 +340,9 @@ def run(host, robot, tools, init_pose):
                             _force_lift_pad0 = None
                             print("  [策略] 力控停止闭合（达到目标夹持力），"
                                   "保持开度并确定性抬升")
+                            if os.environ.get("POLICY_DEBUG"):
+                                print(f"    [力控停止诊断] grip={_force_hold_grip:.4f} "
+                                      f"接触={backend.contact_sides(tool_id)}")
                 else:
                     close_done = True
                     close_ramp = None
@@ -387,12 +394,15 @@ def run(host, robot, tools, init_pose):
                 _z_above = float(_pad_now[2] - target_pos[2])   # >0 垫在目标上方
                 _far = _xy_to_tgt > host.POLICY_CLOSE_MAX_DIST        # xy 远（z 单独判定）
                 _z_too_high = _z_above > host.POLICY_CLOSE_Z_TOL      # 垫仍悬在目标上方
+                # 与专家下降结束的高度闭环一致：低位 IK 残差可能为负，垫片低于
+                # 器械时同样不能闭合；只判断“过高”会在器械下方空夹或碰托架卡开。
+                _z_misaligned = _z_too_high or _z_above < -0.0015
                 # xy 近（<30mm）但未到精度（>4mm）：策略收敛残差，需兜底精定位
                 _xy_imprecise = (not _far) and (_xy_to_tgt > host.POLICY_FINE_XY_TOL)
                 _ee_to_tgt = float(np.linalg.norm(_pad_now - target_pos))  # 诊断用
                 if _t3_guard:
                     _arrived = ((not close_done) and (not _far)
-                                and (not _z_too_high) and (not _xy_imprecise))
+                                and (not _z_too_high))
                     if close_done or _arrived:
                         _descending = False
                         _stall_steps = 0
@@ -402,11 +412,12 @@ def run(host, robot, tools, init_pose):
                     # 垫偏高或 xy 未到精度 → 立即兜底把垫精确定位到目标（z + xy），
                     # 不等停滞计数；xy 仍远（>30mm）时走下方的 |dq|≈0 停滞计数，
                     # 避免抢策略的长距离横向对位运动。
-                    if (_z_too_high or _xy_imprecise) and not close_done:
+                    if (_z_misaligned or _xy_imprecise) and not close_done:
                         _descending = True
-                    _close_allowed = ((not _far) and (not _z_too_high)
+                    _close_allowed = ((not _far) and (not _z_misaligned)
                                       and (not _xy_imprecise))
-                    _force_close = ((not close_done)
+                    _force_close = ((not close_done) and (not _z_misaligned)
+                                    and (not _xy_imprecise)
                                     and _near_steps >= host.POLICY_CLOSE_GRACE_STEPS)
                 else:
                     _descending = False

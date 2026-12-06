@@ -1,0 +1,26 @@
+# 从项目根目录运行；输出为四类独立权重，不指向旧三类活跃权重。
+data:
+  path: data/grasp_net_4cls_formal_v1
+  classes: [scalpel, hemostat, forceps, scissors]
+train:
+  epochs: 40
+  batch: 8
+  lr: 0.001
+  workers: 4
+  seed: 0
+  seeds: [0, 1, 2]
+  min_train: 24
+  min_val: 3
+split:
+  mode: session_stratified
+  seed: 0
+  validation_fraction: 0.1
+  test_fraction: 0.1
+  manifest: data/grasp_net_4cls_formal_v1/frozen_split.json
+runtime:
+  device: auto
+  amp: true
+  benchmark: false
+output:
+  path: data/grasp_net/grasp_net_b_scalpel-hemostat-forceps-scissors.pt
+  force: false

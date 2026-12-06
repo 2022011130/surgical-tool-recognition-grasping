@@ -1,0 +1,119 @@
+{
+  "kind": "sim_failure_trace",
+  "note": "仿真时序证据；分类为启发式，判据未放宽，不代表真机结论",
+  "source": "perception",
+  "cases": [
+    {
+      "tag": "FAIL_SLIP",
+      "classification": "CONTACT_MODEL",
+      "evidence_flags": [
+        "OVERFORCE",
+        "SINGLE_SIDE"
+      ],
+      "preclose_align_mm": 2.4,
+      "preclose_perp_deg": 0.0,
+      "preclose_gap_mm": 37.035,
+      "preclose_drift_mm": 0.0,
+      "close_bilateral": false,
+      "close_max_left_N": 0.0,
+      "close_max_right_N": 178.868,
+      "max_total_force_N": 178.868,
+      "lift_drift_max_mm": 294.523,
+      "lift_drift_growth_mm": 284.91,
+      "trace_rows": 392,
+      "phases": [
+        "clamp",
+        "close",
+        "hold",
+        "lift",
+        "preclose"
+      ],
+      "tool": "forceps",
+      "seed": 14,
+      "safety": false,
+      "csv": "logs\\diag_slip_20261206\\forceps_s14_safety0.csv",
+      "log": "logs\\diag_slip_20261206\\forceps_s14_safety0.log"
+    },
+    {
+      "tag": "FAIL",
+      "classification": "INCONCLUSIVE",
+      "evidence_flags": [],
+      "preclose_align_mm": null,
+      "preclose_perp_deg": null,
+      "preclose_gap_mm": null,
+      "preclose_drift_mm": 0.0,
+      "close_bilateral": false,
+      "close_max_left_N": 0.0,
+      "close_max_right_N": 0.0,
+      "max_total_force_N": 0.0,
+      "lift_drift_max_mm": 0.0,
+      "lift_drift_growth_mm": 0.0,
+      "trace_rows": 0,
+      "phases": [],
+      "tool": "forceps",
+      "seed": 1,
+      "safety": true,
+      "csv": "logs\\diag_slip_20261206\\forceps_s1_safety1.csv",
+      "log": "logs\\diag_slip_20261206\\forceps_s1_safety1.log"
+    },
+    {
+      "tag": "FAIL",
+      "classification": "CONTACT_MODEL",
+      "evidence_flags": [
+        "OVERFORCE",
+        "SINGLE_SIDE"
+      ],
+      "preclose_align_mm": 2.9,
+      "preclose_perp_deg": 0.0,
+      "preclose_gap_mm": 37.035,
+      "preclose_drift_mm": 0.0,
+      "close_bilateral": false,
+      "close_max_left_N": 0.0,
+      "close_max_right_N": 262.649,
+      "max_total_force_N": 262.649,
+      "lift_drift_max_mm": 0.0,
+      "lift_drift_growth_mm": 0.0,
+      "trace_rows": 72,
+      "phases": [
+        "close",
+        "hold",
+        "preclose"
+      ],
+      "tool": "forceps",
+      "seed": 14,
+      "safety": true,
+      "csv": "logs\\diag_slip_20261206\\forceps_s14_safety1.csv",
+      "log": "logs\\diag_slip_20261206\\forceps_s14_safety1.log"
+    },
+    {
+      "tag": "FAIL",
+      "classification": "GEOMETRY_XY_ALIGN",
+      "evidence_flags": [
+        "XY_MISALIGN",
+        "OVERFORCE"
+      ],
+      "preclose_align_mm": 36.3,
+      "preclose_perp_deg": 0.0,
+      "preclose_gap_mm": 34.039,
+      "preclose_drift_mm": 0.0,
+      "close_bilateral": true,
+      "close_max_left_N": 72.091,
+      "close_max_right_N": 34.897,
+      "max_total_force_N": 98.866,
+      "lift_drift_max_mm": 0.0,
+      "lift_drift_growth_mm": 0.0,
+      "trace_rows": 161,
+      "phases": [
+        "clamp",
+        "close",
+        "hold",
+        "preclose"
+      ],
+      "tool": "hemostat",
+      "seed": 6,
+      "safety": true,
+      "csv": "logs\\diag_slip_20261206\\hemostat_s6_safety1.csv",
+      "log": "logs\\diag_slip_20261206\\hemostat_s6_safety1.log"
+    }
+  ]
+}

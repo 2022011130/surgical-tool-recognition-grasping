@@ -292,7 +292,7 @@ def main() -> int:
     ap.add_argument("--tools", default=",".join(TOOLS),
                     help="逗号分隔，默认 scalpel,hemostat,forceps")
     ap.add_argument("--source", default="perception",
-                    choices=["perception", "network"])
+                    choices=["perception", "network", "geometry-rule"])
     ap.add_argument("--close-scale", default=None,
                     help="覆盖 GRASP_CLOSE_SCALE（默认不设，走 demo 内置 0.6）")
     ap.add_argument("--timeout", type=int, default=300,
