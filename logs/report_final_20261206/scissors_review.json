@@ -2,8 +2,8 @@
   "kind": "scissors_enable_review",
   "validation_type": "simulation_only",
   "note": "仅仿真/PURE_PHYSICAL 抓取矩阵；不改变 config/tools.json，scissors 仍保持 enabled=false，真机启用需另行评审",
-  "baseline": "logs\\sweep_3cls_network4_control_20261206\\summary.json",
-  "sweep": "logs\\sweep_scissors_review_4cls_20261206_r3\\summary.json",
+  "baseline": "logs/sweep_3cls_network4_control_20261206/summary.json",
+  "sweep": "logs/sweep_scissors_review_4cls_20261206_r3/summary.json",
   "seeds": [
     0,
     1,

@@ -1,0 +1,76 @@
+{
+  "kind": "sim_language_grasp_place",
+  "note": "仿真验收，不能当作真机成功率；放置判据见 core.grasp_pipeline._sim_place",
+  "source": "perception",
+  "seeds": [
+    15
+  ],
+  "tools": [
+    "scalpel"
+  ],
+  "commands": {
+    "scalpel": {
+      "ok": true,
+      "grasp": {
+        "action": "grasp",
+        "target": "scalpel"
+      },
+      "place": {
+        "action": "place"
+      },
+      "grasp_text": "抓取手术刀",
+      "place_text": "放下手术刀"
+    }
+  },
+  "parse_all_ok": true,
+  "grasp_ok": 1,
+  "place_ok": 0,
+  "total": 1,
+  "grasp_wilson95": [
+    0.2065,
+    1.0
+  ],
+  "place_wilson95": [
+    0.0,
+    0.7935
+  ],
+  "per_tool": {
+    "scalpel": {
+      "grasp": {
+        "ok": 1,
+        "n": 1,
+        "rate": 1.0,
+        "wilson95": [
+          0.2065,
+          1.0
+        ]
+      },
+      "place": {
+        "ok": 0,
+        "n": 1,
+        "rate": 0.0,
+        "wilson95": [
+          0.0,
+          0.7935
+        ]
+      }
+    }
+  },
+  "grasp_fail_hist": {},
+  "place_fail_hist": {
+    "FAIL_PLACE_UNSTABLE": 1
+  },
+  "elapsed_sec": 47.3,
+  "rows": [
+    {
+      "seed": 15,
+      "tool": "scalpel",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "FAIL_PLACE_UNSTABLE",
+      "grasp_ok": true,
+      "place_ok": false,
+      "secs": 47.3,
+      "log": "logs\\e2e_diag_s15_20261206\\s15_scalpel.log"
+    }
+  ]
+}

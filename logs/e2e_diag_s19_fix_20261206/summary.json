@@ -1,0 +1,74 @@
+{
+  "kind": "sim_language_grasp_place",
+  "note": "仿真验收，不能当作真机成功率；放置判据见 core.grasp_pipeline._sim_place",
+  "source": "perception",
+  "seeds": [
+    19
+  ],
+  "tools": [
+    "forceps"
+  ],
+  "commands": {
+    "forceps": {
+      "ok": true,
+      "grasp": {
+        "action": "grasp",
+        "target": "forceps"
+      },
+      "place": {
+        "action": "place"
+      },
+      "grasp_text": "抓取镊子",
+      "place_text": "放下镊子"
+    }
+  },
+  "parse_all_ok": true,
+  "grasp_ok": 1,
+  "place_ok": 1,
+  "total": 1,
+  "grasp_wilson95": [
+    0.2065,
+    1.0
+  ],
+  "place_wilson95": [
+    0.2065,
+    1.0
+  ],
+  "per_tool": {
+    "forceps": {
+      "grasp": {
+        "ok": 1,
+        "n": 1,
+        "rate": 1.0,
+        "wilson95": [
+          0.2065,
+          1.0
+        ]
+      },
+      "place": {
+        "ok": 1,
+        "n": 1,
+        "rate": 1.0,
+        "wilson95": [
+          0.2065,
+          1.0
+        ]
+      }
+    }
+  },
+  "grasp_fail_hist": {},
+  "place_fail_hist": {},
+  "elapsed_sec": 60.1,
+  "rows": [
+    {
+      "seed": 19,
+      "tool": "forceps",
+      "grasp_tag": "PURE_PHYSICAL",
+      "place_tag": "PASS_PLACE",
+      "grasp_ok": true,
+      "place_ok": true,
+      "secs": 60.1,
+      "log": "logs\\e2e_diag_s19_fix_20261206\\s19_forceps.log"
+    }
+  ]
+}

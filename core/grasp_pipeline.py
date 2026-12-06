@@ -427,9 +427,49 @@ def _sim_place(host, robot, st, tool_id, tool_type, grip_safe):
                   f"连杆={sorted({c[3] for c in _ct})}", flush=True)
         if _drag > 0.008:
             break
+
+    # 指尖仍与器械接触时（镊子环状结构会挂住指面，e2e forceps seed19 实测
+    # 抬 30mm 仍接触），先沿远离器械中心的方向水平退出 1–3cm 把指尖剥离，
+    # 再补一段垂直抬离；全程开爪慢速。判据仍是“最终无接触”，没有放宽。
+    if p.getContactPoints(bodyA=robot.id, bodyB=tool_id):
+        _ee = np.array(p.getLinkState(robot.id, robot.eef_id,
+                                      computeForwardKinematics=1)[0])
+        _tc = host.get_tool_center(tool_id, tool_type)
+        _dx, _dy = float(_ee[0] - _tc[0]), float(_ee[1] - _tc[1])
+        _n = math.hypot(_dx, _dy)
+        if _n > 1e-6:
+            _ux, _uy = _dx / _n, _dy / _n
+            for k in range(1, 4):
+                _goal = [_ee[0] + _ux * 0.01 * k, _ee[1] + _uy * 0.01 * k, _ee[2]]
+                j = host.ik_solve_simple(robot, _goal, place_orn, quiet=True)
+                if j is None:
+                    break
+                _move_open(j, open_len, steps=60)
+                if not p.getContactPoints(bodyA=robot.id, bodyB=tool_id):
+                    break
+        _ee2 = np.array(p.getLinkState(robot.id, robot.eef_id,
+                                       computeForwardKinematics=1)[0])
+        for i in range(1, 6):
+            j = host.ik_solve_simple(robot, [_ee2[0], _ee2[1], _ee2[2] + 0.01 * i],
+                                     place_orn, quiet=True)
+            if j is None:
+                break
+            _move_open(j, open_len, steps=60)
+            if not p.getContactPoints(bodyA=robot.id, bodyB=tool_id):
+                break
+
+    # 释放后器械可能仍带残余旋转/滑动（e2e scalpel seed15 实测 2s 后仍
+    # 57.8mm/s），按需延长静置，直到静止或达到上限；速度判据本身不变。
     for _ in range(480):
         p.stepSimulation()
         host.safety_gate(robot)
+    for _ in range(4):
+        _lv, _av = p.getBaseVelocity(tool_id)
+        if float(np.linalg.norm(_lv)) <= 0.03 and float(np.linalg.norm(_av)) <= 0.3:
+            break
+        for _ in range(240):
+            p.stepSimulation()
+            host.safety_gate(robot)
 
     # 6) 判定：落点在放置区、落在桌面高度、已脱离夹爪、静止、无其它器械接触
     final_tc = host.get_tool_center(tool_id, tool_type)
